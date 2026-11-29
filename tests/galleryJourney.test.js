@@ -1,10 +1,11 @@
-// [INPUT]: 调用搜索返回状态，使用内存存储。
+// [INPUT]: 调用本机书库和搜索返回状态，使用内存存储。
 // [OUTPUT]: 验证保存范围、清除行为和存储失败回退。
 // [POS]: 搜索与阅读流程的状态回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {favoritesKey, readGalleryLibrary, recentReadingKey, recordRecentReading, toggleGalleryFavorite} from '../src/lib/galleryLibrary.js';
 import {readSearchReturn, saveSearchReturn} from '../src/lib/searchReturn.js';
 
 function memoryStorage() {
@@ -15,6 +16,30 @@ function memoryStorage() {
     removeItem: key => entries.delete(key),
   };
 }
+
+test('favorites normalize catalog pages and preserve the originating site', () => {
+  const storage = memoryStorage();
+  const url = 'https://e-hentai.org/g/42/abc/';
+  const exUrl = 'https://exhentai.org/g/42/abc/';
+  toggleGalleryFavorite(storage, {title: 'A', url});
+  toggleGalleryFavorite(storage, {title: 'B', source: `${exUrl}?p=1`});
+  assert.throws(() => toggleGalleryFavorite(storage, {title: '', url: 'https://other.example/g/42/abc/'}), /画廊地址无效/);
+  assert.deepEqual(readGalleryLibrary(storage, favoritesKey), [{url: exUrl, title: 'B'}, {url, title: 'A'}]);
+  toggleGalleryFavorite(storage, {source: url.replace(/\/$/, '')});
+  assert.deepEqual(readGalleryLibrary(storage, favoritesKey), [{url: exUrl, title: 'B'}]);
+});
+
+test('recent reading updates in place, bounds history, and ignores invalid positions', () => {
+  const storage = memoryStorage();
+  for (let id = 1; id <= 9; id++) recordRecentReading(storage, {title: `Fixture ${id}`, source: `https://e-hentai.org/g/${id}/abc/`, totalImages: 10}, 4);
+  const source = 'https://e-hentai.org/g/3/abc/';
+  recordRecentReading(storage, {title: 'Fixture 3', source, totalImages: 10}, 5);
+  recordRecentReading(storage, {title: 'Fixture 3', source, totalImages: 10}, 11);
+  const items = readGalleryLibrary(storage, recentReadingKey);
+  assert.equal(items.length, 8);
+  assert.equal(items.filter(item => item.url === source).length, 1);
+  assert.deepEqual(items[0], {title: 'Fixture 3', url: source, page: 5, total: 10});
+});
 
 test('search return is bound to the query and active account cache scope', () => {
   const storage = memoryStorage();

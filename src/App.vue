@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、分页聚合、标签数据与浏览器存储。
-  [OUTPUT]: 提供搜索、返回原位和配置中心。
+  [OUTPUT]: 提供搜索、返回原位、本机书库和配置中心。
   [POS]: 编排查询、结果列表和配置中心的首页入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,6 +20,7 @@ import SettingsSelect from './components/SettingsSelect.vue';
 import TorrentDialog from './components/TorrentDialog.vue';
 import {clearImmersiveCache, getImmersiveCacheStats, subscribeImmersiveCache} from './lib/immersiveCache.js';
 import {clearImmersiveProgress} from './lib/immersiveProgress.js';
+import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, recentReadingKey, toggleGalleryFavorite} from './lib/galleryLibrary.js';
 import {loadingStyleOptions, normalizeLoadingStyle} from './lib/loadingStyle.js';
 import {displayImageUrl, sourceHosts, sourceOrigin, sourceUrl} from './lib/sourceSite.js';
 import {privacyMode} from './lib/privacyMode.js';
@@ -80,6 +81,13 @@ const tagPopover = ref(null);
 const tagUpdate = reactive({ sha: '', checkedAt: 0, updatedAt: 0, busy: false, message: '', error: '' });
 const themeController = initializeTheme();
 const preferences = reactive({...defaultPreferences, privacyMode: privacyMode.value, theme: themeController.preference, palette: themeController.palette});
+const favorites = ref([]);
+const recentReading = ref([]);
+const libraryError = ref('');
+const favoriteUrls = computed(() => new Set(favorites.value.map(item => item.url)));
+const visibleFavorites = computed(() => favorites.value.filter(item => new URL(item.url).origin === sourceOrigin(preferences.useEx)));
+const visibleRecentReading = computed(() => preferences.immersiveSaveProgress ? recentReading.value.filter(item =>
+  new URL(item.url).origin === sourceOrigin(preferences.useEx) && Number.isSafeInteger(item.page) && item.page > 0 && item.page <= item.total) : []);
 let externalThemeSnapshot = null;
 const unsubscribeTheme = themeController.subscribe((theme, palette) => {
   if (preferences.theme === theme && preferences.palette === palette) return;
@@ -431,6 +439,25 @@ function leaveSearchResult(event, item) {
     });
     if (saved) history.scrollRestoration = 'manual';
   } catch { /* The link remains usable when browser storage is disabled. */ }
+}
+
+function refreshLibrary() {
+  try {
+    favorites.value = readGalleryLibrary(localStorage, favoritesKey);
+    recentReading.value = readGalleryLibrary(localStorage, recentReadingKey);
+    const stored = JSON.parse(localStorage.getItem(preferencesKey));
+    if (typeof stored?.immersiveSaveProgress === 'boolean') preferences.immersiveSaveProgress = stored.immersiveSaveProgress;
+  } catch { /* Keep the current preference. */ }
+}
+
+function onLibraryStorage(event) {
+  if ([null, favoritesKey, recentReadingKey, preferencesKey].includes(event.key)) refreshLibrary();
+}
+
+function toggleFavorite(item) {
+  libraryError.value = '';
+  try { favorites.value = toggleGalleryFavorite(localStorage, item); }
+  catch { libraryError.value = '无法保存收藏，请检查浏览器存储。'; }
 }
 
 watch([filters, view], () => {
@@ -805,6 +832,7 @@ async function resetSettings() {
   quickLinkError.value = '';
   quickLinkMessage.value = '';
   clearImmersiveProgress();
+  recentReading.value = [];
   clearImmersiveCache();
   await nextTick();
   try {
@@ -1061,6 +1089,8 @@ onMounted(async () => {
   } catch { /* Invalid saved state falls back to the default gallery page. */ }
   searchSessionReady = true;
   window.addEventListener('pagehide', saveSearchSession);
+  window.addEventListener('pageshow', refreshLibrary);
+  window.addEventListener('storage', onLibraryStorage);
   window.addEventListener('storage', onCacheScopeChange);
   window.addEventListener('wheel', onResultsWheel, {passive: true});
   window.addEventListener('scroll', maybeAppendPage, {passive: true});
@@ -1128,6 +1158,7 @@ onMounted(async () => {
     } catch { /* Ignore invalid uploader links. */
     }
   }
+  refreshLibrary();
   void configRequest.then(async () => {
     if (disposed) return;
     if (!searchReturn || !cookieConfigured.value || requestUrl.value !== searchReturn.requestUrl) {
@@ -1176,6 +1207,8 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', closeTagPopoverOnOutsideClick);
   window.removeEventListener('resize', closeTagPopover);
   window.removeEventListener('pagehide', saveSearchSession);
+  window.removeEventListener('pageshow', refreshLibrary);
+  window.removeEventListener('storage', onLibraryStorage);
   window.removeEventListener('storage', onCacheScopeChange);
   window.removeEventListener('wheel', onResultsWheel);
   window.removeEventListener('scroll', maybeAppendPage);
@@ -1261,6 +1294,23 @@ onUnmounted(() => {
         </div>
       </section>
 
+      <section v-if="visibleRecentReading.length || visibleFavorites.length || libraryError" class="results-section personal-library" aria-label="本机书库">
+        <div v-if="visibleRecentReading.length">
+          <h2>继续阅读</h2>
+          <ul><li v-for="item in visibleRecentReading" :key="item.url">
+            <a :href="`${localGalleryUrl(item.url)}&read=1`">{{ item.title }}</a><small>第 {{ item.page }} / {{ item.total }} 页</small>
+          </li></ul>
+        </div>
+        <details v-if="visibleFavorites.length">
+          <summary>我的收藏 · {{ visibleFavorites.length }}</summary>
+          <ul><li v-for="item in visibleFavorites" :key="item.url">
+            <a :href="localGalleryUrl(item.url)">{{ item.title }}</a>
+            <button type="button" class="settings-action-button" :aria-label="`移除收藏：${item.title}`" @click="toggleFavorite(item)">移除</button>
+          </li></ul>
+        </details>
+        <p v-if="libraryError" role="alert">{{ libraryError }}</p>
+      </section>
+
       <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
         <div ref="resultsHeading" class="results-heading">
           <div><h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2><small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small></div>
@@ -1309,6 +1359,7 @@ onUnmounted(() => {
                       tagText(tag)
                     }}</span><template v-if="tagIndex < group.values.length - 1"> · </template></template></span></div>
                   <div class="minimal-preview" aria-hidden="true"><img v-if="item.image" :src="displayImageUrl(item.image)" alt="" loading="lazy" decoding="async"/><span v-else>无封面</span></div>
+                  <button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button>
                 </div>
                 <div class="minimal-pages">{{ item.pages || '页数未知' }}</div>
               </template>
@@ -1318,7 +1369,7 @@ onUnmounted(() => {
                 <span v-else class="missing-image"><UiIcon name="image" :size="24" /> 无封面</span>
               </a>
               <h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
-              <div class="item-main"><span class="category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span></div>
+              <div class="item-main"><span class="category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
                 <div class="item-details">
                   <time :datetime="item.published.replace(' ', 'T')" :title="item.published">
                     <UiIcon :size="14" name="calendar"/>

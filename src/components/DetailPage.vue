@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖详情代理和画廊解析。
-  [OUTPUT]: 提供画廊详情、单图和返回搜索入口。
+  [INPUT]: 依赖详情代理、画廊解析、阅读进度和本机书库。
+  [OUTPUT]: 提供画廊详情、单图、收藏、续读和返回搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,6 +15,9 @@ import LoadingIndicator from './LoadingIndicator.vue';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
 import {displayImageUrl, readExEnabled, sourceUrl} from '../lib/sourceSite.js';
 import CatalogImagePreview from './CatalogImagePreview.vue';
+import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, toggleGalleryFavorite} from '../lib/galleryLibrary.js';
+import {readImmersiveProgress} from '../lib/immersiveProgress.js';
+import {preferencesKey} from '../lib/configuration.js';
 
 const ImmersiveReader = defineAsyncComponent(() => import('./ImmersiveReader.vue'));
 const GalleryDownloadDialog = shallowRef(null);
@@ -36,6 +39,10 @@ const jumpValue = ref('');
 const jumpError = ref('');
 const jumpInput = ref(null);
 const immersiveOpen = ref(false);
+const resumePage = ref(1);
+const favorites = ref([]);
+const favoriteError = ref('');
+const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
 const fromSearch = new URLSearchParams(location.search).get('from') === 'search';
 const torrentDialog = ref(null);
 const galleryDownloadDialog = ref(null);
@@ -142,6 +149,25 @@ function metadataValue(item) {
   return item.value;
 }
 
+function refreshGalleryLibrary() {
+  try {
+    favorites.value = readGalleryLibrary(localStorage, favoritesKey);
+    const persist = JSON.parse(localStorage.getItem(preferencesKey))?.immersiveSaveProgress === true;
+    resumePage.value = data.value?.source ? readImmersiveProgress(data.value.source, data.value.totalImages, persist) : 1;
+  } catch { /* Reading still works when browser storage is unavailable. */ }
+}
+
+function toggleFavorite() {
+  favoriteError.value = '';
+  try { favorites.value = toggleGalleryFavorite(localStorage, data.value); }
+  catch { favoriteError.value = '无法保存收藏，请检查浏览器存储。'; }
+}
+
+function closeReader() {
+  immersiveOpen.value = false;
+  refreshGalleryLibrary();
+}
+
 async function fetchSource(url, signal) {
   const target = sourceUrl(url);
   const response = await fetch('/fetch', {
@@ -201,6 +227,13 @@ async function load() {
           if (version !== requestVersion) return;
           pageIndex.value = index;
           data.value = overview;
+          refreshGalleryLibrary();
+          if (params.get('read') === '1' && overview.totalImages > 0) {
+            immersiveOpen.value = true;
+            const url = new URL(location.href);
+            url.searchParams.delete('read');
+            history.replaceState(history.state, '', url);
+          }
           document.title = `${overview.title} · Gallery Lens`;
         },
         onImages(images) {
@@ -321,6 +354,7 @@ function onKeydown(event) {
 }
 
 function onCacheScopeChange(event) {
+  if ([favoritesKey, preferencesKey, null].includes(event.key)) refreshGalleryLibrary();
   if (event.key !== galleryCacheScopeKey && event.key !== null) return;
   data.value = null;
   load();
@@ -330,6 +364,7 @@ onMounted(async () => {
   window.addEventListener('popstate', onPopState);
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('storage', onCacheScopeChange);
+  window.addEventListener('pageshow', refreshGalleryLibrary);
   fetch('/api/config').then(response => response.json()).then(config => { cookieConfigured.value = Boolean(config.configured); }).catch(() => {});
   try {
     const cached = Number(localStorage.getItem('gallery-lens.gallery-page-size'));
@@ -358,6 +393,7 @@ onUnmounted(() => {
   window.removeEventListener('popstate', onPopState);
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('storage', onCacheScopeChange);
+  window.removeEventListener('pageshow', refreshGalleryLibrary);
 });
 </script>
 
@@ -381,11 +417,13 @@ onUnmounted(() => {
           <span v-if="!data" class="sr-only" role="status">正在加载画廊信息…</span>
           <div class="detail-overview-heading">
             <template v-if="data">
-            <div class="immersive-entry-wrap"><button type="button" class="immersive-entry" @click="immersiveOpen = true"><UiIcon name="book" :size="20"/>沉浸式浏览<UiIcon name="next" :size="17"/></button><span>全屏阅读，享受更好的浏览体验</span></div>
+            <div class="immersive-entry-wrap"><button type="button" class="immersive-entry" @click="immersiveOpen = true"><UiIcon name="book" :size="20"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} / ${data.totalImages} 页` : '沉浸式浏览' }}<UiIcon name="next" :size="17"/></button></div>
             <div class="detail-title-row"><span class="category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span><span v-if="data.rating" class="detail-rating">★ {{
                 data.rating
               }}</span>
               <a v-if="source" class="detail-source-link" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="14"/>原站页面</a>
+              <button type="button" class="gallery-favorite" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="15"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
+              <span v-if="favoriteError" role="alert">{{ favoriteError }}</span>
               <button class="gallery-download-entry" type="button" @click="openGalleryDownload">
                 <UiIcon name="download" :size="14"/>
                 批量下载
@@ -540,7 +578,7 @@ onUnmounted(() => {
         </nav>
       </template>
     </main>
-    <ImmersiveReader v-if="immersiveOpen && kind === 'gallery' && data" :gallery="data" :fetch-source="fetchSource" @close="immersiveOpen = false"/>
+    <ImmersiveReader v-if="immersiveOpen && kind === 'gallery' && data" :gallery="data" :fetch-source="fetchSource" @close="closeReader"/>
     <component :is="GalleryDownloadDialog" v-if="GalleryDownloadDialog" ref="galleryDownloadDialog" :fetch-source="fetchSource"/>
     <TorrentDialog ref="torrentDialog"/>
   </div>

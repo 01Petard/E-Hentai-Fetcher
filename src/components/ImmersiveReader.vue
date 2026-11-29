@@ -9,6 +9,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref} from '
 import {parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
 import {cachedImmersiveImage, cancelPendingImmersiveImages, clearImmersiveCache, getImmersiveCacheStats, immersivePreloadWindow, preloadImmersiveImage, subscribeImmersiveCache} from '../lib/immersiveCache.js';
 import {readImmersiveProgress, saveImmersiveProgress} from '../lib/immersiveProgress.js';
+import {recordRecentReading} from '../lib/galleryLibrary.js';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
 import LoadingIndicator from './LoadingIndicator.vue';
 
@@ -98,6 +99,14 @@ async function prepareImage(page, number) {
   return {...page, displayUrl: page.image};
 }
 
+function storeProgress() {
+  saveImmersiveProgress(props.gallery.source, first.value, saveProgress.value);
+  if (saveProgress.value) {
+    try { recordRecentReading(localStorage, props.gallery, first.value); }
+    catch { /* The existing session progress remains available. */ }
+  }
+}
+
 async function show(number, navigation = '', retryCompanion = false) {
   const current = ++version;
   preloadVersion++;
@@ -126,7 +135,7 @@ async function show(number, navigation = '', retryCompanion = false) {
     else if (navigation === 'jump') backStack.length = 0;
     first.value = target;
     pages.value = prepared;
-    saveImmersiveProgress(props.gallery.source, target, saveProgress.value);
+    storeProgress();
     changed = true;
   } catch {
     if (current === version) {
@@ -183,7 +192,7 @@ function saveReaderSettings() {
     const preferences = JSON.parse(localStorage.getItem('gallery-lens.preferences')) || {};
     localStorage.setItem('gallery-lens.preferences', JSON.stringify({...preferences, immersivePreload: preloadEnabled.value, immersivePreloadCount: preloadAfterCount.value, immersivePreloadBeforeCount: preloadBeforeCount.value, immersiveSaveProgress: saveProgress.value, immersiveImageSnap: imageSnap.value}));
   } catch { /* Settings still work for this session. */ }
-  if (saveProgress.value && pages.value.length) saveImmersiveProgress(props.gallery.source, first.value, true);
+  if (saveProgress.value && pages.value.length) storeProgress();
   if (preloadEnabled.value) void warmNearby();
   else void clearReaderCache();
 }

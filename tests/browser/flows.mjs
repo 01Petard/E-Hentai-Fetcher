@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证搜索返回、阅读重试。
+// [OUTPUT]: 验证搜索返回、阅读重试、书库。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -90,9 +90,10 @@ try {
   const card = page.locator('article.gallery-item').filter({hasText: 'Fixture 40'});
   await card.waitFor();
   assert.equal(await page.locator('article.gallery-item').count(), 50);
+  await card.getByRole('button', {name: '收藏：Fixture 40'}).click();
   await card.evaluate(element => element.scrollIntoView({block: 'center'}));
   await card.getByRole('heading').getByRole('link').click();
-  await page.getByRole('link', {name: '返回搜索', exact: true}).waitFor();
+  await page.getByRole('button', {name: '已收藏'}).waitFor();
   const savedOffset = await page.evaluate(() => JSON.parse(sessionStorage.getItem('gallery-lens.search-return')).offset);
   await page.goBack();
   await card.waitFor();
@@ -116,7 +117,20 @@ try {
   await reader.getByRole('img', {name: '第 4 页'}).waitFor();
   assert.equal(state.requests.filter(url => url.pathname.endsWith('-3')).length, pageThreeRequests);
   await reader.getByRole('button', {name: '关闭沉浸式浏览'}).click();
-  console.log('PASS failed target retry and partial spread');
+  await page.getByRole('button', {name: '继续阅读 · 第 3 / 6 页'}).waitFor();
+  await page.getByRole('link', {name: '返回搜索', exact: true}).click();
+  await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
+  assert.equal(await page.locator('article.gallery-item').count(), 50);
+  await page.getByLabel('本机书库').getByRole('link', {name: 'Fixture 40'}).click();
+  await reader.getByRole('img', {name: '第 3 页'}).waitFor();
+  await page.goBack();
+  await page.getByText('我的收藏 · 1').click();
+  await page.getByRole('button', {name: '移除收藏：Fixture 40'}).click();
+  await page.getByText('我的收藏 · 1').waitFor({state: 'detached'});
+  await page.reload();
+  await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
+  assert.equal(await page.getByText('我的收藏 · 1').count(), 0);
+  console.log('PASS failed target retry, partial spread, detail resume, direct resume and persistent favorite removal');
   assert.deepEqual(state.errors, []);
   await context.close();
 

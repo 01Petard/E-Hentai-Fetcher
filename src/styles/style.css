@@ -1,3 +1,7 @@
+/* [INPUT]: 使用主题变量与首页、详情界面的共享类名。
+ * [OUTPUT]: 提供搜索、书库、收藏和配置中心样式。
+ * [POS]: 首页及共享界面的基础样式。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
 @import './loadingIndicator.css';
 
@@ -10,6 +14,42 @@
 
 * {
     box-sizing: border-box
+}
+
+.personal-library {
+    display: grid;
+    gap: 12px;
+    padding-block: 16px;
+}
+
+.personal-library h2, .personal-library summary { margin: 0; font-size: 1rem; font-weight: 700; }
+.personal-library summary { cursor: pointer; }
+.personal-library ul { margin-block: 8px 0; padding-inline-start: 20px; }
+.personal-library li + li { margin-top: 6px; }
+.personal-library li small, .personal-library li button { margin-inline-start: 8px; }
+.personal-library a { color: inherit; text-underline-offset: 3px; }
+
+.gallery-favorite {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.gallery-favorite:hover, .gallery-favorite[aria-pressed='true'] { border-color: currentColor; }
+.gallery-favorite[aria-pressed='true'] svg { fill: currentColor; }
+
+@media (any-pointer: coarse) {
+    .gallery-favorite { min-width: 44px; min-height: 44px; }
 }
 
 body {

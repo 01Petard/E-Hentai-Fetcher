@@ -8,7 +8,7 @@
 - `galleryDetails.test.js` 验证详情分页和请求缓存。
 - `galleryDownload.test.js` 验证下载范围、重试和归档。
 - `galleryFetch.test.js` 验证搜索代理的连接复用和响应契约。
-- `galleryJourney.test.js` 验证搜索返回状态。
+- `galleryJourney.test.js` 验证本机书库和搜索返回状态。
 - `imageDownload.test.js` 验证图片代理与下载响应。
 - `immersiveCache.test.js` 验证阅读器的预载缓存。
 - `immersiveProgress.test.js` 验证阅读进度和重置。

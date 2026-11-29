@@ -1,3 +1,10 @@
+// [INPUT]: 接收画廊位置，并通过 galleryLibrary 清除最近阅读记录。
+// [OUTPUT]: 提供阅读位置的读取、保存和重置。
+// [POS]: 保存阅读器的会话位置和可选的本机进度。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+import {recentReadingKey} from './galleryLibrary.js';
+
 const progressPrefix = 'gallery-lens.immersive-progress:';
 const currentSession = new Map();
 
@@ -24,6 +31,7 @@ export function saveImmersiveProgress(source, number, persist) {
 export function clearImmersiveProgress() {
   currentSession.clear();
   try {
+    localStorage.removeItem(recentReadingKey);
     for (let index = localStorage.length - 1; index >= 0; index--) {
       const key = localStorage.key(index);
       if (key?.startsWith(progressPrefix)) localStorage.removeItem(key);
