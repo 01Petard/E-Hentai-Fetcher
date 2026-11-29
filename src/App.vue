@@ -1541,12 +1541,8 @@ onUnmounted(() => {
     <footer class="site-footer">
       <span>Gallery Lens <span class="footer-dot">·</span> E-Hentai 图库搜索与浏览</span>
       <nav class="footer-links" aria-label="页脚导航">
-        <a href="/development-log">
-          <UiIcon name="book" :size="13" style="margin-right:4px"/> 开发日志
-        </a>
-        <span aria-hidden="true">·</span>
-        <a href="https://www.bugstack.top" target="_blank" rel="noopener noreferrer">
-          <UiIcon name="blog" :size="13" style="margin-right:4px"/> 作者主页
+        <a href="https://github.com/01Petard/E-Hentai-Fetcher" target="_blank" rel="noopener noreferrer">
+          <UiIcon name="blog" :size="13" style="margin-right:4px"/> 项目地址
         </a>
       </nav>
     </footer>

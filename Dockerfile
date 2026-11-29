@@ -3,7 +3,7 @@ WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY index.html development-log.html debug.html vite.config.js ./
+COPY index.html debug.html vite.config.js ./
 COPY public ./public
 COPY src ./src
 COPY server ./server

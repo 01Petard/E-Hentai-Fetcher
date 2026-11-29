@@ -18,7 +18,6 @@ createServer(async (request, response) => {
     response.writeHead(405); response.end(); return;
   }
   const route = ['/gallery', '/image'].includes(pathname) ? '/index.html'
-    : pathname === '/development-log' ? '/development-log.html'
     : pathname === '/debug' ? '/debug.html'
     : pathname === '/' ? '/index.html' : pathname;
   let file;

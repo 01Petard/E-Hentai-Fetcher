@@ -177,7 +177,7 @@ test('the synchronous bootstrap matches runtime resolution on every HTML entry',
   const blocked = browser({blocked: true, dark: true});
   runInNewContext(source, {document: blocked.environment.document, window: blocked.environment});
   assert.equal(blocked.theme, 'dark');
-  for (const entry of ['index.html', 'development-log.html', 'debug.html']) {
+  for (const entry of ['index.html', 'debug.html']) {
     const html = readFileSync(new URL(`../${entry}`, import.meta.url), 'utf8');
     assert.ok(html.indexOf('/theme-init.js') < html.indexOf('<body>'));
     assert.ok(html.includes('/src/styles/theme.css'));
