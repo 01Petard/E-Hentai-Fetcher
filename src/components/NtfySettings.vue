@@ -1,0 +1,78 @@
+<!--
+  [INPUT]: 读取当前浏览器的 ntfy 主题及凭据。
+  [OUTPUT]: 保存通知配置并发布测试消息。
+  [POS]: 配置中心内的订阅通知设置。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import {reactive, ref} from 'vue';
+import {ntfyKey, publishNtfy, readNtfySettings, validateNtfySettings} from '../lib/ntfyNotifications.js';
+import UiIcon from './UiIcon.vue';
+import {subscriptionsPath} from '../lib/subscriptionInbox.js';
+
+const settings = ref(readNtfySettings(localStorage));
+const draft = reactive({topic: settings.value.topic, enabled: settings.value.enabled, token: ''});
+const status = ref('');
+const error = ref('');
+const busy = ref(false);
+
+function currentDraft(token = draft.token || settings.value.token) {
+  return {topic: draft.topic, enabled: draft.enabled, token};
+}
+
+function save(clearToken = false) {
+  status.value = error.value = '';
+  try {
+    const value = currentDraft(clearToken ? '' : undefined);
+    const next = value.enabled || value.topic || value.token ? validateNtfySettings(value) : value;
+    localStorage.setItem(ntfyKey, JSON.stringify(next));
+    settings.value = next;
+    draft.token = '';
+    status.value = clearToken ? '已清理访问令牌。' : '通知设置已保存。';
+  } catch (failure) { error.value = failure.message; }
+}
+
+async function sendTest() {
+  if (busy.value) return;
+  busy.value = true;
+  status.value = error.value = '';
+  try {
+    await publishNtfy(currentDraft(), {count: 0, click: new URL(subscriptionsPath, location.origin).href});
+    status.value = '测试通知已发送。';
+  } catch (failure) { error.value = failure.message; }
+  finally { busy.value = false; }
+}
+</script>
+
+<template>
+  <section class="cookie-settings ntfy-settings" aria-labelledby="ntfy-settings-title">
+    <h3 id="ntfy-settings-title">ntfy 浏览器通知</h3>
+    <p>在 <a href="https://ntfy.sh/app" target="_blank" rel="noopener noreferrer">ntfy 网页</a>订阅同一主题并允许桌面通知。摘要只包含新增数量。</p>
+    <form class="ntfy-form" @submit.prevent="save()">
+      <label class="ntfy-enabled"><input v-model="draft.enabled" type="checkbox" /> 有新增时发送摘要</label>
+      <label for="ntfy-topic">ntfy.sh 主题</label>
+      <input id="ntfy-topic" v-model.trim="draft.topic" type="text" spellcheck="false" maxlength="64" />
+      <label for="ntfy-token">访问令牌（可选）</label>
+      <input id="ntfy-token" v-model.trim="draft.token" type="password" autocomplete="off" aria-describedby="ntfy-token-hint" />
+      <p id="ntfy-token-hint" class="form-hint"><UiIcon name="lock" :size="14" /> 令牌保存在当前浏览器，保存后不会回显。</p>
+      <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+      <p v-else-if="status" class="settings-message" role="status">{{ status }}</p>
+      <div class="dialog-actions">
+        <span><span class="status-light" :class="{active: settings.enabled}"></span>{{ settings.enabled ? '摘要已启用' : '摘要已关闭' }}</span>
+        <div>
+          <button v-if="settings.token" class="settings-action-button" type="button" :disabled="busy" @click="save(true)">清理令牌</button>
+          <button class="settings-action-button" type="button" :disabled="busy" @click="sendTest">{{ busy ? '发送中…' : '发送测试通知' }}</button>
+          <button class="settings-action-button" type="submit" :disabled="busy">保存通知设置</button>
+        </div>
+      </div>
+    </form>
+  </section>
+</template>
+
+<style scoped>
+.settings-category .ntfy-settings { border-top: 1px solid var(--border); padding-top: 20px; }
+.ntfy-form { display: grid; gap: 8px; }
+.ntfy-form :is(p, .dialog-actions) { margin-block: 0; }
+.ntfy-form :is(input[type='text'], input[type='password']) { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); font: inherit; }
+.ntfy-enabled { display: flex; align-items: center; gap: 7px; }
+</style>

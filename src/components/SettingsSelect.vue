@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 接收配置项的选项列表和当前值。
   [OUTPUT]: 通过下拉列表发出选中的字符串、布尔值或数值。
-  [POS]: 配置中心共用的键盘可操作选择控件。
+  [POS]: 配置中心与订阅共用的键盘选择控件。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -12,6 +12,8 @@ const props = defineProps({
   id: {type: String, required: true},
   modelValue: {type: [String, Boolean, Number], required: true},
   options: {type: Array, required: true},
+  placeholder: {type: String, default: ''},
+  disabled: Boolean,
 });
 const emit = defineEmits(['update:modelValue']);
 const element = ref(null);
@@ -20,6 +22,11 @@ const active = ref(0);
 const selected = computed(() => props.options.find(option => option.value === props.modelValue));
 let dialog;
 
+watch([() => props.disabled, () => props.options.length], ([disabled, count]) => {
+  if (disabled || !count) close();
+  else active.value = Math.min(active.value, count - 1);
+});
+
 watch([open, active], () => {
   if (open.value) element.value?.querySelector('.is-active')?.scrollIntoView({block: 'nearest'});
 }, {flush: 'post'});
@@ -27,6 +34,7 @@ watch([open, active], () => {
 function close() { open.value = false; }
 
 function toggle() {
+  if (props.disabled || !props.options.length) return;
   if (!open.value) active.value = Math.max(0, props.options.findIndex(option => option.value === props.modelValue));
   open.value = !open.value;
 }
@@ -44,11 +52,12 @@ function onKeydown(event) {
     close();
     return;
   }
+  if (props.disabled || !props.options.length) return;
   if (event.key === 'Tab') { close(); return; }
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(event.key)) return;
   event.preventDefault();
   if (event.key === 'Enter' || event.key === ' ') {
-    if (open.value) choose(props.options[active.value].value);
+    if (open.value && props.options[active.value]) choose(props.options[active.value].value);
     else toggle();
     return;
   }
@@ -79,8 +88,8 @@ onUnmounted(() => {
 
 <template>
   <div ref="element" class="settings-select" @keydown="onKeydown" @focusout="event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }">
-    <button :id="id" class="settings-select-trigger" type="button" role="combobox" aria-haspopup="listbox" :aria-expanded="open" :aria-controls="`${id}-options`" :aria-labelledby="`${id}-label ${id}-value`" :aria-activedescendant="open ? `${id}-option-${active}` : undefined" @click="toggle">
-      <span :id="`${id}-value`">{{ selected?.label }}</span><UiIcon class="settings-select-arrow" name="chevron-down" :size="15" />
+    <button :id="id" class="settings-select-trigger" type="button" role="combobox" :disabled="disabled || !options.length" aria-haspopup="listbox" :aria-expanded="open" :aria-controls="`${id}-options`" :aria-labelledby="`${id}-label ${id}-value`" :aria-activedescendant="open ? `${id}-option-${active}` : undefined" @click="toggle">
+      <span :id="`${id}-value`">{{ selected?.label ?? placeholder }}</span><UiIcon class="settings-select-arrow" name="chevron-down" :size="15" />
     </button>
     <div v-if="open" :id="`${id}-options`" class="settings-select-options" role="listbox" :aria-labelledby="`${id}-label`">
       <button v-for="(option, index) in options" :id="`${id}-option-${index}`" :key="String(option.value)" class="settings-select-option" :class="{'is-active': active === index}" type="button" role="option" :aria-selected="modelValue === option.value" tabindex="-1" @pointerenter="active = index" @pointerdown.prevent @click="choose(option.value)">

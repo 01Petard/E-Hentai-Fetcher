@@ -89,9 +89,9 @@ test('ntfy proxy validates origin and forwards a fixed summary without source cr
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const app = `http://127.0.0.1:${server.address().port}`;
-    const send = (origin, token = 'Bearer tk_fixture') => fetch(`${app}/api/ntfy-notifications`, {
+    const send = (origin, token = 'Bearer tk_fixture', count = 2) => fetch(`${app}/api/ntfy-notifications`, {
       method: 'POST', headers: {'Content-Type': 'application/json', Origin: origin, Authorization: token, Cookie: 'eh_cookie=test'},
-      body: JSON.stringify({topic: 'fixture', count: 2, click: 'https://example.org/', message: 'ignored'}),
+      body: JSON.stringify({topic: 'fixture', count, click: 'https://example.org/', message: 'ignored'}),
     });
     assert.equal((await send('https://example.org')).status, 403);
     assert.equal((await send(app, '')).status, 401);
@@ -100,7 +100,9 @@ test('ntfy proxy validates origin and forwards a fixed summary without source cr
     assert.equal(outgoing[0].url, 'https://ntfy.sh/');
     assert.equal(outgoing[0].headers.Authorization, 'Bearer tk_fixture');
     assert.equal(outgoing[0].headers.Cookie, undefined);
-    assert.deepEqual(outgoing[0].body, {topic: 'fixture', title: 'Gallery Lens', message: '订阅收件箱有 2 条新结果。', click: `${app}/?inbox=1`});
+    assert.deepEqual(outgoing[0].body, {topic: 'fixture', title: 'Gallery Lens', message: '订阅发现 2 个新画廊。', click: `${app}/subscriptions`});
+    assert.deepEqual(await (await send(app, undefined, 0)).json(), {sent: true});
+    assert.deepEqual(outgoing[1].body, {topic: 'fixture', title: 'Gallery Lens', message: '订阅测试通知。', click: `${app}/subscriptions`});
     upstreamStatus = 429;
     assert.equal((await send(app)).status, 429);
   } finally {

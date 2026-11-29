@@ -1,7 +1,7 @@
 <!--
-  [INPUT]: 依赖搜索代理、Bridger 转交地址、标签数据与浏览器存储。
-  [OUTPUT]: 提供搜索、返回原位、快捷导航、本机书库、订阅收件箱、配置中心和上手教程。
-  [POS]: 编排查询、结果列表和配置中心的首页入口。
+  [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
+  [OUTPUT]: 提供首页搜索、订阅入口和跨页面共用的配置浮层。
+  [POS]: 编排首页查询和结果列表，支持独立挂载配置中心。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -19,7 +19,9 @@ import {readTagCache, refreshTagTranslations} from './lib/tagTranslations.js';
 import UiIcon from './components/UiIcon.vue';
 import SettingsSelect from './components/SettingsSelect.vue';
 import OnboardingTour from './components/OnboardingTour.vue';
-import SubscriptionInbox from './components/SubscriptionInbox.vue';
+import InboxNavLink from './components/InboxNavLink.vue';
+import NtfySettings from './components/NtfySettings.vue';
+import {normalizeQuickLinks, quickLinksStorageKey, readQuickLinks, serverQuickLinks} from './lib/quickLinks.js';
 import TorrentDialog from './components/TorrentDialog.vue';
 import {clearImmersiveCache, getImmersiveCacheStats, subscribeImmersiveCache} from './lib/immersiveCache.js';
 import {clearImmersiveProgress} from './lib/immersiveProgress.js';
@@ -30,6 +32,8 @@ import {privacyMode} from './lib/privacyMode.js';
 import {initializeTheme, themeOptions} from './lib/theme.js';
 import {paletteOptions} from './lib/palettes.js';
 import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchDisplayKey, searchPageSizes, normalizeConfiguration, readConfiguration, writeConfiguration} from './lib/configuration.js';
+
+const {settingsOnly} = defineProps({settingsOnly: Boolean});
 
 const searchText = ref('');
 const searchHandoff = ref(null);
@@ -69,8 +73,6 @@ let quickLinkDragGrabY = 0;
 let quickLinkDragHeight = 0;
 let quickLinkDragPointerId = null;
 const activeQuickLink = ref('');
-const quickLinksStorageKey = 'gallery-lens.quick-links';
-const serverQuickLinks = import.meta.env.VITE_SERVER_QUICK_LINKS === '1';
 const searchSessionKey = 'gallery-lens.search-session';
 const filters = reactive({...defaultSearchDisplay.filters});
 const view = ref(defaultSearchDisplay.view);
@@ -158,12 +160,11 @@ let resetDeadline = 0;
 let resetCountdownTimer;
 const settingsDialog = ref(null);
 const onboardingOpen = ref(false);
-const subscriptionInbox = ref(null);
-const inboxUnread = ref(0);
 const handoffMessage = ref('');
 let handoffMessageTimer;
 let pendingHandoffText = false;
 let pendingHandoffMessage = false;
+const fromSubscription = ['subscriptions', 'inbox'].includes(new URLSearchParams(location.search).get('from'));
 const previewSourceOptions = [{value: false, label: '缩略图'}, {value: true, label: '低保真图'}];
 const searchPageSizeOptions = searchPageSizes.map(value => ({value, label: `${value} 条`}));
 const resultsHeading = ref(null);
@@ -266,6 +267,10 @@ function plainText(html) {
 
 function applyTagData(data) {
   if (disposed) return;
+  tagUpdate.sha = data.sha || '';
+  tagUpdate.checkedAt = data.checkedAt || 0;
+  tagUpdate.updatedAt = data.updatedAt || 0;
+  if (settingsOnly) return;
   tagTranslations.value = data.translations || {};
   tagDetails.value = data.details || {};
   tagTextCache = new Map();
@@ -274,9 +279,6 @@ function applyTagData(data) {
   void buildTagSearchIndex(tagTranslations.value, {plainText, isCurrent: () => !disposed && version === tagIndexVersion}).then(index => {
     if (index && !disposed && version === tagIndexVersion) tagSearchIndex.value = index;
   });
-  tagUpdate.sha = data.sha || '';
-  tagUpdate.checkedAt = data.checkedAt || 0;
-  tagUpdate.updatedAt = data.updatedAt || 0;
 }
 
 async function updateTagData(force = false) {
@@ -436,7 +438,7 @@ watch(preferences, value => {
   externalThemeSnapshot = null;
   if (!value.tagDetails) tagPopover.value = null;
   if (!value.tagSuggestions) suggestionOpen.value = false;
-  if (value.autoUpdate) updateTagData();
+  if (!settingsOnly && value.autoUpdate) updateTagData();
 }, { deep: true });
 
 function saveSearchSession() {
@@ -525,10 +527,35 @@ function openSettings(view = 'settings') {
     if ([10, 20, 40, 60].includes(Number(saved?.immersivePreloadCount))) preferences.immersivePreloadCount = Number(saved.immersivePreloadCount);
     if ([0, 5, 10, 20].includes(Number(saved?.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
   } catch { /* Keep the current settings if storage is unavailable. */ }
-  settingsDialog.value.showModal();
+  if (!settingsDialog.value.open) settingsDialog.value.showModal();
+}
+
+function openSettingsSection(section) {
+  openSettings();
+  void nextTick(() => {
+    if (settingsPanels.value) settingsPanels.value.scrollTop = 0;
+    if (section === 'ntfy') {
+      const title = document.getElementById('ntfy-settings-title');
+      title?.scrollIntoView({block: 'start'});
+      title?.closest('section')?.querySelector('input')?.focus({preventScroll: true});
+    }
+  });
+}
+
+function onSettingsRequest(event) {
+  openSettingsSection(event.detail);
+}
+
+function onSettingsClose() {
+  stopQuickLinkDrag();
+  if (settingsOnly) void nextTick(() => window.dispatchEvent(new Event('gallery-lens:settings-changed')));
 }
 
 function startOnboarding() {
+  if (settingsOnly) {
+    location.assign('/?tutorial=1');
+    return;
+  }
   if (settingsDialog.value.open) settingsDialog.value.close();
   onboardingOpen.value = true;
 }
@@ -565,7 +592,9 @@ watch(() => currentSavedSearch.value?.url, () => {
   searchUpdates.value = [];
 });
 
-function openQuickLinksManagement() {
+async function openQuickLinksManagement() {
+  await quickLinksLoaded;
+  if (!settingsDialog.value.open) return;
   quickLinkError.value = '';
   quickLinkMessage.value = '';
   settingsView.value = 'quick-links';
@@ -585,30 +614,6 @@ function closeSettingsOnBackdrop(event) {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
     settingsDialog.value.close();
   }
-}
-
-function normalizeQuickLink(item) {
-  const label = typeof item?.label === 'string' ? item.label.trim() : '';
-  const address = typeof item?.url === 'string' ? item.url.trim() : '';
-  if (!label || !address) throw new Error('每个快捷链接都需要名称和地址');
-  let url;
-  try { url = /^(?:\/(?!\/)|\?)/.test(address) ? new URL(address, sourceOrigin()) : new URL(address); } catch { throw new Error(`“${label}”的地址无效`); }
-  if (url.protocol !== 'https:' || !sourceHosts.includes(url.hostname) || url.username || url.password || url.hash || (url.port && url.port !== '443')) {
-    throw new Error(`“${label}”请填写路径和查询参数，或 E-Hentai / ExHentai 的 HTTPS 完整地址`);
-  }
-  return { label, url: url.pathname + url.search };
-}
-
-function normalizeQuickLinks(items, useSortOrder = false) {
-  const links = items.map((item, index) => {
-    const link = normalizeQuickLink(item);
-    if (item.sortOrder !== undefined && (!Number.isSafeInteger(item.sortOrder) || item.sortOrder < 1)) {
-      throw new Error(`“${link.label}”的排序值无效`);
-    }
-    return { ...link, sortOrder: useSortOrder ? item.sortOrder ?? index + 1 : index + 1 };
-  });
-  if (useSortOrder) links.sort((a, b) => a.sortOrder - b.sortOrder);
-  return links.map((link, index) => ({ ...link, sortOrder: index + 1 }));
 }
 
 function moveQuickLink(from, to) {
@@ -666,6 +671,7 @@ async function saveQuickLinks() {
   quickLinkError.value = '';
   quickLinkMessage.value = '';
   try {
+    if (!(await quickLinksLoaded)) throw new Error('快捷导航未能加载，请刷新后重试。');
     const links = normalizeQuickLinks(quickLinkDrafts.value);
     await persistQuickLinks(links);
     quickLinkMessage.value = '快捷导航已保存。';
@@ -823,7 +829,7 @@ async function saveCookie() {
     cookieConfigured.value = true;
     cookieDraft.value = '';
     settingsDialog.value.close();
-    void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {direction: pageDirection.value});
+    if (!settingsOnly) void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {direction: pageDirection.value});
   } catch (failure) {
     configError.value = failure.message;
   } finally {
@@ -1153,13 +1159,43 @@ function onResultsScrollKey(event) {
 }
 
 onMounted(async () => {
-  let savedSearchPageSize = defaultPreferences.searchPageSize;
+  window.addEventListener('gallery-lens:settings', onSettingsRequest);
   try {
     const saved = JSON.parse(localStorage.getItem(searchDisplayKey));
     if (['thumbnail', 'extended', 'minimal'].includes(saved?.view)) view.value = saved.view;
     for (const key of Object.keys(filters)) if (typeof saved?.filters?.[key] === typeof filters[key]) filters[key] = saved.filters[key];
   } catch { /* Keep default display settings when storage is unavailable. */ }
   const configRequest = loadConfig();
+  quickLinksLoaded = readQuickLinks().then(links => {
+    if (!disposed) {
+      quickLinks.value = links;
+      if (settingsDialog.value?.open && settingsView.value === 'settings') {
+        quickLinkDrafts.value = links.map(item => ({...item, dragId: ++quickLinkDraftId}));
+      }
+    }
+    return true;
+  }).catch(() => false);
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey));
+    if (saved && typeof saved === 'object') {
+      for (const key of ['onboardingSeen', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'gallerySeamlessBrowse', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
+        if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
+      }
+      if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
+      if ([6, 24, 168].includes(Number(saved.updateHours))) preferences.updateHours = Number(saved.updateHours);
+      if ([10, 20, 40, 60].includes(Number(saved.immersivePreloadCount))) preferences.immersivePreloadCount = Number(saved.immersivePreloadCount);
+      if ([0, 5, 10, 20].includes(Number(saved.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
+      preferences.loadingStyle = normalizeLoadingStyle(saved.loadingStyle);
+    }
+  } catch { /* Keep default preferences when storage is unavailable. */ }
+  preferencesReady = true;
+  unsubscribeImmersiveCache = subscribeImmersiveCache(stats => { immersiveCacheStats.value = stats; });
+  if (settingsOnly) {
+    const cached = await readTagCache();
+    if (cached) applyTagData(cached);
+    return;
+  }
+  let savedSearchPageSize = defaultPreferences.searchPageSize;
   const pageReload = isPageReload();
   if (pageReload) {
     try { sessionStorage.removeItem(searchSessionKey); } catch { /* The reload still starts from the site home. */ }
@@ -1199,39 +1235,11 @@ onMounted(async () => {
   window.addEventListener('touchstart', onResultsTouchStart, {passive: true});
   window.addEventListener('touchmove', onResultsTouchMove, {passive: true});
   window.addEventListener('keydown', onResultsScrollKey);
-  if (serverQuickLinks) {
-    quickLinksLoaded = fetch('/api/quick-links').then(response => {
-      if (!response.ok) throw new Error('快捷导航加载失败');
-      return response.json();
-    }).then(data => {
-      if (!disposed && Array.isArray(data.links)) quickLinks.value = normalizeQuickLinks(data.links, true);
-      return true;
-    }).catch(() => false);
-  } else {
-    try {
-      const saved = JSON.parse(localStorage.getItem(quickLinksStorageKey));
-      if (Array.isArray(saved)) quickLinks.value = normalizeQuickLinks(saved, true);
-    } catch { /* Keep the quick links empty if local configuration is invalid. */ }
-  }
-  try {
-    const saved = JSON.parse(localStorage.getItem(preferencesKey));
-    if (saved && typeof saved === 'object') {
-      for (const key of ['onboardingSeen', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'gallerySeamlessBrowse', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
-        if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
-      }
-      if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
-      if ([6, 24, 168].includes(Number(saved.updateHours))) preferences.updateHours = Number(saved.updateHours);
-      if ([10, 20, 40, 60].includes(Number(saved.immersivePreloadCount))) preferences.immersivePreloadCount = Number(saved.immersivePreloadCount);
-      if ([0, 5, 10, 20].includes(Number(saved.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
-      preferences.loadingStyle = normalizeLoadingStyle(saved.loadingStyle);
-    }
-  } catch { /* Keep default preferences when storage is unavailable. */ }
   if (requestUrl.value && savedSearchPageSize !== preferences.searchPageSize) {
     requestUrl.value = firstSearchPage(requestUrl.value);
     pageIndex.value = 0;
     pageDirection.value = 'next';
   }
-  preferencesReady = true;
   watch([() => preferences.useEx, () => preferences.searchPageSize], async ([useEx], [previousUseEx]) => {
     if (!preferencesReady) return;
     if (useEx !== previousUseEx) clearSearchHandoff();
@@ -1240,7 +1248,6 @@ onMounted(async () => {
     await configRequest;
     if (!disposed && preferencesReady) void runSearch(target, 0);
   });
-  unsubscribeImmersiveCache = subscribeImmersiveCache(stats => { immersiveCacheStats.value = stats; });
   const currentUrl = new URL(window.location.href);
   const linkedSource = currentUrl.searchParams.get('url');
   const linkedSearch = parseSearchHandoff(linkedSource);
@@ -1256,7 +1263,7 @@ onMounted(async () => {
     searchHandoff.value = linkedSearch;
     searchText.value = linkedSearch.searchText;
     pendingHandoffText = true;
-    pendingHandoffMessage = !returningToSearch && !pageReload;
+    pendingHandoffMessage = !returningToSearch && !fromSubscription && !pageReload;
     Object.assign(filters, linkedSearch.filters);
     activeQuickLink.value = '';
     requestUrl.value = linkedSearch.url;
@@ -1291,14 +1298,13 @@ onMounted(async () => {
     });
   });
   if (currentUrl.searchParams.get('settings') === '1') {
-    openSettings();
+    openSettingsSection(currentUrl.searchParams.get('section'));
     currentUrl.searchParams.delete('settings');
-  } else if (currentUrl.searchParams.get('inbox') === '1') {
-    subscriptionInbox.value.open();
-    currentUrl.searchParams.delete('inbox');
-  } else if (!preferences.onboardingSeen && !linkedSearch) {
+    currentUrl.searchParams.delete('section');
+  } else if (currentUrl.searchParams.get('tutorial') === '1' || (!preferences.onboardingSeen && !linkedSearch)) {
     startOnboarding();
   }
+  currentUrl.searchParams.delete('tutorial');
   currentUrl.searchParams.delete('return');
   if (currentUrl.href !== location.href) {
     window.history.replaceState(window.history.state, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
@@ -1327,6 +1333,7 @@ onUnmounted(() => {
   window.clearTimeout(handoffMessageTimer);
   document.removeEventListener('pointerdown', closeTagPopoverOnOutsideClick);
   window.removeEventListener('resize', closeTagPopover);
+  window.removeEventListener('gallery-lens:settings', onSettingsRequest);
   window.removeEventListener('pagehide', saveSearchSession);
   window.removeEventListener('pageshow', refreshLibrary);
   window.removeEventListener('storage', onLibraryStorage);
@@ -1340,7 +1347,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div v-if="!settingsOnly" class="app-shell">
     <header class="site-header source-navigation-header">
       <a class="brand" :href="siteHomeUrl" aria-label="Gallery Lens，访问站点首页" @click="handleHomeClick">
         <img class="brand-mark" src="/favicon.svg" width="40" height="40" alt="" />
@@ -1350,7 +1357,7 @@ onUnmounted(() => {
         <a :href="siteHomeUrl" @click="handleHomeClick"><UiIcon name="home" :size="15" /> 主页</a>
         <a :href="`${sourceOrigin(preferences.useEx)}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15" /> 个人设置</a>
         <a :href="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
-        <button type="button" class="settings-trigger" :aria-label="inboxUnread ? `订阅收件箱，${inboxUnread} 条未读` : '订阅收件箱'" @click="subscriptionInbox.open()"><UiIcon name="list" :size="16" /> 收件箱 <span v-if="inboxUnread" class="filter-count">{{ inboxUnread }}</span></button>
+        <InboxNavLink :back="fromSubscription" />
         <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置 <span class="settings-dot" :class="{ active: cookieConfigured }"></span></button>
       </nav>
     </header>
@@ -1549,10 +1556,10 @@ onUnmounted(() => {
 
     <TorrentDialog ref="torrentDialog"/>
     <div class="handoff-notification" role="status"><p v-if="handoffMessage"><UiIcon name="check" :size="17" />{{ handoffMessage }}</p></div>
-    <SubscriptionInbox ref="subscriptionInbox" @unread="inboxUnread = $event" />
     <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" />
+  </div>
 
-    <dialog ref="settingsDialog" class="settings-dialog" :class="{ 'quick-links-dialog': settingsView === 'quick-links' }" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragQuickLink" @pointerup="stopQuickLinkDrag" @pointercancel="stopQuickLinkDrag" @close="stopQuickLinkDrag()">
+    <dialog ref="settingsDialog" class="settings-dialog" :class="{ 'quick-links-dialog': settingsView === 'quick-links' }" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragQuickLink" @pointerup="stopQuickLinkDrag" @pointercancel="stopQuickLinkDrag" @close="onSettingsClose">
       <div class="dialog-content"><div class="dialog-heading"><div><h2 id="settings-title">{{ settingsView === 'quick-links' ? '快捷导航管理' : '配置中心' }}</h2><p class="settings-heading-description">{{ settingsView === 'quick-links' ? '编辑常用链接及顺序，保存后生效' : '站点连接、页面偏好与数据维护' }}</p></div><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
           <div v-show="settingsView === 'settings'" class="settings-layout">
             <nav class="settings-navigation" aria-label="配置分类">
@@ -1581,7 +1588,7 @@ onUnmounted(() => {
         <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后不会在输入框中回显；再次填写会覆盖旧值。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
 
         </section>
-
+                <NtfySettings />
               </section>
               <section v-show="settingsCategory === 'general'" class="settings-category" aria-label="系统设置">
                 <div class="settings-preference-group"><h4>界面主题</h4>
@@ -1759,5 +1766,4 @@ onUnmounted(() => {
         <button class="settings-action-button reset-confirmation-confirm" type="button" :disabled="resetCountdown > 0 || resettingSettings || clearingCookie || savingCookie" @click="confirmSettingsReset">{{ resettingSettings ? '恢复中…' : resetCountdown > 0 ? `确定（${resetCountdown} 秒）` : '确定' }}</button>
       </div>
     </dialog>
-  </div>
 </template>

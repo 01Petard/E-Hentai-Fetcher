@@ -1,6 +1,6 @@
 // [INPUT]: 接收用户配置的 ntfy 主题、访问令牌和新增条数。
 // [OUTPUT]: 向固定的 ntfy.sh 地址发布测试或更新摘要。
-// [POS]: 订阅收件箱的可选浏览器通知渠道。
+// [POS]: 订阅的可选浏览器通知渠道。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 export const ntfyKey = 'gallery-lens.ntfy-notifications';
@@ -13,6 +13,11 @@ export function validateNtfySettings(settings) {
   return {topic, token, enabled: settings.enabled === true};
 }
 
+export function readNtfySettings(storage) {
+  try { return validateNtfySettings(JSON.parse(storage.getItem(ntfyKey))); }
+  catch { return {topic: '', token: '', enabled: false}; }
+}
+
 export async function publishNtfy(settings, {count, click}, request = fetch) {
   const {topic, token} = validateNtfySettings(settings);
   let response;
@@ -20,7 +25,7 @@ export async function publishNtfy(settings, {count, click}, request = fetch) {
     response = await request(token ? '/api/ntfy-notifications' : 'https://ntfy.sh/', {
       method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(token ? 30000 : 12000),
       headers: {'Content-Type': 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {})},
-      body: JSON.stringify(token ? {topic, count} : {topic, title: 'Gallery Lens', message: count ? `订阅收件箱有 ${count} 条新结果。` : '订阅收件箱测试通知。', click}),
+      body: JSON.stringify(token ? {topic, count} : {topic, title: 'Gallery Lens', message: count ? `订阅发现 ${count} 个新画廊。` : '订阅测试通知。', click}),
     });
   } catch { throw new Error('无法连接 ntfy，请检查网络后重试。'); }
   if (response.ok) return;

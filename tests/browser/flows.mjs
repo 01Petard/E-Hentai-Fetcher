@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证目录续载、订阅收件箱、上手教程、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证目录续载、订阅、上手教程、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -321,22 +321,95 @@ try {
   await small.context.close();
   console.log('PASS mobile welcome centering, reduced motion, skip persistence and tutorial highlights');
 
+  const manual = await fixture({viewport: {width: 1300, height: 900}});
+  await manual.page.goto(app);
+  await manual.page.getByRole('button', {name: '配置', exact: true}).click();
+  const manualSettings = manual.page.getByRole('dialog', {name: '配置中心'});
+  await manualSettings.getByRole('button', {name: '搜索与展示'}).click();
+  await manualSettings.getByRole('checkbox', {name: '自动加载下一页'}).uncheck();
+  await manualSettings.getByRole('button', {name: '关闭配置'}).click();
+  await manual.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await manual.page.mouse.wheel(0, 500);
+  const loadMore = manual.page.getByRole('button', {name: '加载更多', exact: true});
+  await loadMore.waitFor();
+  assert.equal(await manual.page.locator('.gallery-item').count(), 25);
+  await loadMore.click();
+  await manual.page.getByText('已到最后一页', {exact: true}).waitFor();
+  assert.equal(await manual.page.locator('.gallery-item').count(), 50);
+  assert.equal(await loadMore.count(), 0);
+  await manual.page.getByRole('link', {name: '项目地址'}).waitFor();
+  assert.equal(await manual.page.getByRole('link', {name: '项目地址'}).getAttribute('href'), 'https://github.com/01Petard/E-Hentai-Fetcher');
+  await manual.page.getByRole('button', {name: '编辑', exact: true}).click();
+  const links = manual.page.getByRole('dialog', {name: '快捷导航管理'});
+  assert.equal(await links.getByRole('button', {name: /导入.*JSON|导出.*JSON/}).count(), 0);
+  await links.getByRole('button', {name: '添加链接'}).click();
+  await links.getByLabel('第 1 项名称').fill('收藏的搜索');
+  await links.getByLabel('第 1 项地址').fill('/?f_search=monitor+one');
+  await links.locator('.quick-link-toolbar').getByRole('button', {name: '保存快捷链接'}).click();
+  await links.getByText('快捷导航已保存。').waitFor();
+  await links.locator('.quick-link-toolbar').getByRole('button', {name: '返回配置中心'}).click();
+  await manualSettings.waitFor();
+  assert.deepEqual(manual.state.errors, []);
+  await manual.context.close();
+  console.log('PASS manual result append, top quick navigation controls, project link');
+
   const monitoring = await fixture({viewport: {width: 1280, height: 800}});
+  await monitoring.context.addInitScript(() => {
+    if (!localStorage.getItem('gallery-lens.quick-links')) {
+      localStorage.setItem('gallery-lens.quick-links', JSON.stringify([
+        {label: '收藏的搜索', url: '/?f_search=monitor+one'},
+        {label: '单个画廊', url: '/g/22/abc/'},
+      ]));
+    }
+  });
+  await monitoring.page.goto(`${app}/inbox?view=unread`);
+  await monitoring.page.waitForURL(`${app}/subscriptions?view=unseen`);
   await monitoring.page.goto(`${app}/?inbox=1`);
-  const inbox = monitoring.page.getByRole('dialog', {name: '订阅收件箱'});
+  await monitoring.page.waitForURL(`${app}/subscriptions`);
+  assert.equal(await monitoring.page.getByRole('dialog').count(), 0);
+  const inbox = monitoring.page.getByRole('main');
+  await inbox.getByRole('heading', {name: '订阅', exact: true}).waitFor();
+  const composer = inbox.getByRole('region', {name: '添加第一条订阅'});
+  const openComposer = inbox.getByRole('button', {name: '新建订阅'});
+  const subscriptionInput = inbox.getByLabel('画廊查询或搜索结果链接');
+  await composer.waitFor();
+  await composer.getByRole('button', {name: '收起订阅表单'}).click();
+  await composer.waitFor({state: 'hidden'});
+  assert.equal(await openComposer.evaluate(button => button === document.activeElement), true);
+  await openComposer.click();
+  assert.equal(await subscriptionInput.evaluate(input => input === document.activeElement), true);
   const refresh = inbox.getByRole('button', {name: '刷新全部订阅'});
-  await inbox.getByLabel('画廊查询或搜索结果链接').fill('https://e-hentai.org/?f_search=monitor+one\nhttps://exhentai.org/?f_search=monitor+two');
+  await composer.getByRole('button', {name: '快速导入'}).click();
+  const sourcePicker = composer.getByRole('combobox', {name: /从快速导航导入/});
+  await sourcePicker.press('ArrowDown');
+  await composer.getByRole('option', {name: '收藏的搜索', exact: true}).waitFor();
+  assert.equal(await composer.getByRole('option', {name: '单个画廊'}).count(), 0);
+  await sourcePicker.press('Enter');
+  assert.equal(await sourcePicker.getAttribute('aria-expanded'), 'false');
+  await inbox.getByRole('button', {name: '导入', exact: true}).click();
+  await inbox.getByText('已导入「收藏的搜索」。').waitFor();
+  await inbox.getByRole('button', {name: '粘贴链接'}).click();
+  await subscriptionInput.fill('https://exhentai.org/?f_search=monitor+two');
   await inbox.getByRole('button', {name: '添加订阅'}).click();
-  await inbox.getByText('管理订阅 · 2 条').waitFor();
-  await inbox.getByText('ntfy 浏览器通知', {exact: true}).click();
-  await inbox.getByLabel('有新增时发送摘要').check();
-  await inbox.getByLabel('ntfy.sh 主题').fill('synthetic-test');
-  await inbox.getByLabel('访问令牌（可选）').fill('tk_synthetic_notification');
-  await inbox.getByRole('button', {name: '保存通知设置'}).click();
-  await inbox.getByRole('button', {name: '发送测试通知'}).click();
-  await inbox.getByText('测试通知已发送。').waitFor();
+  await inbox.getByText('2 条启用').waitFor();
+  const subscriptionPageUrl = monitoring.page.url();
+  await inbox.getByRole('button', {name: '通知设置'}).click();
+  assert.equal(monitoring.page.url(), subscriptionPageUrl);
+  const monitoringConfig = monitoring.page.getByRole('dialog', {name: '配置中心'});
+  const notifications = monitoringConfig.getByRole('region', {name: 'ntfy 浏览器通知'});
+  await notifications.getByLabel('有新增时发送摘要').check();
+  await notifications.getByLabel('ntfy.sh 主题').fill('synthetic-test');
+  await notifications.getByLabel('访问令牌（可选）').fill('tk_synthetic_notification');
+  await notifications.getByRole('button', {name: '保存通知设置'}).click();
+  await notifications.getByText('通知设置已保存。').waitFor();
+  assert.equal(await notifications.getByLabel('访问令牌（可选）').inputValue(), '');
+  await notifications.getByRole('button', {name: '发送测试通知'}).click();
+  await notifications.getByText('测试通知已发送。').waitFor();
   assert.equal(monitoring.state.pushes[0].authorization, 'Bearer tk_synthetic_notification');
   assert.equal(monitoring.state.pushes[0].body.topic, 'synthetic-test');
+  await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
+  await monitoringConfig.waitFor({state: 'hidden'});
+  assert.equal(monitoring.page.url(), subscriptionPageUrl);
   await refresh.click();
   await inbox.getByText('2 条检查成功，0 条失败，新增 0 个画廊。').waitFor();
   assert.equal(monitoring.state.pushes.length, 1);
@@ -347,12 +420,27 @@ try {
   assert.equal(await entry.count(), 1);
   assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
   await entry.getByRole('button', {name: '加入稍后看'}).click();
-  await entry.getByRole('button', {name: '标为已读'}).click();
+  await inbox.getByRole('link', {name: '查看最新画廊'}).click();
+  await monitoring.page.getByRole('heading', {name: 'Fixture 99', exact: true}).waitFor();
+  const galleryDetailUrl = monitoring.page.url();
+  await monitoring.page.getByRole('button', {name: '配置', exact: true}).click();
+  await monitoringConfig.waitFor();
+  await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
+  assert.equal(monitoring.page.url(), galleryDetailUrl);
+  await monitoring.page.getByRole('link', {name: '返回订阅', exact: true}).waitFor();
+  await monitoring.page.locator('.detail-image-link').first().click();
+  await monitoring.page.waitForURL(url => url.pathname === '/image');
+  const singleImageUrl = monitoring.page.url();
+  await monitoring.page.getByRole('button', {name: '配置', exact: true}).click();
+  await monitoringConfig.waitFor();
+  await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
+  assert.equal(monitoring.page.url(), singleImageUrl);
+  await monitoring.page.getByRole('link', {name: '返回订阅', exact: true}).click();
+  await monitoring.page.waitForURL(`${app}/subscriptions?view=unseen`);
+  await inbox.getByText('暂无未查看的画廊').waitFor();
   await inbox.getByRole('button', {name: '稍后看', exact: true}).click();
   await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
   const subscription = inbox.locator('.subscription-list li').filter({hasText: 'monitor two'});
-  const management = inbox.locator('.subscription-controls').first();
-  if (await management.getAttribute('open') === null) await management.locator('summary').click();
   await subscription.getByRole('button', {name: '暂停订阅'}).click();
   await subscription.getByRole('button', {name: '恢复订阅'}).waitFor();
   const previousChecks = monitoring.state.requests.filter(url => url.searchParams.get('f_search') === 'monitor two').length;
@@ -371,12 +459,38 @@ try {
   await inbox.getByRole('button', {name: '重试发送摘要'}).click();
   await inbox.getByText('新增摘要已发送。').waitFor();
   await monitoring.page.reload();
-  await monitoring.page.getByRole('button', {name: '订阅收件箱，1 条未读'}).click();
-  await inbox.getByRole('button', {name: '稍后看', exact: true}).click();
+  await monitoring.page.getByRole('link', {name: '订阅，1 个未查看'}).waitFor();
   await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
+  await inbox.getByRole('link', {name: '收藏的搜索', exact: true}).click();
+  await monitoring.page.getByRole('link', {name: '返回订阅，1 个未查看'}).click();
+  await monitoring.page.waitForURL(`${app}/subscriptions?view=later`);
   assert.deepEqual(monitoring.state.errors, []);
-  console.log('PASS subscription link import, baselines, deduplication, pause, partial failures, unread, later and ntfy retry');
   await monitoring.context.close();
+  const mobileInbox = await fixture({viewport: {width: 360, height: 780}, isMobile: true, hasTouch: true, colorScheme: 'dark'});
+  for (const path of ['/debug', '/gallery?url=' + encodeURIComponent(galleryUrl(1))]) {
+    await mobileInbox.page.goto(app + path);
+    await mobileInbox.page.getByRole('link', {name: '订阅', exact: true}).waitFor();
+    if (path === '/debug') {
+      await mobileInbox.page.getByRole('button', {name: '配置', exact: true}).click();
+      const debugSettings = mobileInbox.page.getByRole('dialog', {name: '配置中心'});
+      await debugSettings.waitFor();
+      await debugSettings.getByRole('button', {name: '关闭配置'}).click();
+      assert.equal(new URL(mobileInbox.page.url()).pathname, '/debug');
+    }
+  }
+  await mobileInbox.page.getByRole('link', {name: '订阅', exact: true}).click();
+  await mobileInbox.page.getByRole('heading', {name: '订阅', exact: true}).waitFor();
+  const dimensions = await mobileInbox.page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    feedBottom: document.querySelector('.inbox-feed').getBoundingClientRect().bottom,
+    managementTop: document.querySelector('.inbox-management').getBoundingClientRect().top,
+  }));
+  assert.equal(dimensions.width, dimensions.scrollWidth);
+  assert.ok(dimensions.managementTop > dimensions.feedBottom);
+  assert.deepEqual(mobileInbox.state.errors, []);
+  await mobileInbox.context.close();
+  console.log('PASS subscriptions, legacy URLs, keyboard import, in-place settings, unseen return, ntfy and mobile layout');
 
   const catalog = await fixture({viewport: {width: 1280, height: 500}});
   catalog.state.catalogTotal = 53;

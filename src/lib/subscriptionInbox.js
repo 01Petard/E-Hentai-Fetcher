@@ -1,12 +1,13 @@
 // [INPUT]: 接收源站结果链接和搜索响应。
 // [OUTPUT]: 验证订阅、记录查询基准并合并新增画廊。
-// [POS]: 浏览器本机订阅收件箱的数据层。
+// [POS]: 浏览器本机订阅的数据层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import {libraryGalleryUrl} from './galleryLibrary.js';
 import {firstSearchPage} from './searchResults.js';
 import {sourceHosts} from './sourceSite.js';
 
+export const subscriptionsPath = '/subscriptions';
 export const inboxKey = 'gallery-lens.subscription-inbox';
 export const subscriptionLimit = 30;
 export const monitorPageLimit = 5;
@@ -37,16 +38,39 @@ export function readSubscriptionInbox(storage) {
   return {version: 1, subscriptions: [], entries: []};
 }
 
+// 读取和写入在同一把锁内，避免不同标签页覆盖刷新或已读变更。
+export function updateSubscriptionInbox(update) {
+  const save = () => {
+    const next = update(readSubscriptionInbox(localStorage));
+    if (next) {
+      localStorage.setItem(inboxKey, JSON.stringify(next));
+      window.dispatchEvent(new Event(inboxKey));
+    }
+    return next;
+  };
+  return navigator.locks?.request(inboxKey, save) ?? Promise.resolve().then(save);
+}
+
+export function subscriptionView(value) {
+  if (value === 'unseen' || value === 'unread') return 'unseen';
+  return value === 'later' ? 'later' : 'all';
+}
+
+export function subscriptionsHref(value) {
+  const view = subscriptionView(value);
+  return view === 'all' ? subscriptionsPath : `${subscriptionsPath}?view=${view}`;
+}
+
 export function addSubscriptions(inbox, values) {
   const urls = new Set(inbox.subscriptions.map(subscription => subscription.url));
   const subscriptions = [...inbox.subscriptions];
   for (const [index, value] of values.entries()) {
-    const url = subscriptionUrl(value);
+    const url = subscriptionUrl(typeof value === 'string' ? value : value.url);
     if (!url) throw new Error(`第 ${index + 1} 个链接无效，请使用源站的图库搜索、标签或上传者结果页。`);
     if (urls.has(url)) continue;
     if (subscriptions.length >= subscriptionLimit) throw new Error(`最多添加 ${subscriptionLimit} 条订阅。`);
     urls.add(url);
-    subscriptions.push({url, label: subscriptionLabel(url), paused: false, known: [], checkedAt: null});
+    subscriptions.push({url, label: typeof value === 'string' ? subscriptionLabel(url) : value.label || subscriptionLabel(url), paused: false, known: [], checkedAt: null});
   }
   return {...inbox, subscriptions};
 }

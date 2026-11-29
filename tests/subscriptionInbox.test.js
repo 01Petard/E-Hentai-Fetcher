@@ -1,6 +1,6 @@
 // [INPUT]: 使用合成查询链接、分页响应与 ntfy HTTP 响应。
 // [OUTPUT]: 验证订阅基准、去重、暂停和通知请求。
-// [POS]: 订阅收件箱数据层回归测试。
+// [POS]: 本机订阅数据层回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import assert from 'node:assert/strict';
@@ -61,7 +61,7 @@ test('first scans set baselines and subsequent scans merge results across subscr
 
 test('ntfy receives one summary without gallery content and distinguishes auth and rate limits', async () => {
   const settings = {topic: 'fixture-topic', token: 'tk_synthetic_test', enabled: true};
-  const click = 'https://gallery.example/?inbox=1';
+  const click = 'https://gallery.example/subscriptions';
   await publishNtfy(settings, {count: 3, click}, async (url, options) => {
     assert.equal(url, '/api/ntfy-notifications');
     assert.equal(options.headers.Authorization, 'Bearer tk_synthetic_test');
@@ -72,7 +72,7 @@ test('ntfy receives one summary without gallery content and distinguishes auth a
     assert.equal(url, 'https://ntfy.sh/');
     assert.equal(options.headers.Authorization, undefined);
     assert.equal(options.credentials, 'omit');
-    assert.deepEqual(JSON.parse(options.body), {topic: settings.topic, title: 'Gallery Lens', message: '订阅收件箱有 3 条新结果。', click});
+    assert.deepEqual(JSON.parse(options.body), {topic: settings.topic, title: 'Gallery Lens', message: '订阅发现 3 个新画廊。', click});
     return {ok: true};
   });
   await assert.rejects(publishNtfy(settings, {count: 0, click}, async () => ({status: 403})), /拒绝发送/);

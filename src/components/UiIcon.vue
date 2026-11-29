@@ -1,3 +1,9 @@
+<!--
+  [INPUT]: 接收界面图标名称与尺寸。
+  [OUTPUT]: 渲染站点共用的导航和操作图标。
+  [POS]: 界面组件共用的图标库。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
 defineProps({
   name: { type: String, required: true },

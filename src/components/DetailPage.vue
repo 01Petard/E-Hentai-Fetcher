@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、目录分页和无缝续载，以及单图与续读入口。
+  [OUTPUT]: 提供画廊详情、目录分页、单图、续读与订阅返回入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,6 +11,9 @@ import {readTagCache, refreshTagTranslations} from '../lib/tagTranslations.js';
 import {createGalleryDetailsLoader, galleryCacheScopeKey, galleryImageRange, gallerySourcePageUrl} from '../lib/galleryDetails.js';
 import TorrentDialog from './TorrentDialog.vue';
 import UiIcon from './UiIcon.vue';
+import InboxNavLink from './InboxNavLink.vue';
+import {openPageSettings} from '../settingsOverlay.js';
+import {subscriptionView, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
 import LoadingIndicator from './LoadingIndicator.vue';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
 import {displayImageUrl, readExEnabled, sourceOrigin, sourcePageUrl, sourceUrl} from '../lib/sourceSite.js';
@@ -58,7 +61,11 @@ const favorites = ref([]);
 const favoriteError = ref('');
 const downloadError = ref('');
 const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
-const fromSearch = new URLSearchParams(location.search).get('from') === 'search';
+const originParams = new URLSearchParams(location.search);
+const fromSearch = originParams.get('from') === 'search';
+const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
+const inboxContext = fromInbox ? `&from=subscriptions&subscriptionView=${subscriptionView(originParams.get('subscriptionView') ?? originParams.get('inboxView'))}` : '';
+let inboxEntryOpened = false;
 const torrentDialog = ref(null);
 const galleryDownloadDialog = ref(null);
 const catalogPreview = ref(null);
@@ -256,6 +263,13 @@ async function load() {
           pageIndex.value = index;
           catalogEnd.value = Math.min(overview.totalImages, overview.imageStart + catalogSize - 1);
           data.value = overview;
+          if (fromInbox && !inboxEntryOpened) {
+            inboxEntryOpened = true;
+            const id = new URL(overview.source).pathname.replace(/\/?$/, '/');
+            void updateSubscriptionInbox(current => current.entries.some(item => item.id === id && !item.read)
+              ? {...current, entries: current.entries.map(item => item.id === id ? {...item, read: true} : item)}
+              : null).catch(() => {});
+          }
           refreshGalleryLibrary();
           if (params.get('read') === '1' && overview.totalImages > 0) {
             immersiveOpen.value = true;
@@ -347,7 +361,7 @@ watch([canAutoAppend, catalogTail], ([active, tail], [, previousTail]) => {
 
 function navigate(url) {
   if (!url) return;
-  window.history.pushState(null, '', localImageUrl(url));
+  window.history.pushState(null, '', localImageUrl(url) + inboxContext);
   window.scrollTo(0, 0);
   load();
 }
@@ -381,7 +395,7 @@ function submitPageJump() {
 }
 
 function galleryPageHref(index) {
-  const url = new URL(localGalleryUrl(data.value.source), window.location.origin);
+  const url = new URL(localGalleryUrl(data.value.source) + inboxContext, window.location.origin);
   if (index) url.searchParams.set('page', String(index));
   if (usingSourceCatalogSize.value) url.searchParams.set('catalog', 'source');
   return url.pathname + url.search;
@@ -444,6 +458,7 @@ function onPopState() {
 }
 
 function onKeydown(event) {
+  if (document.querySelector('dialog[open]')) return;
   if (kind !== 'image' || !data.value || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
   if (event.key === 'ArrowLeft' && data.value.prev) navigate(data.value.prev);
   if (event.key === 'ArrowRight' && data.value.next) navigate(data.value.next);
@@ -453,12 +468,28 @@ function onCacheScopeChange(event) {
   if ([favoritesKey, preferencesKey, null].includes(event.key)) refreshGalleryLibrary();
   if (event.key === preferencesKey || event.key === null) syncSeamlessBrowse();
   if (event.key !== galleryCacheScopeKey && event.key !== null) return;
+  settingsCacheScope = localStorage.getItem(galleryCacheScopeKey);
   data.value = null;
   load();
 }
 
-onMounted(async () => {
+let settingsCacheScope;
+function syncPageSettings() {
+  const scope = localStorage.getItem(galleryCacheScopeKey);
+  if (scope !== settingsCacheScope) {
+    data.value = null;
+    load();
+    settingsCacheScope = scope;
+  }
+  loadingStyle.value = readLoadingStyle();
   syncSeamlessBrowse();
+  refreshGalleryLibrary();
+  fetch('/api/config').then(response => response.json()).then(config => { cookieConfigured.value = Boolean(config.configured); }).catch(() => {});
+}
+
+onMounted(async () => {
+  settingsCacheScope = localStorage.getItem(galleryCacheScopeKey);
+  syncPageSettings();
   if (kind === 'gallery' && 'IntersectionObserver' in window) {
     catalogObserver = new IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -473,7 +504,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('storage', onCacheScopeChange);
   window.addEventListener('pageshow', refreshGalleryLibrary);
-  fetch('/api/config').then(response => response.json()).then(config => { cookieConfigured.value = Boolean(config.configured); }).catch(() => {});
+  window.addEventListener('gallery-lens:settings-changed', syncPageSettings);
   try {
     const cached = Number(localStorage.getItem('gallery-lens.gallery-page-size'));
     if (defaultCatalogSizes.includes(cached)) pageSize.value = cached;
@@ -504,6 +535,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('storage', onCacheScopeChange);
   window.removeEventListener('pageshow', refreshGalleryLibrary);
+  window.removeEventListener('gallery-lens:settings-changed', syncPageSettings);
 });
 </script>
 
@@ -515,7 +547,8 @@ onUnmounted(() => {
         <a href="/"><UiIcon name="home" :size="15"/> 主页</a>
         <a :href="`${detailOrigin}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
         <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>
-        <a class="settings-trigger" href="/?settings=1"><UiIcon name="settings" :size="16"/> 配置 <span class="settings-dot" :class="{active: cookieConfigured}"></span></a></nav>
+        <InboxNavLink :back="fromInbox" />
+        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 配置 <span class="settings-dot" :class="{active: cookieConfigured}"></span></button></nav>
     </header>
     <main class="detail-main">
       <div v-if="kind === 'image' && loading" class="detail-state" role="status"><LoadingIndicator :variant="loadingStyle"/>
@@ -622,7 +655,7 @@ onUnmounted(() => {
           <div v-if="gallerySlots.length" class="detail-image-grid" :style="{ '--gallery-columns': columns }">
             <div v-for="item in gallerySlots" :key="item.number" class="detail-image-card" :class="{'detail-image-placeholder': !item.url}">
               <template v-if="item.url">
-              <a class="detail-image-link" :href="localImageUrl(item.url)" @pointerenter="catalogPreview.open(item, $event)" @pointerleave="catalogPreview.close()" @focus="catalogPreview.open(item, $event)" @blur="catalogPreview.close()" @click="catalogPreview.close()">
+              <a class="detail-image-link" :href="localImageUrl(item.url) + inboxContext" @pointerenter="catalogPreview.open(item, $event)" @pointerleave="catalogPreview.close()" @focus="catalogPreview.open(item, $event)" @blur="catalogPreview.close()" @click="catalogPreview.close()">
                 <div v-fit-sprite class="detail-sprite-frame">
                   <div class="detail-sprite" :style="{ width: item.width, height: item.height, backgroundImage: `url('${item.sprite}')`, backgroundPosition: item.position }"></div>
                 </div>
@@ -666,7 +699,7 @@ onUnmounted(() => {
           <p v-else class="detail-comment-empty">暂无评论。</p></details>
       </template>
       <template v-else-if="data">
-        <nav class="detail-breadcrumb" aria-label="当前位置"><a href="/">搜索结果</a><span>/</span><a v-if="data.gallery" :href="localGalleryUrl(data.gallery)">画廊详情</a><span>/</span><span>第 {{
+        <nav class="detail-breadcrumb" aria-label="当前位置"><a href="/">搜索结果</a><span>/</span><a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">画廊详情</a><span>/</span><span>第 {{
             data.number
           }} 页</span></nav>
         <div class="detail-overview-heading reader-overview-heading">
@@ -679,7 +712,7 @@ onUnmounted(() => {
         </div>
         <nav class="reader-controls" aria-label="图片导航">
           <button type="button" :disabled="!data.prev" @click="navigate(data.prev)">← 上一页</button>
-          <a v-if="data.gallery" :href="localGalleryUrl(data.gallery)">返回图片目录</a>
+          <a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">返回图片目录</a>
           <button type="button" :disabled="!data.next" @click="navigate(data.next)">下一页 →</button>
         </nav>
         <div class="reader-downloads" aria-label="下载图片">
@@ -690,7 +723,7 @@ onUnmounted(() => {
         <div class="reader-image"><img :src="data.image" :alt="`${data.title} 第 ${data.number} 页`" referrerpolicy="no-referrer"/></div>
         <nav class="reader-controls reader-controls-bottom" aria-label="底部图片导航">
           <button type="button" :disabled="!data.prev" @click="navigate(data.prev)">← 上一页</button>
-          <a v-if="data.gallery" :href="localGalleryUrl(data.gallery)">返回图片目录</a>
+          <a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">返回图片目录</a>
           <button type="button" :disabled="!data.next" @click="navigate(data.next)">下一页 →</button>
         </nav>
       </template>

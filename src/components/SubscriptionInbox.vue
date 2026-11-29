@@ -1,25 +1,34 @@
 <!--
   [INPUT]: 读取本机订阅、搜索代理和 ntfy 配置。
-  [OUTPUT]: 提供订阅管理、手动刷新、收件箱和未读数。
-  [POS]: 首页的订阅收件箱弹窗。
+  [OUTPUT]: 展示画廊更新、订阅来源和可收起的订阅表单。
+  [POS]: 独立的订阅页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {computed, onMounted, onUnmounted, ref, watch} from 'vue';
-import {addSubscriptions, applySubscriptionScans, inboxKey, monitorPageLimit, readSubscriptionInbox, scanSubscription} from '../lib/subscriptionInbox.js';
-import {ntfyKey, publishNtfy, validateNtfySettings} from '../lib/ntfyNotifications.js';
+import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue';
+import {addSubscriptions, applySubscriptionScans, inboxKey, monitorPageLimit, readSubscriptionInbox, scanSubscription, subscriptionsHref, subscriptionsPath, subscriptionUrl, subscriptionView, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
+import {publishNtfy, readNtfySettings} from '../lib/ntfyNotifications.js';
 import {requestSearchPage} from '../lib/searchConnection.js';
 import {galleryCacheScopeKey} from '../lib/galleryDetails.js';
 import {localGalleryUrl} from '../lib/parseDetails.js';
+import {readQuickLinks} from '../lib/quickLinks.js';
+import {readExEnabled, sourceUrl} from '../lib/sourceSite.js';
+import InboxNavLink from './InboxNavLink.vue';
 import UiIcon from './UiIcon.vue';
+import SettingsSelect from './SettingsSelect.vue';
+import {openPageSettings} from '../settingsOverlay.js';
 
-const emit = defineEmits(['unread']);
-const dialog = ref(null);
 const inbox = ref(readSubscriptionInbox(localStorage));
 const unread = computed(() => inbox.value.entries.filter(item => !item.read).length);
 const activeCount = computed(() => inbox.value.subscriptions.filter(item => !item.paused).length);
-const view = ref('all');
-const visibleEntries = computed(() => inbox.value.entries.filter(item => view.value === 'all' || (view.value === 'unread' ? !item.read : item.later)).slice().reverse());
+const view = ref(subscriptionView(new URLSearchParams(location.search).get('view')));
+const composerOpen = ref(!inbox.value.subscriptions.length && view.value === 'all');
+const composerTrigger = ref(null);
+const composerPanel = ref(null);
+const composerMethod = ref('url');
+const subscriptionInput = ref(null);
+const latestUnread = computed(() => inbox.value.entries.findLast(item => !item.read));
+const visibleEntries = computed(() => inbox.value.entries.filter(item => view.value === 'all' || (view.value === 'unseen' ? !item.read : item.later)).slice().reverse());
 const urlInput = ref('');
 const inputError = ref('');
 const refreshStatus = ref('');
@@ -30,34 +39,64 @@ const pendingRemoval = ref('');
 const notificationError = ref('');
 const notificationStatus = ref('');
 const notificationBusy = ref(false);
-const notificationDetails = ref(null);
 const pendingNotifications = ref(0);
-let notificationSettings = {topic: '', token: '', enabled: false};
-try {
-  const stored = JSON.parse(localStorage.getItem(ntfyKey));
-  if (stored) notificationSettings = validateNtfySettings(stored);
-} catch { /* Keep push disabled if the saved configuration cannot be read. */ }
-const notificationDraft = ref({...notificationSettings});
+const quickLinks = ref([]);
+const quickLink = ref('');
+const quickLinkStatus = ref('');
+const quickLinkError = ref('');
+const quickLinksAvailable = computed(() => {
+  const existing = new Set(inbox.value.subscriptions.map(item => item.url));
+  return quickLinks.value.filter(item => !existing.has(item.url));
+});
+const subscriptionLabels = computed(() => new Map(inbox.value.subscriptions.map(item => [item.url, item.label])));
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'short', timeStyle: 'short'});
 
 function subscriptionSite(url) { return new URL(url).hostname; }
 
-function open() {
-  if (!dialog.value.open) dialog.value.showModal();
+function setView(id) {
+  view.value = id;
+  history.replaceState(history.state, '', subscriptionsHref(id));
+}
+
+async function openComposer() {
+  composerOpen.value = true;
+  composerMethod.value = 'url';
+  await nextTick();
+  const target = subscriptionInput.value?.disabled ? composerPanel.value : subscriptionInput.value;
+  target?.focus();
+}
+
+async function closeComposer() {
+  composerOpen.value = false;
+  await nextTick();
+  composerTrigger.value?.focus();
+}
+
+function galleryHref(item, selectedView = view.value) {
+  return `${localGalleryUrl(item.url)}&from=subscriptions&subscriptionView=${selectedView}`;
+}
+
+function searchHref(subscription) {
+  return `/?${new URLSearchParams({url: subscription.url, from: 'subscriptions', subscriptionView: view.value})}`;
 }
 
 function onStorage(event) {
-  if (event.key === inboxKey || event.key === null) inbox.value = readSubscriptionInbox(localStorage);
+  if (!event || event.key === inboxKey || event.key === null) inbox.value = readSubscriptionInbox(localStorage);
 }
 
-// Network requests finish before the write. Merge with the latest browser state inside the lock.
-function updateInbox(update) {
-  const save = () => {
-    const next = update(readSubscriptionInbox(localStorage));
-    localStorage.setItem(inboxKey, JSON.stringify(next));
-    inbox.value = next;
-  };
-  return navigator.locks?.request(inboxKey, save) ?? Promise.resolve().then(save);
+async function updateInbox(update) {
+  inbox.value = await updateSubscriptionInbox(update);
+}
+
+async function importQuickLink() {
+  const link = quickLinksAvailable.value.find(item => item.url === quickLink.value);
+  if (!link) return;
+  quickLinkStatus.value = quickLinkError.value = '';
+  try {
+    await updateInbox(current => addSubscriptions(current, [link]));
+    quickLink.value = '';
+    quickLinkStatus.value = `已导入「${link.label}」。`;
+  } catch (failure) { quickLinkError.value = failure.message; }
 }
 
 async function addLinks() {
@@ -85,7 +124,7 @@ async function changeEntries(id, action) {
   try {
     await updateInbox(current => ({...current, entries: current.entries.map(item => (id !== null && item.id !== id) ? item :
       action === 'later' ? {...item, later: !item.later} : {...item, read: true})}));
-  } catch { actionError.value = '无法保存收件箱状态，请检查浏览器存储。'; }
+  } catch { actionError.value = '无法保存画廊查看状态，请检查浏览器存储。'; }
 }
 
 async function refreshAll() {
@@ -115,7 +154,7 @@ async function refreshAll() {
       });
     }
     refreshStatus.value = `${scans.size} 条检查成功，${subscriptions.length - scans.size} 条失败，新增 ${added} 个画廊。`;
-    if (added && notificationSettings.enabled) {
+    if (added && readNtfySettings(localStorage).enabled) {
       pendingNotifications.value += added;
       await sendNotification();
     }
@@ -125,133 +164,415 @@ async function refreshAll() {
   } finally { refreshing.value = false; }
 }
 
-function saveNotificationSettings() {
-  notificationError.value = '';
-  notificationStatus.value = '';
-  try {
-    const draft = notificationDraft.value;
-    const settings = draft.enabled || draft.topic.trim() || draft.token.trim() ? validateNtfySettings(draft) : {topic: '', token: '', enabled: false};
-    localStorage.setItem(ntfyKey, JSON.stringify(settings));
-    notificationSettings = settings;
-    notificationStatus.value = '通知设置已保存。';
-  } catch (failure) { notificationError.value = failure.message; }
-}
-
-async function sendNotification(test = false) {
+async function sendNotification() {
   if (notificationBusy.value) return;
-  notificationError.value = '';
-  notificationStatus.value = '';
+  notificationError.value = notificationStatus.value = '';
   notificationBusy.value = true;
-  const count = test ? 0 : pendingNotifications.value;
+  const count = pendingNotifications.value;
   try {
-    await publishNtfy(test ? notificationDraft.value : notificationSettings, {count, click: new URL('/?inbox=1', location.origin).href});
-    if (!test) pendingNotifications.value -= count;
-    notificationStatus.value = test ? '测试通知已发送。' : '新增摘要已发送。';
-  } catch (failure) {
-    notificationError.value = failure.message;
-    notificationDetails.value.open = true;
-  }
+    const settings = readNtfySettings(localStorage);
+    if (!settings.enabled) throw new Error('请在配置中心启用 ntfy 摘要后重试。');
+    await publishNtfy(settings, {count, click: new URL(subscriptionsPath, location.origin).href});
+    pendingNotifications.value -= count;
+    notificationStatus.value = '新增摘要已发送。';
+  } catch (failure) { notificationError.value = failure.message; }
   finally { notificationBusy.value = false; }
 }
 
-watch(unread, count => emit('unread', count), {immediate: true});
-onMounted(() => window.addEventListener('storage', onStorage));
-onUnmounted(() => window.removeEventListener('storage', onStorage));
-defineExpose({open});
+const restoreInbox = () => onStorage();
+async function loadQuickLinks() {
+  try {
+    const links = await readQuickLinks();
+    const unique = new Map();
+    for (const {url, label} of links) {
+      const target = subscriptionUrl(sourceUrl(url, readExEnabled()));
+      if (target && !unique.has(target)) unique.set(target, {url: target, label});
+    }
+    quickLinks.value = [...unique.values()];
+    if (!quickLinksAvailable.value.some(item => item.url === quickLink.value)) quickLink.value = '';
+  } catch { quickLinkError.value = '无法读取快速导航，请刷新页面后重试。'; }
+}
+onMounted(() => {
+  document.title = '订阅 · Gallery Lens';
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', restoreInbox);
+  window.addEventListener('gallery-lens:settings-changed', loadQuickLinks);
+  void loadQuickLinks();
+});
+onUnmounted(() => {
+  window.removeEventListener('storage', onStorage);
+  window.removeEventListener('pageshow', restoreInbox);
+  window.removeEventListener('gallery-lens:settings-changed', loadQuickLinks);
+});
 </script>
 
 <template>
-  <dialog ref="dialog" class="settings-dialog subscription-inbox" aria-labelledby="subscription-inbox-title">
-    <div class="dialog-heading">
-      <h2 id="subscription-inbox-title">订阅收件箱</h2>
-      <button type="button" class="close-button" aria-label="关闭收件箱" @click="dialog.close()"><UiIcon name="x" :size="20" /></button>
-    </div>
-    <div class="subscription-inbox-body">
-      <div class="subscription-toolbar">
-        <button type="button" class="primary-button" :disabled="refreshing || notificationBusy || !activeCount" @click="refreshAll">{{ refreshing ? '正在刷新…' : '刷新全部订阅' }}</button>
-        <button type="button" class="settings-action-button" :disabled="!unread" @click="changeEntries(null, 'read')">全部标为已读</button>
+  <div class="app-shell">
+    <header class="site-header source-navigation-header">
+      <a class="brand" href="/" aria-label="Gallery Lens，返回主页"><img class="brand-mark" src="/favicon.svg" width="40" height="40" alt="" /><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
+      <nav class="header-actions" aria-label="页面导航">
+        <a href="/"><UiIcon name="home" :size="15" /> 主页</a>
+        <InboxNavLink active :unread-count="unread" />
+        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16" /> 配置</button>
+      </nav>
+    </header>
+    <main class="subscription-inbox">
+      <div class="inbox-intro">
+        <h1>订阅</h1>
+        <div class="inbox-intro-actions">
+          <button v-if="inbox.subscriptions.length" type="button" class="settings-action-button" :disabled="refreshing || notificationBusy || !activeCount" @click="refreshAll">
+            <UiIcon name="reset" :size="16" />{{ refreshing ? '正在刷新…' : '刷新全部订阅' }}
+          </button>
+          <button ref="composerTrigger" type="button" class="primary-button" :aria-expanded="composerOpen" aria-controls="inbox-composer" @click="openComposer">
+            <span class="inbox-add-symbol" aria-hidden="true">+</span> 新建订阅
+          </button>
+        </div>
       </div>
-      <p v-if="refreshStatus" role="status">{{ refreshStatus }}</p>
-      <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
-      <details class="subscription-controls" :open="!inbox.subscriptions.length || undefined">
-        <summary>管理订阅 · {{ inbox.subscriptions.length }} 条</summary>
-        <form class="subscription-form" @submit.prevent="addLinks">
-          <label for="subscription-urls">画廊查询或搜索结果链接</label>
-          <textarea id="subscription-urls" v-model="urlInput" rows="3" :disabled="refreshing" aria-describedby="subscription-urls-hint" :aria-invalid="Boolean(inputError)" />
-          <p id="subscription-urls-hint">每行一个源站链接。订阅从结果首页开始检查，首次刷新只建立基准。</p>
-          <p v-if="inputError" class="form-error" role="alert">{{ inputError }}</p>
-          <button type="submit" class="settings-action-button" :disabled="refreshing">添加订阅</button>
-        </form>
-        <ul v-if="inbox.subscriptions.length" class="subscription-list">
-          <li v-for="subscription in inbox.subscriptions" :key="subscription.url">
-            <a :href="subscription.url" target="_blank" rel="noopener noreferrer">{{ subscription.label }}</a>
-            <small>{{ subscriptionSite(subscription.url) }} · {{ subscription.paused ? '已暂停' : subscription.checkedAt === null ? '尚未刷新' : `最近检查 ${dateFormat.format(subscription.checkedAt)}` }}</small>
-            <small v-if="subscription.limited">上次检查覆盖前 {{ monitorPageLimit }} 页。</small>
-            <p v-if="scanErrors[subscription.url]" class="form-error">{{ scanErrors[subscription.url] }}</p>
-            <div class="subscription-toolbar">
-              <button class="settings-action-button" type="button" :disabled="refreshing" @click="changeSubscription(subscription)">{{ subscription.paused ? '恢复订阅' : '暂停订阅' }}</button>
-              <template v-if="pendingRemoval === subscription.url">
-                <button class="settings-action-button" type="button" :disabled="refreshing" @click="changeSubscription(subscription, true)">确认取消</button>
-                <button class="settings-action-button" type="button" @click="pendingRemoval = ''">保留订阅</button>
-              </template>
-              <button v-else class="settings-action-button" type="button" :disabled="refreshing" @click="pendingRemoval = subscription.url">取消订阅</button>
+      <div v-if="refreshStatus || actionError || notificationStatus || notificationError" class="inbox-feedback">
+        <p v-if="refreshStatus" role="status">{{ refreshStatus }}</p>
+        <p v-if="notificationStatus" role="status">{{ notificationStatus }}</p>
+        <p v-if="actionError || notificationError" class="form-error" role="alert">{{ actionError || notificationError }}</p>
+        <button v-if="pendingNotifications && notificationError" class="settings-action-button" type="button" :disabled="notificationBusy || refreshing" @click="sendNotification">重试发送摘要</button>
+      </div>
+
+      <div class="inbox-layout">
+        <section class="inbox-feed" aria-labelledby="inbox-feed-title">
+          <div class="inbox-feed-heading">
+            <h2 id="inbox-feed-title">画廊更新</h2>
+            <a v-if="latestUnread" class="inbox-latest" :href="galleryHref(latestUnread, 'unseen')">
+              查看最新画廊 <UiIcon name="arrow-right" :size="15" />
+            </a>
+          </div>
+          <div class="inbox-feed-toolbar">
+            <div class="inbox-filters" role="group" aria-label="画廊筛选">
+              <button v-for="[id, label, count] in [['all', '全部', inbox.entries.length], ['unseen', '未查看', unread], ['later', '稍后看']]" :key="id" type="button" :aria-pressed="view === id" @click="setView(id)">
+                {{ label }}<span v-if="count">{{ count }}</span>
+              </button>
             </div>
-          </li>
-        </ul>
-      </details>
-      <details ref="notificationDetails" class="subscription-controls">
-        <summary>ntfy 浏览器通知</summary>
-        <form class="subscription-form" @submit.prevent="saveNotificationSettings">
-          <label><input v-model="notificationDraft.enabled" type="checkbox" /> 有新增时发送摘要</label>
-          <label for="ntfy-topic">ntfy.sh 主题</label>
-          <input id="ntfy-topic" v-model.trim="notificationDraft.topic" type="text" spellcheck="false" maxlength="64" />
-          <label for="ntfy-token">访问令牌（可选）</label>
-          <input id="ntfy-token" v-model.trim="notificationDraft.token" type="password" autocomplete="off" />
-          <p>在 ntfy 网页订阅同一主题并允许桌面通知。摘要只包含新增数量。</p>
-          <div class="subscription-toolbar">
-            <button class="settings-action-button" type="submit" :disabled="notificationBusy || refreshing">保存通知设置</button>
-            <button class="settings-action-button" type="button" :disabled="notificationBusy || refreshing" @click="sendNotification(true)">发送测试通知</button>
-            <button v-if="pendingNotifications" class="settings-action-button" type="button" :disabled="notificationBusy || refreshing" @click="sendNotification()">重试发送摘要</button>
-            <a href="https://ntfy.sh/app" target="_blank" rel="noopener noreferrer">打开 ntfy 网页</a>
+            <button v-if="unread" class="inbox-text-button inbox-mark-all" type="button" @click="changeEntries(null, 'read')">全部标为已查看</button>
           </div>
-          <p v-if="notificationError" class="form-error" role="alert">{{ notificationError }}</p>
-          <p v-if="notificationStatus" role="status">{{ notificationStatus }}</p>
-        </form>
-      </details>
-      <div class="subscription-toolbar" role="group" aria-label="收件箱筛选">
-        <button v-for="[id, label] in [['all', '全部'], ['unread', `未读 (${unread})`], ['later', '稍后看']]" :key="id" type="button" class="settings-action-button" :aria-pressed="view === id" @click="view = id">{{ label }}</button>
+
+          <section v-show="composerOpen" id="inbox-composer" ref="composerPanel" class="inbox-composer" tabindex="-1" aria-labelledby="inbox-composer-title">
+            <div class="inbox-composer-heading">
+              <h3 id="inbox-composer-title">{{ inbox.subscriptions.length ? '添加订阅' : '添加第一条订阅' }}</h3>
+              <button type="button" class="inbox-text-button" aria-label="收起订阅表单" @click="closeComposer"><UiIcon name="x" :size="16" /></button>
+            </div>
+            <div class="inbox-methods" role="group" aria-label="添加方式">
+              <button type="button" :aria-pressed="composerMethod === 'url'" @click="composerMethod = 'url'"><UiIcon name="external" :size="15" /> 粘贴链接</button>
+              <button type="button" :aria-pressed="composerMethod === 'quick'" @click="composerMethod = 'quick'"><UiIcon name="bookmark" :size="15" /> 快速导入</button>
+            </div>
+            <form v-show="composerMethod === 'url'" class="inbox-import" @submit.prevent="addLinks">
+              <label for="subscription-urls">画廊查询或搜索结果链接</label>
+              <textarea id="subscription-urls" ref="subscriptionInput" v-model="urlInput" rows="3" :disabled="refreshing" placeholder="粘贴 E-Hentai 或 ExHentai 的结果页链接" :aria-describedby="inputError ? 'subscription-urls-hint subscription-urls-error' : 'subscription-urls-hint'" :aria-invalid="Boolean(inputError)" />
+              <p v-if="inputError" id="subscription-urls-error" class="form-error" role="alert">{{ inputError }}</p>
+              <div class="inbox-composer-submit">
+                <p id="subscription-urls-hint">支持搜索、标签和上传者结果页，每行一个。</p>
+                <button type="submit" class="primary-button" :disabled="refreshing">添加订阅 <UiIcon name="arrow-right" :size="15" /></button>
+              </div>
+            </form>
+            <form v-if="composerOpen && composerMethod === 'quick'" class="inbox-import" @submit.prevent="importQuickLink">
+              <label id="inbox-quick-link-label" for="inbox-quick-link">从快速导航导入</label>
+              <div class="inbox-quick-actions">
+                <SettingsSelect id="inbox-quick-link" v-model="quickLink" :disabled="refreshing" :options="quickLinksAvailable.map(item => ({value: item.url, label: item.label}))"
+                  :placeholder="quickLinksAvailable.length ? '选择已保存的查询' : '暂无可导入的查询'" />
+                <button class="primary-button" type="submit" :disabled="refreshing || !quickLink">导入 <UiIcon name="arrow-right" :size="15" /></button>
+              </div>
+              <p v-if="quickLinkError" class="form-error" role="alert">{{ quickLinkError }}</p>
+              <p v-else-if="quickLinkStatus" class="inbox-import-success" role="status">{{ quickLinkStatus }}</p>
+            </form>
+          </section>
+
+          <ul v-if="visibleEntries.length" class="inbox-entries">
+            <li v-for="item in visibleEntries" :key="item.id" :class="{'inbox-unread': !item.read}">
+              <div class="inbox-entry-text">
+                <div class="inbox-entry-meta">
+                  <span v-if="!item.read" class="inbox-entry-new">未查看</span>
+                  <time :datetime="new Date(item.receivedAt).toISOString()">{{ dateFormat.format(item.receivedAt) }}</time>
+                </div>
+                <a class="inbox-entry-title" :href="galleryHref(item)">{{ item.title }}</a>
+                <small v-if="item.sources.some(url => subscriptionLabels.has(url))">{{ item.sources.map(url => subscriptionLabels.get(url)).filter(Boolean).join(' · ') }}</small>
+              </div>
+              <div class="inbox-entry-actions">
+                <button v-if="!item.read" type="button" class="inbox-text-button" @click="changeEntries(item.id, 'read')"><UiIcon name="check" :size="15" />标为已查看</button>
+                <button type="button" class="inbox-text-button" :aria-pressed="item.later" @click="changeEntries(item.id, 'later')"><UiIcon name="bookmark" :size="15" />{{ item.later ? '移出稍后看' : '加入稍后看' }}</button>
+              </div>
+            </li>
+          </ul>
+          <div v-else-if="!composerOpen || view !== 'all'" class="inbox-empty">
+            <span class="inbox-empty-icon"><UiIcon :name="view === 'later' ? 'bookmark' : 'image'" :size="22" /></span>
+            <div>
+              <h3>{{ view === 'unseen' ? '暂无未查看的画廊' : view === 'later' ? '暂无稍后看的画廊' : '暂无新增画廊' }}</h3>
+              <p v-if="view === 'later'">在画廊更新中选择「加入稍后看」。</p>
+              <p v-else-if="view === 'all'">{{ inbox.subscriptions.length ? '刷新订阅后，新发现的画廊会出现在这里。' : '新建一条订阅，开始跟踪画廊更新。' }}</p>
+            </div>
+          </div>
+        </section>
+
+        <aside class="inbox-management" aria-labelledby="inbox-management-title">
+          <div class="inbox-management-heading">
+            <h2 id="inbox-management-title">管理订阅</h2>
+            <span v-if="inbox.subscriptions.length">{{ activeCount }} 条启用</span>
+          </div>
+          <ul v-if="inbox.subscriptions.length" class="subscription-list">
+            <li v-for="subscription in inbox.subscriptions" :key="subscription.url">
+              <a :href="searchHref(subscription)" :title="subscription.url">{{ subscription.label }} <UiIcon name="arrow-right" :size="13" /></a>
+              <small class="inbox-source-meta"><span class="inbox-source-dot" :class="{'is-paused': subscription.paused}" aria-hidden="true"></span>{{ subscriptionSite(subscription.url) }} · {{ subscription.paused ? '已暂停' : subscription.checkedAt === null ? '尚未刷新' : `最近检查 ${dateFormat.format(subscription.checkedAt)}` }}</small>
+              <small v-if="subscription.limited">上次检查覆盖前 {{ monitorPageLimit }} 页。</small>
+              <p v-if="scanErrors[subscription.url]" class="form-error" role="alert">{{ scanErrors[subscription.url] }}</p>
+              <div class="inbox-source-actions">
+                <button class="inbox-text-button" type="button" :disabled="refreshing" @click="changeSubscription(subscription)">{{ subscription.paused ? '恢复订阅' : '暂停订阅' }}</button>
+                <template v-if="pendingRemoval === subscription.url">
+                  <button class="inbox-text-button" type="button" :disabled="refreshing" @click="changeSubscription(subscription, true)">确认取消</button>
+                  <button class="inbox-text-button" type="button" @click="pendingRemoval = ''">保留订阅</button>
+                </template>
+                <button v-else class="inbox-text-button" type="button" :disabled="refreshing" @click="pendingRemoval = subscription.url">取消订阅</button>
+              </div>
+            </li>
+          </ul>
+          <div v-else class="inbox-no-sources"><UiIcon name="list" :size="16" /> 暂无订阅</div>
+          <p v-if="!inbox.subscriptions.length || inbox.subscriptions.every(item => item.checkedAt === null)" class="inbox-baseline">
+            <UiIcon name="info-circle" :size="16" />
+            <span>首次刷新会记录已有结果，之后只收录新增画廊。</span>
+          </p>
+          <button class="inbox-notification-link" type="button" @click="openPageSettings('ntfy')">
+            <UiIcon name="settings" :size="16" /> 通知设置 <UiIcon name="arrow-right" :size="15" />
+          </button>
+        </aside>
       </div>
-      <ul v-if="visibleEntries.length" class="subscription-list inbox-entries">
-        <li v-for="item in visibleEntries" :key="item.id" :class="{'inbox-unread': !item.read}">
-          <a :href="localGalleryUrl(item.url)">{{ item.title }}</a>
-          <small>{{ item.read ? '已读' : '未读' }} · {{ dateFormat.format(item.receivedAt) }}</small>
-          <div class="subscription-toolbar">
-            <button v-if="!item.read" type="button" class="settings-action-button" @click="changeEntries(item.id, 'read')">标为已读</button>
-            <button type="button" class="settings-action-button" :aria-pressed="item.later" @click="changeEntries(item.id, 'later')">{{ item.later ? '移出稍后看' : '加入稍后看' }}</button>
-          </div>
-        </li>
-      </ul>
-      <p v-else class="subscription-empty">{{ view === 'unread' ? '暂无未读画廊。' : view === 'later' ? '暂无稍后看的画廊。' : '暂无新增画廊。' }}</p>
-    </div>
-  </dialog>
+    </main>
+    <footer class="site-footer"><span>Gallery Lens <span class="footer-dot">·</span> E-Hentai 图库搜索与浏览</span><nav class="footer-links" aria-label="页脚导航"><a href="https://github.com/01Petard/E-Hentai-Fetcher" target="_blank" rel="noopener noreferrer"><UiIcon name="blog" :size="13" /> 项目地址</a></nav></footer>
+  </div>
 </template>
 
 <style scoped>
-.subscription-inbox { width: min(700px, calc(100% - 24px)); max-height: min(85dvh, 780px); overflow: auto; }
-.subscription-inbox :deep(.dialog-heading) { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 14px 20px; }
-.subscription-inbox h2 { margin: 0; }
-.subscription-inbox-body { display: grid; gap: 14px; padding: 14px 20px 20px; }
-.subscription-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.subscription-controls { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
-.subscription-controls summary { font-weight: 700; cursor: pointer; }
-.subscription-form { display: grid; gap: 6px; margin: 12px 0; }
-.subscription-form :is(input:not([type='checkbox']), textarea) { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: inherit; font: inherit; }
-.subscription-form > button { justify-self: start; }
-.subscription-inbox-body p { margin: 0; }
-.subscription-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
-.subscription-list li { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
-.subscription-list small, .subscription-empty { color: var(--text-secondary); }
-.subscription-inbox a { color: var(--text-accent); }
-.inbox-unread { background: var(--surface-soft); }
-.subscription-toolbar [aria-pressed='true'] { border-color: var(--border-strong); }
+.app-shell > .subscription-inbox {
+  --inbox-radius: 16px;
+  width: min(1160px, calc(100% - 64px));
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) 0 clamp(44px, 6vw, 72px);
+}
+
+.inbox-intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.inbox-intro h1 { margin: 0; font-size: clamp(28px, 3.7vw, 36px); line-height: 1.2; letter-spacing: -.035em; }
+.inbox-intro-actions, .inbox-entry-actions, .inbox-source-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; }
+.inbox-intro-actions :is(.primary-button, .settings-action-button) { min-height: 38px; padding: 7px 12px; white-space: nowrap; }
+.inbox-add-symbol { font-size: 18px; line-height: 1; font-weight: 500; }
+
+.inbox-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 11px 14px;
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.inbox-feedback p { margin: 0; font-size: 13px; }
+
+.inbox-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(256px, 310px);
+  align-items: start;
+  gap: clamp(28px, 4vw, 56px);
+  margin-top: clamp(28px, 4vw, 46px);
+}
+.inbox-feed-heading, .inbox-management-heading, .inbox-composer-heading, .inbox-composer-submit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.inbox-feed-heading h2, .inbox-management-heading h2, .inbox-composer h3 { margin: 0; color: var(--text-primary); }
+.inbox-feed-heading h2 { font-size: 23px; letter-spacing: -.025em; }
+.inbox-latest, .inbox-notification-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-accent);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 650;
+}
+.inbox-latest { min-height: 34px; }
+.inbox-latest:hover, .inbox-notification-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.inbox-feed-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.inbox-filters { display: flex; align-items: stretch; gap: 19px; }
+.inbox-filters button, .inbox-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.inbox-filters button {
+  min-height: 44px;
+  padding: 0 3px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.inbox-filters button[aria-pressed='true'] { color: var(--text-accent); border-color: currentColor; font-weight: 700; }
+.inbox-filters span { padding: 1px 6px; border-radius: 12px; background: var(--surface-soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+.inbox-text-button { padding: 4px 6px; min-height: 32px; border-radius: 5px; white-space: nowrap; }
+.inbox-text-button:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
+.inbox-text-button[aria-pressed='true'] { color: var(--text-accent); background: var(--surface-selected); }
+.inbox-text-button:disabled { opacity: .5; cursor: default; }
+.inbox-mark-all { margin-left: auto; }
+
+.inbox-composer {
+  margin: 20px 0 12px;
+  padding: clamp(17px, 3vw, 26px);
+  border: 1px solid var(--border);
+  border-radius: var(--inbox-radius);
+  background: var(--surface);
+}
+.inbox-composer h3 { font-size: 19px; letter-spacing: -.02em; }
+.inbox-composer-heading .inbox-text-button { width: 34px; }
+.inbox-methods {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--page-bg);
+}
+.inbox-methods button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.inbox-methods button:hover { color: var(--text-primary); }
+.inbox-methods button[aria-pressed='true'] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px var(--shadow);
+  font-weight: 650;
+}
+.inbox-import { display: grid; gap: 9px; margin-top: 18px; }
+.inbox-import label { font-size: 13px; font-weight: 650; }
+.inbox-import p { margin: 0; font-size: 12px; }
+.inbox-composer-submit { justify-content: space-between; flex-wrap: wrap; margin-top: 4px; }
+.inbox-composer-submit p { color: var(--text-secondary); }
+.inbox-composer-submit .primary-button { min-height: 39px; padding: 8px 13px; }
+.inbox-import textarea {
+  width: 100%;
+  min-height: 90px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--page-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.inbox-import textarea[aria-invalid='true'] { border-color: var(--text-danger); }
+.inbox-quick-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.inbox-quick-actions .primary-button { padding: 8px 13px; }
+.inbox-import :deep(.settings-select) { width: 100%; font-size: 14px; }
+.inbox-import :deep(.settings-select-trigger) { min-height: 44px; padding: 8px 12px; background: var(--page-bg); font-weight: 550; }
+.inbox-import :deep(.settings-select-trigger span) { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.inbox-import :deep(.settings-select-trigger:disabled) { cursor: default; opacity: .65; }
+.inbox-import :deep(.settings-select-options) { max-height: min(240px, 35dvh); overflow: auto; overscroll-behavior: contain; }
+.inbox-import :deep(.settings-select-option span) { overflow-wrap: anywhere; }
+.inbox-import-success { color: var(--text-accent); }
+
+.inbox-entries, .subscription-list { list-style: none; padding: 0; margin: 0; }
+.inbox-entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 6px 15px 12px;
+  border-bottom: 1px solid var(--border);
+  border-inline-start: 2px solid transparent;
+}
+.inbox-entries li.inbox-unread { border-inline-start-color: var(--border-strong); background: color-mix(in srgb, var(--surface-soft) 65%, var(--page-bg)); }
+.inbox-entry-text, .subscription-list li { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.inbox-entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inbox-entry-meta, .inbox-entry-text small, .subscription-list small { color: var(--text-secondary); font-size: 12px; }
+.inbox-entry-new { color: var(--text-accent); font-weight: 700; }
+.inbox-entry-title, .subscription-list a { color: var(--text-primary); font-weight: 650; text-decoration: none; }
+.inbox-entry-title { font-size: 16px; line-height: 1.42; }
+.inbox-entry-title:hover, .subscription-list a:hover { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
+.inbox-entry-actions { justify-content: end; gap: 3px 5px; }
+.inbox-entry-actions button, .inbox-source-actions button { font-size: 12px; }
+
+.inbox-empty {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: clamp(24px, 4vw, 38px) 10px;
+  border-bottom: 1px solid var(--border);
+}
+.inbox-empty-icon { flex: none; display: grid; place-items: center; width: 43px; height: 43px; border-radius: 10px; color: var(--text-accent); background: var(--surface-soft); }
+.inbox-empty h3 { margin: 0; font-size: 16px; }
+.inbox-empty p { margin: 5px 0 0; color: var(--text-secondary); font-size: 13px; }
+
+.inbox-management { min-width: 0; padding-inline-start: clamp(16px, 3vw, 32px); border-inline-start: 1px solid var(--border); }
+.inbox-management-heading { padding: 3px 0 14px; border-bottom: 1px solid var(--border); }
+.inbox-management-heading h2 { font-size: 18px; letter-spacing: -.015em; }
+.inbox-management-heading span { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.subscription-list li { padding: 13px 0; border-bottom: 1px solid var(--border); }
+.subscription-list a { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; }
+.subscription-list a svg { flex: none; align-self: center; color: var(--text-accent); }
+.subscription-list .form-error { margin: 0; }
+.inbox-source-meta { display: flex; align-items: center; gap: 6px; }
+.inbox-source-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--status-active); }
+.inbox-source-dot.is-paused { background: var(--status-inactive); }
+.inbox-source-actions { margin-inline-start: -6px; }
+.inbox-no-sources { display: flex; gap: 8px; align-items: center; padding: 17px 0; border-bottom: 1px solid var(--border); color: var(--text-secondary); font-size: 13px; }
+.inbox-baseline { display: flex; align-items: start; gap: 7px; margin: 15px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.65; }
+.inbox-baseline svg { flex: none; margin-top: 2px; }
+.inbox-notification-link { min-height: 32px; margin-top: 14px; padding: 0; border: 0; background: transparent; font-family: inherit; cursor: pointer; }
+.inbox-notification-link svg:last-child { margin-left: 3px; }
+
+.subscription-inbox :is(a, button, textarea, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+@media (max-width: 820px) {
+  .inbox-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .inbox-management { padding: 0; border-inline-start: 0; }
+}
+@media (max-width: 560px) {
+  .app-shell > .subscription-inbox { width: calc(100% - 28px); padding-top: 16px; }
+  .inbox-intro { padding-bottom: 14px; }
+  .inbox-intro-actions :is(.primary-button, .settings-action-button), .inbox-methods button { min-height: 42px; }
+  .inbox-feed-heading h2 { font-size: 20px; }
+  .inbox-entries li { grid-template-columns: minmax(0, 1fr); }
+  .inbox-entry-actions { justify-content: start; margin-inline-start: -6px; }
+  .inbox-source-actions button, .inbox-entry-actions button { min-height: 40px; }
+}
 </style>

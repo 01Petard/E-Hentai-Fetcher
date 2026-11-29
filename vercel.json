@@ -5,6 +5,8 @@
     { "source": "/fetch", "destination": "/api/fetch" },
     { "source": "/gallery", "destination": "/index.html" },
     { "source": "/image", "destination": "/index.html" },
+    { "source": "/subscriptions", "destination": "/index.html" },
+    { "source": "/inbox", "destination": "/index.html" },
     { "source": "/debug", "destination": "/debug.html" }
   ]
 }

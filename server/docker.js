@@ -1,3 +1,8 @@
+// [INPUT]: 读取构建产物并复用 Node 请求代理。
+// [OUTPUT]: 在 Docker 中提供静态入口、详情和订阅路由。
+// [POS]: 容器运行入口。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -17,7 +22,7 @@ createServer(async (request, response) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405); response.end(); return;
   }
-  const route = ['/gallery', '/image'].includes(pathname) ? '/index.html'
+  const route = ['/gallery', '/image', '/subscriptions', '/inbox'].includes(pathname) ? '/index.html'
     : pathname === '/debug' ? '/debug.html'
     : pathname === '/' ? '/index.html' : pathname;
   let file;

@@ -3,15 +3,16 @@
 > L2 | Parent: [src/AGENTS.md](../AGENTS.md)
 
 - `CatalogImagePreview.vue` 显示目录图片的悬浮预览。
-- `DetailPage.vue` 按传入站点打开画廊详情，编排目录分页、无缝续载、收藏与续读。
-- `DevelopmentLog.vue` 渲染开发日志页面。
+- `DetailPage.vue` 按传入站点打开画廊详情，编排目录分页、无缝续载、收藏、续读与订阅返回。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示打包进度。
 - `ImmersiveReader.vue` 编排单双页阅读、失败页重试、预载和进度。
+- `InboxNavLink.vue` 提供订阅入口、未查看画廊计数与筛选位置返回。
 - `LoadingIndicator.vue` 渲染加载动画。
+- `NtfySettings.vue` 在配置中心保存主题和凭据，并发送测试通知。
 - `OnboardingTour.vue` 展示欢迎卡，再用模态蒙版提供五步引导。
 - `SearchSkeleton.vue` 按搜索结果布局渲染加载占位。
-- `SettingsSelect.vue` 提供配置中心的下拉选择，支持字符串、布尔值和数值。
-- `SubscriptionInbox.vue` 编排查询订阅、手动刷新、未读与通知配置。
+- `SettingsSelect.vue` 提供配置中心和订阅的下拉选择，支持字符串、布尔值和数值。
+- `SubscriptionInbox.vue` 在独立页面展示画廊更新、订阅来源和可收起的订阅表单。
 - `TorrentDialog.vue` 查询并展示画廊种子。
 - `UiIcon.vue` 提供界面图标。
 
