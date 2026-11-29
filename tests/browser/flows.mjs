@@ -1,11 +1,12 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证搜索返回、阅读重试、书库、连接诊断、保存搜索、触屏阅读。
+// [OUTPUT]: 验证上手教程、搜索返回、书库、诊断与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {preview} from 'vite';
+import {defaultPreferences, defaultSearchDisplay} from '../../src/lib/configuration.js';
 
 const {chromium} = await import(process.env.GALLERY_PLAYWRIGHT_MODULE
   ? pathToFileURL(process.env.GALLERY_PLAYWRIGHT_MODULE).href : 'playwright');
@@ -32,18 +33,18 @@ const gallery = target => {
   return `<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><p class="gpc">Showing 1 - 6 of 6 images</p><div id="gdt">${pages.join('')}</div>`;
 };
 
-async function fixture(options) {
+async function fixture(options, {seen = true, configured = true} = {}) {
   const context = await browser.newContext(options);
   const state = {mode: 'success', newResult: false, pageFailures: new Set(), imageFailures: new Set(), requests: [], errors: []};
-  await context.addInitScript(privacy => {
+  await context.addInitScript(({privacy, seen}) => {
     if (localStorage.getItem('gallery-lens.preferences')) return;
-    localStorage.setItem('gallery-lens.preferences', JSON.stringify({privacyMode: privacy, immersiveSaveProgress: true, immersivePreload: false}));
-  }, options?.hasTouch === true);
+    localStorage.setItem('gallery-lens.preferences', JSON.stringify({privacyMode: privacy, immersiveSaveProgress: true, immersivePreload: false, onboardingSeen: seen}));
+  }, {privacy: options?.hasTouch === true, seen});
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     const json = (body, status = 200) => route.fulfill({status, json: body});
     if (url.origin === app) {
-      if (url.pathname === '/api/config') return json({configured: true});
+      if (url.pathname === '/api/config') return json({configured});
       if (url.pathname === '/api/tag-translations') return json({sha: 'synthetic', translations: {}, details: {}});
       if (url.pathname === '/api/gallery-posted') return json({items: []});
       if (url.pathname !== '/fetch') return route.continue();
@@ -198,6 +199,112 @@ try {
   console.log('PASS narrow single page, right/left taps, touch privacy and disabled persistent reading history');
   await mobile.context.close();
 
+  const firstRun = await fixture({viewport: {width: 1280, height: 800}}, {seen: false, configured: false});
+  const guide = firstRun.page.getByRole('dialog', {name: '上手教程'});
+  const preference = () => firstRun.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.preferences')).onboardingSeen);
+  await firstRun.page.goto(app);
+  const welcome = guide.getByRole('heading', {name: '欢迎来到 Gallery Lens'});
+  await welcome.waitFor();
+  assert.equal(await welcome.evaluate(element => element === document.activeElement), true);
+  assert.equal(await guide.locator('.onboarding-spotlight, .onboarding-progress').count(), 0);
+  assert.equal(await preference(), false);
+  const start = guide.getByRole('button', {name: '开始教程'});
+  await firstRun.page.keyboard.press('Tab');
+  assert.equal(await start.evaluate(element => element === document.activeElement), true);
+  await firstRun.page.keyboard.press('Enter');
+  await guide.getByRole('heading', {name: '先连接源站'}).waitFor();
+  assert.equal(await preference(), false);
+  const steps = ['connection', 'search', 'filters', 'results', 'shortcuts'];
+  for (const [index, anchor] of steps.entries()) {
+    await guide.getByText(`第 ${index + 1} 步，共 5 步`, {exact: true}).waitFor();
+    await firstRun.page.waitForFunction(target => {
+      const anchor = document.querySelector(`[data-onboarding="${target}"]`).getBoundingClientRect();
+      const hole = document.querySelector('.onboarding-spotlight')?.getBoundingClientRect();
+      return hole && Math.abs(hole.x - anchor.x) <= 6 && Math.abs(hole.y - anchor.y) <= 6;
+    }, anchor);
+    assert.equal(await guide.getByRole('heading').evaluate(element => element === document.activeElement), true);
+    if (index === 0) {
+      const config = await firstRun.page.locator('[data-onboarding="connection"]').boundingBox();
+      await firstRun.page.mouse.click(config.x + config.width / 2, config.y + config.height / 2);
+      assert.equal(await firstRun.page.locator('.settings-dialog[open]').count(), 0);
+    }
+    if (index === steps.length - 1) await guide.getByRole('button', {name: '完成'}).click();
+    else await guide.getByRole('button', {name: '下一步'}).click();
+  }
+  await guide.waitFor({state: 'detached'});
+  assert.equal(await preference(), true);
+  await firstRun.page.reload();
+  const config = firstRun.page.getByRole('button', {name: '配置', exact: true});
+  await config.click();
+  const connection = firstRun.page.getByRole('region', {name: '连接与账号设置'}).locator('.settings-debug-entry');
+  await connection.getByRole('link', {name: '调试控制台'}).waitFor();
+  await connection.getByRole('button', {name: '上手教程'}).click();
+  await welcome.waitFor();
+  await start.click();
+  await guide.getByText('第 1 步，共 5 步').waitFor();
+  await guide.getByRole('button', {name: '下一步'}).click();
+  await guide.getByRole('button', {name: '上一步'}).click();
+  await guide.getByText('第 1 步，共 5 步').waitFor();
+  await firstRun.page.keyboard.press('Escape');
+  await guide.waitFor({state: 'detached'});
+  assert.equal(await config.evaluate(element => element === document.activeElement), true);
+  await config.click();
+  await firstRun.page.getByRole('button', {name: '数据维护', exact: true}).click();
+  const legacy = {format: 'gallery-lens.configuration', version: 1, preferences: {...defaultPreferences}, quickLinks: [],
+    gallery: {pageSize: 20, columns: 10, commentsCollapsed: false}, search: defaultSearchDisplay};
+  delete legacy.preferences.onboardingSeen;
+  await firstRun.page.getByLabel('选择配置文件', {exact: true}).setInputFiles({name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy))});
+  await firstRun.page.getByText('配置已导入，画廊偏好将在下次打开画廊时生效。').waitFor();
+  assert.equal(await preference(), true);
+  assert.deepEqual(firstRun.state.errors, []);
+  await firstRun.context.close();
+  console.log('PASS welcome keyboard start, five tutorial steps, completion, reload, replay and Escape');
+
+  const small = await fixture({viewport: {width: 320, height: 568}, isMobile: true, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce'}, {seen: false, configured: false});
+  const smallGuide = small.page.getByRole('dialog', {name: '上手教程'});
+  await small.page.goto(`${app}/?settings=1`);
+  await small.page.getByRole('dialog', {name: '配置中心'}).waitFor();
+  assert.equal(await smallGuide.count(), 0);
+  await small.page.goto(app);
+  await smallGuide.getByRole('heading', {name: '欢迎来到 Gallery Lens'}).waitFor();
+  const welcomePanel = smallGuide.locator('.onboarding-panel--welcome');
+  assert.equal(await welcomePanel.evaluate(element => getComputedStyle(element).animationName), 'none');
+  const welcomeBounds = await welcomePanel.boundingBox();
+  assert.ok(Math.abs(welcomeBounds.x + welcomeBounds.width / 2 - 160) < 2);
+  assert.ok(Math.abs(welcomeBounds.y + welcomeBounds.height / 2 - 284) < 2);
+  await smallGuide.getByRole('button', {name: '跳过教程'}).tap();
+  await smallGuide.waitFor({state: 'detached'});
+  await small.page.reload();
+  assert.equal(await small.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.preferences')).onboardingSeen), true);
+  await small.page.getByRole('button', {name: '配置', exact: true}).tap();
+  await small.page.getByRole('button', {name: '上手教程', exact: true}).tap();
+  await smallGuide.getByRole('button', {name: '开始教程'}).tap();
+  for (const [index, anchor] of steps.entries()) {
+    await smallGuide.getByText(`第 ${index + 1} 步，共 5 步`).waitFor();
+    await small.page.waitForFunction(target => {
+      const anchor = document.querySelector(`[data-onboarding="${target}"]`).getBoundingClientRect();
+      const dialog = document.querySelector('.onboarding-dialog')?.getBoundingClientRect();
+      const panel = document.querySelector('.onboarding-panel')?.getBoundingClientRect();
+      const hole = document.querySelector('.onboarding-spotlight')?.getBoundingClientRect();
+      return panel && hole && panel.top >= 0 && panel.left >= 0 && panel.right <= dialog.width && panel.bottom <= dialog.height
+        && Math.abs(hole.x - anchor.x) <= 6 && Math.abs(hole.y - anchor.y) <= 6
+        && (panel.top >= hole.bottom || panel.bottom <= hole.top);
+    }, anchor).catch(async error => {
+      const geometry = await small.page.evaluate(target => Object.fromEntries([
+        ['anchor', `[data-onboarding="${target}"]`], ['panel', '.onboarding-panel'], ['hole', '.onboarding-spotlight'], ['dialog', '.onboarding-dialog'],
+      ].map(([name, selector]) => [name, document.querySelector(selector)?.getBoundingClientRect().toJSON()])), anchor);
+      throw new Error(`Mobile tutorial geometry for ${anchor}: ${JSON.stringify(geometry)}`, {cause: error});
+    });
+    if (index < steps.length - 1) await smallGuide.getByRole('button', {name: '下一步'}).tap();
+  }
+  await smallGuide.getByRole('button', {name: '跳过教程'}).tap();
+  await smallGuide.waitFor({state: 'detached'});
+  await small.page.reload();
+  assert.equal(await small.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.preferences')).onboardingSeen), true);
+  assert.equal(await smallGuide.count(), 0);
+  assert.deepEqual(small.state.errors, []);
+  await small.context.close();
+  console.log('PASS mobile welcome centering, reduced motion, skip persistence and tutorial highlights');
 } finally {
   try { await browser?.close(); }
   finally { await new Promise(resolve => server.httpServer.close(resolve)); }

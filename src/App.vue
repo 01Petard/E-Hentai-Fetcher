@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、分页聚合、标签数据与浏览器存储。
-  [OUTPUT]: 提供搜索、返回原位、快捷导航、本机书库和配置中心。
+  [OUTPUT]: 提供搜索、返回原位、快捷导航、本机书库、配置中心和上手教程。
   [POS]: 编排查询、结果列表和配置中心的首页入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -17,6 +17,7 @@ import {galleryCacheScopeKey, invalidateGalleryDetails} from './lib/galleryDetai
 import {readTagCache, refreshTagTranslations} from './lib/tagTranslations.js';
 import UiIcon from './components/UiIcon.vue';
 import SettingsSelect from './components/SettingsSelect.vue';
+import OnboardingTour from './components/OnboardingTour.vue';
 import TorrentDialog from './components/TorrentDialog.vue';
 import {clearImmersiveCache, getImmersiveCacheStats, subscribeImmersiveCache} from './lib/immersiveCache.js';
 import {clearImmersiveProgress} from './lib/immersiveProgress.js';
@@ -153,6 +154,7 @@ const resetMessage = ref('');
 let resetDeadline = 0;
 let resetCountdownTimer;
 const settingsDialog = ref(null);
+const onboardingOpen = ref(false);
 const previewSourceOptions = [{value: false, label: '缩略图'}, {value: true, label: '低保真图'}];
 const searchPageSizeOptions = searchPageSizes.map(value => ({value, label: `${value} 条`}));
 const resultsHeading = ref(null);
@@ -513,6 +515,16 @@ function openSettings(view = 'settings') {
   settingsDialog.value.showModal();
 }
 
+function startOnboarding() {
+  if (settingsDialog.value.open) settingsDialog.value.close();
+  onboardingOpen.value = true;
+}
+
+function finishOnboarding() {
+  preferences.onboardingSeen = true;
+  onboardingOpen.value = false;
+}
+
 async function testConnection() {
   connectionController?.abort();
   const controller = new AbortController();
@@ -774,6 +786,9 @@ async function importConfiguration(event) {
     if (file.size > 1024 * 1024) throw new Error('配置文件不能超过 1 MB。');
     let parsed;
     try { parsed = JSON.parse(await file.text()); } catch { throw new Error('配置文件不是有效的 JSON。'); }
+    if (parsed?.preferences && typeof parsed.preferences === 'object' && !Object.hasOwn(parsed.preferences, 'onboardingSeen')) {
+      parsed.preferences.onboardingSeen = preferences.onboardingSeen;
+    }
     const config = normalizeConfiguration(parsed);
     if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试。');
     // Validate and persist locally before changing reactive state or shared navigation.
@@ -1190,7 +1205,7 @@ onMounted(async () => {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
     if (saved && typeof saved === 'object') {
-      for (const key of ['searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
+      for (const key of ['onboardingSeen', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
         if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
       }
       if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
@@ -1255,6 +1270,8 @@ onMounted(async () => {
   if (currentUrl.searchParams.get('settings') === '1') {
     openSettings();
     currentUrl.searchParams.delete('settings');
+  } else if (!preferences.onboardingSeen) {
+    startOnboarding();
   }
   currentUrl.searchParams.delete('return');
   if (currentUrl.href !== location.href) {
@@ -1306,7 +1323,7 @@ onUnmounted(() => {
         <a :href="siteHomeUrl" @click="handleHomeClick"><UiIcon name="home" :size="15" /> 主页</a>
         <a :href="`${sourceOrigin(preferences.useEx)}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15" /> 个人设置</a>
         <a :href="siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
-        <button type="button" class="settings-trigger" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置 <span class="settings-dot" :class="{ active: cookieConfigured }"></span></button>
+        <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置 <span class="settings-dot" :class="{ active: cookieConfigured }"></span></button>
       </nav>
     </header>
 
@@ -1319,12 +1336,12 @@ onUnmounted(() => {
           <h1 id="search-title" class="hero-statement"><span class="hero-product">探索你感兴趣的图库</span></h1>
           <p class="hero-subtitle">更便捷的 E-Hentai 搜索与浏览体验</p>
         </div>
-        <form class="search-form" @submit.prevent="submitSearch">
+        <form class="search-form" data-onboarding="search" @submit.prevent="submitSearch">
           <label class="sr-only" for="search-input">搜索内容</label>
           <UiIcon class="search-icon" name="search" :size="20" />
           <input id="search-input" ref="searchInput" v-model="searchText" role="combobox" aria-autocomplete="list" type="text" autocomplete="off" spellcheck="false" :aria-invalid="Boolean(inputError)" :aria-describedby="inputError ? 'search-validation search-help' : 'search-help'" :aria-expanded="Boolean(suggestions.length)" aria-controls="tag-suggestions" placeholder="输入标题、关键词或标签组合…" @input="searchInputChanged" @focus="event => { searchCaret = event.target.selectionStart ?? searchText.length; suggestionOpen = true; }" @click="event => { searchCaret = event.target.selectionStart ?? searchText.length; }" @keydown="searchInputKeydown" @blur="suggestionOpen = false" />
           <div class="search-actions">
-            <button class="advanced-toggle" type="button" :aria-expanded="filters.advanced" aria-controls="advanced-panel" @click="filters.advanced = !filters.advanced">
+            <button class="advanced-toggle" type="button" data-onboarding="filters" :aria-expanded="filters.advanced" aria-controls="advanced-panel" @click="filters.advanced = !filters.advanced">
               <UiIcon name="filter" :size="16" /> 高级筛选 <span v-if="activeFilterCount" class="filter-count">{{ activeFilterCount }}</span><UiIcon class="advanced-chevron" :class="{ open: filters.advanced }" name="chevron-down" :size="14" />
             </button>
             <button type="submit" class="primary-button" :disabled="loading">{{ loading ? '搜索中…' : '开始搜索' }} <UiIcon name="arrow-right" :size="17" /></button>
@@ -1337,7 +1354,7 @@ onUnmounted(() => {
           </div>
         </form>
         <p v-if="inputError" id="search-validation" class="search-validation" role="alert"><UiIcon name="alert" :size="15" />{{ inputError }}</p>
-        <nav class="quick-searches" aria-label="快速导航">
+        <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
           <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
           <div class="quick-search-list">
             <button v-for="(item, index) in quickLinks" :key="`${item.url}-${index}`" type="button" :disabled="loading" :title="sourceUrl(item.url, preferences.useEx)" :aria-pressed="activeQuickLink === item.label" @click="openQuickLink(item)">{{ item.label }}<UiIcon name="arrow-right" :size="12" /></button>
@@ -1389,7 +1406,7 @@ onUnmounted(() => {
       </section>
 
       <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
-        <div ref="resultsHeading" class="results-heading">
+        <div ref="resultsHeading" class="results-heading" data-onboarding="results">
           <div><h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2><small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small></div>
           <nav v-if="result" class="pagination" aria-label="上方分页">
             <button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button>
@@ -1506,6 +1523,7 @@ onUnmounted(() => {
     </footer>
 
     <TorrentDialog ref="torrentDialog"/>
+    <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" />
 
     <dialog ref="settingsDialog" class="settings-dialog" :class="{ 'quick-links-dialog': settingsView === 'quick-links' }" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragQuickLink" @pointerup="stopQuickLinkDrag" @pointercancel="stopQuickLinkDrag" @close="stopQuickLinkDrag()">
       <div class="dialog-content"><div class="dialog-heading"><div><h2 id="settings-title">{{ settingsView === 'quick-links' ? '快捷导航管理' : '配置中心' }}</h2><p class="settings-heading-description">{{ settingsView === 'quick-links' ? '编辑常用链接及顺序，保存后生效' : '站点连接、页面偏好与数据维护' }}</p></div><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
@@ -1518,7 +1536,10 @@ onUnmounted(() => {
             <div ref="settingsPanels" class="settings-panels">
               <div class="settings-section-heading"><div><h3>{{ activeSettingsSection.label }}</h3><span class="settings-scope">{{ activeSettingsSection.scope }}</span></div><p>{{ activeSettingsSection.description }}</p></div>
               <section v-show="settingsCategory === 'connection'" class="settings-category" aria-label="连接与账号设置">
-                <div class="settings-debug-entry"><a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a></div>
+                <div class="settings-debug-entry">
+                  <a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a>
+                  <button type="button" class="settings-action-button" @click="startOnboarding"><UiIcon name="book" :size="15" /> 上手教程</button>
+                </div>
                 <div class="settings-site-row"><div><h4>访问站点</h4><p>关闭时使用 E-Hentai，开启后使用 ExHentai。</p></div><label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label></div>
                 <div class="connection-check">
                   <button type="button" class="settings-action-button" :disabled="connectionCheck?.kind === 'pending' || savingCookie || clearingCookie" @click="testConnection">{{ connectionCheck?.kind === 'pending' ? '检查中…' : '测试当前站点' }}</button>

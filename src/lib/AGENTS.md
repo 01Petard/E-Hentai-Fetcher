@@ -2,7 +2,7 @@
 
 > L2 | Parent: [src/AGENTS.md](../AGENTS.md)
 
-- `configuration.js` 初始化、验证及导入导出浏览器配置，包含搜索分页偏好。
+- `configuration.js` 初始化、验证及导入导出浏览器配置，包含搜索分页与教程状态。
 - `galleryDetails.js` 聚合详情图片页，按会话范围缓存源站响应。
 - `galleryDownload.js` 计算下载范围，收集图库图片并命名归档文件。
 - `galleryLibrary.js` 保存本机收藏和最近阅读记录。

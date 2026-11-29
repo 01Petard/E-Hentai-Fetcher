@@ -2,6 +2,7 @@
   "format": "gallery-lens.configuration",
   "version": 1,
   "preferences": {
+    "onboardingSeen": false,
     "searchPageSize": 25,
     "searchAutoLoad": true,
     "translateTags": true,

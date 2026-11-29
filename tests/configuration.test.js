@@ -1,3 +1,8 @@
+// [INPUT]: 用内存存储验证系统配置。
+// [OUTPUT]: 覆盖偏好默认值、旧配置兼容和导入导出。
+// [POS]: 系统配置与教程状态的回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initializeConfiguration, readConfiguration, writeConfiguration, normalizeConfiguration, defaultPreferences, defaultSearchDisplay, preferencesKey} from '../src/lib/configuration.js';
@@ -56,6 +61,22 @@ test('older search preferences get defaults and invalid pagination options fail 
   assert.equal(restored.preferences.searchAutoLoad, true);
   assert.throws(() => normalizeConfiguration({...old, preferences: {...old.preferences, searchPageSize: 75}}));
   assert.throws(() => normalizeConfiguration({...old, preferences: {...old.preferences, searchAutoLoad: 'false'}}));
+});
+
+test('onboarding defaults to unseen for legacy files and survives configuration round trips', () => {
+  const store = storage();
+  initializeConfiguration(store);
+  const config = snapshot(store);
+  assert.equal(config.preferences.onboardingSeen, false);
+  delete config.preferences.onboardingSeen;
+  assert.equal(normalizeConfiguration(config).preferences.onboardingSeen, false);
+  config.preferences.onboardingSeen = true;
+  writeConfiguration(store, config);
+  initializeConfiguration(store);
+  assert.equal(snapshot(store).preferences.onboardingSeen, true);
+  config.preferences.onboardingSeen = 'true';
+  assert.throws(() => writeConfiguration(store, config));
+  assert.equal(snapshot(store).preferences.onboardingSeen, true);
 });
 
 test('invalid files are rejected before any settings are written', () => {
