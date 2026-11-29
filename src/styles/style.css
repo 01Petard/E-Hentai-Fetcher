@@ -24,12 +24,12 @@
 
 .personal-library h2, .personal-library summary { margin: 0; font-size: 1rem; font-weight: 700; }
 .personal-library summary { cursor: pointer; }
-.personal-library ul { margin-block: 8px 0; padding-inline-start: 20px; }
-.personal-library li + li { margin-top: 6px; }
+.personal-library ul, .saved-search-actions ul { margin-block: 8px 0; padding-inline-start: 20px; }
+.personal-library li + li, .saved-search-actions li + li { margin-top: 6px; }
 .personal-library li small, .personal-library li button { margin-inline-start: 8px; }
-.personal-library a, .connection-check a { color: inherit; text-underline-offset: 3px; }
-.connection-check { margin-block: 10px; }
-.connection-check p { margin: 6px 0; }
+.personal-library a, .saved-search-actions a, .connection-check a { color: inherit; text-underline-offset: 3px; }
+.saved-search-actions, .connection-check { margin-block: 10px; }
+.saved-search-actions p, .connection-check p { margin: 6px 0; }
 
 .gallery-favorite {
     display: inline-flex;

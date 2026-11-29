@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证搜索返回、阅读重试、书库、连接诊断。
+// [OUTPUT]: 验证搜索返回、阅读重试、书库、连接诊断、保存搜索。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -84,7 +84,17 @@ try {
   await page.getByRole('button', {name: '高级筛选'}).click();
   await page.getByLabel('只显示有种子的图库').check();
   await page.getByRole('button', {name: '开始搜索'}).click();
-  await page.getByRole('heading', {name: 'Fixture 25', exact: true}).waitFor();
+  await page.getByRole('button', {name: '保存此搜索'}).click();
+  await page.getByText('已保存到快捷导航。').waitFor();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.quick-links'))[0]);
+  assert.equal(new URL(saved.url, app).searchParams.get('f_sto'), 'on');
+  await page.getByRole('button', {name: '查看更新'}).click();
+  await page.getByText('已记录首屏结果，供下次检查使用。').waitFor();
+  state.newResult = true;
+  await page.getByRole('button', {name: '查看更新'}).click();
+  await page.getByText('首屏发现 1 条新结果。').waitFor();
+  await page.locator('.saved-search-actions').getByRole('link', {name: 'Fixture 99'}).waitFor();
+  state.newResult = false;
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await page.mouse.wheel(0, 500);
   const card = page.locator('article.gallery-item').filter({hasText: 'Fixture 40'});
@@ -99,7 +109,7 @@ try {
   await card.waitFor();
   assert.equal(await page.locator('article.gallery-item').count(), 50);
   await page.waitForFunction(y => Math.abs(document.querySelector('[data-gallery*="/g/40/"]').getBoundingClientRect().top - y) < 24, savedOffset);
-  console.log('PASS scroll append and browser back');
+  console.log('PASS search filters, saved search updates, scroll append, favorite, browser back');
 
   await card.getByRole('heading').getByRole('link').click();
   await page.getByRole('button', {name: '沉浸式浏览'}).click();

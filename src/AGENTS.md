@@ -2,7 +2,7 @@
 
 > L2 | Parent: [AGENTS.md](../AGENTS.md)
 
-- `App.vue` 编排首页搜索、结果返回、本机书库和配置中心。
+- `App.vue` 编排首页搜索、结果返回、本机书库、快捷导航和配置中心。
 - `main.js` 初始化配置并按地址挂载首页或详情页。
 - `developmentLogMain.js` 挂载独立的开发日志页面。
 - `components/` 提供图库阅读与配置控件。

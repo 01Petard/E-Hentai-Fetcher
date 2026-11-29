@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、分页聚合、标签数据与浏览器存储。
-  [OUTPUT]: 提供搜索、返回原位、本机书库和配置中心。
+  [OUTPUT]: 提供搜索、返回原位、快捷导航、本机书库和配置中心。
   [POS]: 编排查询、结果列表和配置中心的首页入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -33,6 +33,12 @@ const quickLinks = ref([]);
 const quickLinkDrafts = ref([]);
 const quickLinkError = ref('');
 const quickLinkMessage = ref('');
+const savedSearchMessage = ref('');
+const savedSearchError = ref('');
+const savingSearch = ref(false);
+const checkingUpdates = ref(false);
+const searchUpdates = ref([]);
+const searchUpdatesKey = 'gallery-lens.search-updates';
 const quickLinkImportInput = ref(null);
 const settingsView = ref('settings');
 const quickLinkManageButton = ref(null);
@@ -88,6 +94,13 @@ const favoriteUrls = computed(() => new Set(favorites.value.map(item => item.url
 const visibleFavorites = computed(() => favorites.value.filter(item => new URL(item.url).origin === sourceOrigin(preferences.useEx)));
 const visibleRecentReading = computed(() => preferences.immersiveSaveProgress ? recentReading.value.filter(item =>
   new URL(item.url).origin === sourceOrigin(preferences.useEx) && Number.isSafeInteger(item.page) && item.page > 0 && item.page <= item.total) : []);
+const currentSavedSearch = computed(() => {
+  if (!requestUrl.value || !result.value || loading.value) return null;
+  const target = new URL(firstSearchPage(requestUrl.value));
+  if (!target.searchParams.has('f_search') && !target.pathname.startsWith('/uploader/')) return null;
+  return {url: target.pathname + target.search, label: target.searchParams.get('f_search')?.trim() || activeQuickLink.value || '常用搜索'};
+});
+const isSearchSaved = computed(() => quickLinks.value.some(item => item.url === currentSavedSearch.value?.url));
 let externalThemeSnapshot = null;
 const unsubscribeTheme = themeController.subscribe((theme, palette) => {
   if (preferences.theme === theme && preferences.palette === palette) return;
@@ -521,6 +534,12 @@ function resetConnectionCheck() {
 }
 
 watch([() => preferences.useEx, cookieConfigured], resetConnectionCheck);
+watch(() => currentSavedSearch.value?.url, () => {
+  savedSearchMessage.value = '';
+  savedSearchError.value = '';
+  searchUpdates.value = [];
+});
+
 function openQuickLinksManagement() {
   quickLinkError.value = '';
   quickLinkMessage.value = '';
@@ -623,17 +642,65 @@ async function saveQuickLinks() {
   quickLinkMessage.value = '';
   try {
     const links = normalizeQuickLinks(quickLinkDrafts.value);
-    if (serverQuickLinks) {
-      const response = await fetch('/api/quick-links', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(links),
-      });
-      if (!response.ok) throw new Error((await response.json()).error || '保存快捷链接失败');
-    } else localStorage.setItem(quickLinksStorageKey, JSON.stringify(links));
-    quickLinks.value = links;
+    await persistQuickLinks(links);
     quickLinkMessage.value = '快捷导航已保存。';
   } catch (failure) {
     quickLinkError.value = failure.message || '保存快捷链接失败';
   }
+}
+
+async function persistQuickLinks(links) {
+  if (serverQuickLinks) {
+    const response = await fetch('/api/quick-links', {
+      method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(links),
+    });
+    if (!response.ok) throw new Error((await response.json()).error || '保存快捷链接失败');
+  } else localStorage.setItem(quickLinksStorageKey, JSON.stringify(links));
+  quickLinks.value = links;
+}
+
+async function saveCurrentSearch() {
+  const search = currentSavedSearch.value;
+  if (!search || isSearchSaved.value || savingSearch.value) return;
+  savingSearch.value = true;
+  savedSearchError.value = '';
+  try {
+    if (!(await quickLinksLoaded)) throw new Error('快捷导航加载失败，请刷新后重试。');
+    if (!quickLinks.value.some(item => item.url === search.url)) {
+      await persistQuickLinks(normalizeQuickLinks([...quickLinks.value, search]));
+    }
+    savedSearchMessage.value = '已保存到快捷导航。';
+  } catch (failure) { savedSearchError.value = failure.message; }
+  finally { savingSearch.value = false; }
+}
+
+async function checkSavedSearch() {
+  if (!isSearchSaved.value || checkingUpdates.value) return;
+  const target = sourceUrl(currentSavedSearch.value.url, preferences.useEx);
+  const version = searchVersion;
+  checkingUpdates.value = true;
+  savedSearchMessage.value = '';
+  savedSearchError.value = '';
+  searchUpdates.value = [];
+  try {
+    const scope = localStorage.getItem(galleryCacheScopeKey);
+    const page = await requestSearchPage(target, {signal: AbortSignal.timeout(12000)});
+    if (version !== searchVersion || disposed) return;
+    const stored = JSON.parse(localStorage.getItem(searchUpdatesKey)) || {};
+    const baselines = stored.scope === scope ? new Map(stored.searches) : new Map();
+    const previous = baselines.get(target);
+    const items = page.items.filter(item => item.url);
+    const ids = items.map(item => item.url);
+    baselines.delete(target);
+    baselines.set(target, [...new Set([...ids, ...(previous || [])])].slice(0, 200));
+    localStorage.setItem(searchUpdatesKey, JSON.stringify({scope, searches: [...baselines].slice(-50)}));
+    const known = new Set(previous);
+    if (previous) searchUpdates.value = items.filter(item => !known.has(item.url));
+    savedSearchMessage.value = !previous ? '已记录首屏结果，供下次检查使用。'
+      : searchUpdates.value.length ? `首屏发现 ${searchUpdates.value.length} 条新结果。` : '首屏暂无新结果。';
+  } catch (failure) {
+    if (version === searchVersion && !disposed) savedSearchError.value = failure.message || '检查更新失败。';
+  } finally { checkingUpdates.value = false; }
 }
 
 async function importQuickLinks(event) {
@@ -862,7 +929,7 @@ async function resetSettings() {
   clearImmersiveCache();
   await nextTick();
   try {
-    for (const key of [preferencesKey, quickLinksStorageKey, 'gallery-lens.gallery-page-size', 'gallery-lens.gallery-columns', 'gallery-lens.comments-collapsed', searchDisplayKey]) localStorage.removeItem(key);
+    for (const key of [preferencesKey, quickLinksStorageKey, searchUpdatesKey, 'gallery-lens.gallery-page-size', 'gallery-lens.gallery-columns', 'gallery-lens.comments-collapsed', searchDisplayKey]) localStorage.removeItem(key);
   } catch { /* The current page still uses the default settings. */ }
   preferencesReady = true;
   configMessage.value = '已恢复默认配置，并清除浏览器 Cookie 和已保存的浏览进度。';
@@ -1334,6 +1401,13 @@ onUnmounted(() => {
               <button type="button" :aria-pressed="view === 'extended'" aria-label="扩展模式" @click="view = 'extended'"><UiIcon name="list" :size="17" /> <span>扩展</span></button>
               <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="view = 'minimal'"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
           </div>
+        </div>
+        <div v-if="currentSavedSearch" class="saved-search-actions">
+          <button v-if="!isSearchSaved" type="button" class="settings-action-button" :disabled="savingSearch" @click="saveCurrentSearch">保存此搜索</button>
+          <button v-else type="button" class="settings-action-button" :disabled="checkingUpdates" @click="checkSavedSearch">{{ checkingUpdates ? '正在检查…' : '查看更新' }}</button>
+          <p v-if="savedSearchError" role="alert">{{ savedSearchError }}</p>
+          <p v-else-if="savedSearchMessage" role="status">{{ savedSearchMessage }}</p>
+          <ul v-if="searchUpdates.length"><li v-for="item in searchUpdates" :key="item.url"><a :href="localGalleryUrl(item.url)">{{ item.title }}</a></li></ul>
         </div>
 
         <div v-if="pagePosition" class="page-position" role="group" :aria-label="`浏览进度约 ${pagePosition.start}% 到 ${pagePosition.end}%`">
