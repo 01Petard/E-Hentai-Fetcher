@@ -45,3 +45,7 @@ openspec
 .playwright-cli/
 .impeccable
 output
+
+.openidea
+.codebuddy
+.workbuddy
