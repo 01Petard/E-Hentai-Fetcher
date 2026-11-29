@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 读取本机订阅、搜索代理和 ntfy 配置。
-  [OUTPUT]: 展示画廊更新、订阅来源和可收起的订阅表单。
+  [OUTPUT]: 展示画廊更新、订阅表单及浮动操作反馈。
   [POS]: 独立的订阅页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,6 +15,7 @@ import {readQuickLinks} from '../lib/quickLinks.js';
 import {readExEnabled, sourceUrl} from '../lib/sourceSite.js';
 import InboxNavLink from './InboxNavLink.vue';
 import UiIcon from './UiIcon.vue';
+import PageMessage from './PageMessage.vue';
 import SettingsSelect from './SettingsSelect.vue';
 import {openPageSettings} from '../settingsOverlay.js';
 
@@ -31,18 +32,15 @@ const latestUnread = computed(() => inbox.value.entries.findLast(item => !item.r
 const visibleEntries = computed(() => inbox.value.entries.filter(item => view.value === 'all' || (view.value === 'unseen' ? !item.read : item.later)).slice().reverse());
 const urlInput = ref('');
 const inputError = ref('');
-const refreshStatus = ref('');
-const actionError = ref('');
+const messages = ref(null);
 const refreshing = ref(false);
 const scanErrors = ref({});
 const pendingRemoval = ref('');
 const notificationError = ref('');
-const notificationStatus = ref('');
 const notificationBusy = ref(false);
 const pendingNotifications = ref(0);
 const quickLinks = ref([]);
 const quickLink = ref('');
-const quickLinkStatus = ref('');
 const quickLinkError = ref('');
 const quickLinksAvailable = computed(() => {
   const existing = new Set(inbox.value.subscriptions.map(item => item.url));
@@ -91,11 +89,11 @@ async function updateInbox(update) {
 async function importQuickLink() {
   const link = quickLinksAvailable.value.find(item => item.url === quickLink.value);
   if (!link) return;
-  quickLinkStatus.value = quickLinkError.value = '';
+  quickLinkError.value = '';
   try {
     await updateInbox(current => addSubscriptions(current, [link]));
     quickLink.value = '';
-    quickLinkStatus.value = `已导入「${link.label}」。`;
+    messages.value.show('import', `已导入「${link.label}」。`);
   } catch (failure) { quickLinkError.value = failure.message; }
 }
 
@@ -110,21 +108,19 @@ async function addLinks() {
 }
 
 async function changeSubscription(subscription, remove = false) {
-  actionError.value = '';
   try {
     await updateInbox(current => ({...current, subscriptions: remove
       ? current.subscriptions.filter(item => item.url !== subscription.url)
       : current.subscriptions.map(item => item.url === subscription.url ? {...item, paused: !item.paused} : item)}));
     pendingRemoval.value = '';
-  } catch { actionError.value = '无法保存订阅变更，请检查浏览器存储。'; }
+  } catch { messages.value.show('action', '无法保存订阅变更，请检查浏览器存储。', 'error'); }
 }
 
 async function changeEntries(id, action) {
-  actionError.value = '';
   try {
     await updateInbox(current => ({...current, entries: current.entries.map(item => (id !== null && item.id !== id) ? item :
       action === 'later' ? {...item, later: !item.later} : {...item, read: true})}));
-  } catch { actionError.value = '无法保存画廊查看状态，请检查浏览器存储。'; }
+  } catch { messages.value.show('action', '无法保存画廊查看状态，请检查浏览器存储。', 'error'); }
 }
 
 async function refreshAll() {
@@ -132,13 +128,12 @@ async function refreshAll() {
   const subscriptions = readSubscriptionInbox(localStorage).subscriptions.filter(item => !item.paused);
   if (!subscriptions.length) return;
   refreshing.value = true;
-  actionError.value = '';
   scanErrors.value = {};
   const scans = new Map();
   const scope = localStorage.getItem(galleryCacheScopeKey);
   try {
     for (const [index, subscription] of subscriptions.entries()) {
-      refreshStatus.value = `正在检查第 ${index + 1} / ${subscriptions.length} 条订阅…`;
+      messages.value.show('refresh', `正在检查第 ${index + 1} / ${subscriptions.length} 条订阅…`, 'info', 0);
       try {
         scans.set(subscription.url, await scanSubscription(subscription.url, target => requestSearchPage(target, {signal: AbortSignal.timeout(12000)})));
       } catch (failure) { scanErrors.value[subscription.url] = failure.message; }
@@ -153,20 +148,19 @@ async function refreshAll() {
         return merged.inbox;
       });
     }
-    refreshStatus.value = `${scans.size} 条检查成功，${subscriptions.length - scans.size} 条失败，新增 ${added} 个画廊。`;
+    messages.value.show('refresh', `${scans.size} 条检查成功，${subscriptions.length - scans.size} 条失败，新增 ${added} 个画廊。`, scans.size === subscriptions.length ? 'success' : 'info');
     if (added && readNtfySettings(localStorage).enabled) {
       pendingNotifications.value += added;
       await sendNotification();
     }
   } catch (failure) {
-    refreshStatus.value = '';
-    actionError.value = failure.message || '无法完成刷新。';
+    messages.value.show('refresh', failure.message || '无法完成刷新。', 'error');
   } finally { refreshing.value = false; }
 }
 
 async function sendNotification() {
   if (notificationBusy.value) return;
-  notificationError.value = notificationStatus.value = '';
+  notificationError.value = '';
   notificationBusy.value = true;
   const count = pendingNotifications.value;
   try {
@@ -174,8 +168,11 @@ async function sendNotification() {
     if (!settings.enabled) throw new Error('请在配置中心启用 ntfy 摘要后重试。');
     await publishNtfy(settings, {count, click: new URL(subscriptionsPath, location.origin).href});
     pendingNotifications.value -= count;
-    notificationStatus.value = '新增摘要已发送。';
-  } catch (failure) { notificationError.value = failure.message; }
+    messages.value.show('notification', '新增摘要已发送。');
+  } catch (failure) {
+    notificationError.value = failure.message;
+    messages.value.show('notification', failure.message, 'error');
+  }
   finally { notificationBusy.value = false; }
 }
 
@@ -224,16 +221,11 @@ onUnmounted(() => {
             <UiIcon name="reset" :size="16" />{{ refreshing ? '正在刷新…' : '刷新全部订阅' }}
           </button>
           <button ref="composerTrigger" type="button" class="primary-button" :aria-expanded="composerOpen" aria-controls="inbox-composer" @click="openComposer">
-            <span class="inbox-add-symbol" aria-hidden="true">+</span> 新建订阅
+            <UiIcon name="plus" :size="16" /> 新建订阅
           </button>
         </div>
       </div>
-      <div v-if="refreshStatus || actionError || notificationStatus || notificationError" class="inbox-feedback">
-        <p v-if="refreshStatus" role="status">{{ refreshStatus }}</p>
-        <p v-if="notificationStatus" role="status">{{ notificationStatus }}</p>
-        <p v-if="actionError || notificationError" class="form-error" role="alert">{{ actionError || notificationError }}</p>
-        <button v-if="pendingNotifications && notificationError" class="settings-action-button" type="button" :disabled="notificationBusy || refreshing" @click="sendNotification">重试发送摘要</button>
-      </div>
+      <PageMessage ref="messages" />
 
       <div class="inbox-layout">
         <section class="inbox-feed" aria-labelledby="inbox-feed-title">
@@ -278,7 +270,6 @@ onUnmounted(() => {
                 <button class="primary-button" type="submit" :disabled="refreshing || !quickLink">导入 <UiIcon name="arrow-right" :size="15" /></button>
               </div>
               <p v-if="quickLinkError" class="form-error" role="alert">{{ quickLinkError }}</p>
-              <p v-else-if="quickLinkStatus" class="inbox-import-success" role="status">{{ quickLinkStatus }}</p>
             </form>
           </section>
 
@@ -337,6 +328,7 @@ onUnmounted(() => {
           <button class="inbox-notification-link" type="button" @click="openPageSettings('ntfy')">
             <UiIcon name="settings" :size="16" /> 通知设置 <UiIcon name="arrow-right" :size="15" />
           </button>
+          <button v-if="pendingNotifications && notificationError" type="button" class="inbox-text-button" :disabled="refreshing || notificationBusy" @click="sendNotification">重试发送摘要</button>
         </aside>
       </div>
     </main>
@@ -363,21 +355,9 @@ onUnmounted(() => {
 }
 .inbox-intro h1 { margin: 0; font-size: clamp(28px, 3.7vw, 36px); line-height: 1.2; letter-spacing: -.035em; }
 .inbox-intro-actions, .inbox-entry-actions, .inbox-source-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; }
-.inbox-intro-actions :is(.primary-button, .settings-action-button) { min-height: 38px; padding: 7px 12px; white-space: nowrap; }
-.inbox-add-symbol { font-size: 18px; line-height: 1; font-weight: 500; }
-
-.inbox-feedback {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 11px 14px;
-  margin-top: 16px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-}
-.inbox-feedback p { margin: 0; font-size: 13px; }
+.inbox-intro-actions :is(.primary-button, .settings-action-button) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 7px 12px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; line-height: 1.25; white-space: nowrap; }
+.inbox-intro-actions .settings-action-button { border-color: var(--border); }
+.inbox-intro-actions svg { width: 16px; height: 16px; flex: none; }
 
 .inbox-layout {
   display: grid;
@@ -509,7 +489,6 @@ onUnmounted(() => {
 .inbox-import :deep(.settings-select-trigger:disabled) { cursor: default; opacity: .65; }
 .inbox-import :deep(.settings-select-options) { max-height: min(240px, 35dvh); overflow: auto; overscroll-behavior: contain; }
 .inbox-import :deep(.settings-select-option span) { overflow-wrap: anywhere; }
-.inbox-import-success { color: var(--text-accent); }
 
 .inbox-entries, .subscription-list { list-style: none; padding: 0; margin: 0; }
 .inbox-entries li {

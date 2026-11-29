@@ -29,6 +29,7 @@ defineProps({
     <template v-else-if="name === 'filter'"><path d="M4 7h16M7 12h10M10 17h4"/><circle cx="8" cy="7" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/></template>
     <template v-else-if="name === 'bookmark'"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21l-7-4.5L5 21z"/></template>
     <template v-else-if="name === 'chevron-down'"><path d="m5 9 7 7 7-7"/></template>
+    <template v-else-if="name === 'plus'"><path d="M12 5v14M5 12h14"/></template>
     <template v-else-if="name === 'x'"><path d="M5 5 19 19M19 5 5 19"/></template>
     <template v-else-if="name === 'arrow-right'"><path d="M4 12h16m-6-6 6 6-6 6"/></template>
     <template v-else-if="name === 'reset'"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/></template>

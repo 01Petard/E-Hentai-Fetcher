@@ -10,6 +10,7 @@
 - `LoadingIndicator.vue` 渲染加载动画。
 - `NtfySettings.vue` 在配置中心保存主题和凭据，并发送测试通知。
 - `OnboardingTour.vue` 展示欢迎卡，再用模态蒙版提供五步引导。
+- `PageMessage.vue` 在页面上方展示短时操作反馈和进行中的状态。
 - `SearchSkeleton.vue` 按搜索结果布局渲染加载占位。
 - `SettingsSelect.vue` 提供配置中心和订阅的下拉选择，支持字符串、布尔值和数值。
 - `SubscriptionInbox.vue` 在独立页面展示画廊更新、订阅来源和可收起的订阅表单。
