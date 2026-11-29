@@ -1558,7 +1558,7 @@ onUnmounted(() => {
               <button type="button" class="settings-action-button" @click="appendNextPage">重试加载</button>
             </div>
             <div v-else-if="!preferences.searchAutoLoad && result.pages.next" class="message-actions">
-              <button type="button" @click="navigate('next')">下一页 <UiIcon name="next" :size="15" /></button>
+              <button type="button" @click="appendNextPage">加载更多 <UiIcon name="chevron-down" :size="15" /></button>
             </div>
             <p v-else-if="appended && !result.pages.next" class="search-loading-note" role="status">已到最后一页</p>
           </div>
