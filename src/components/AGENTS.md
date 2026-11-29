@@ -6,7 +6,7 @@
 - `DetailPage.vue` 编排画廊详情与图片分页。
 - `DevelopmentLog.vue` 渲染开发日志页面。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示打包进度。
-- `ImmersiveReader.vue` 编排沉浸阅读、翻页与预载。
+- `ImmersiveReader.vue` 编排沉浸阅读、失败页重试、预载和进度。
 - `LoadingIndicator.vue` 渲染加载动画。
 - `SearchSkeleton.vue` 按搜索结果布局渲染加载占位。
 - `SettingsSelect.vue` 提供配置中心的下拉选择，支持字符串、布尔值和数值。

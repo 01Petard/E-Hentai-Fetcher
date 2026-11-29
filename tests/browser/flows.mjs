@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证搜索返回。
+// [OUTPUT]: 验证搜索返回、阅读重试。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -100,6 +100,23 @@ try {
   await page.waitForFunction(y => Math.abs(document.querySelector('[data-gallery*="/g/40/"]').getBoundingClientRect().top - y) < 24, savedOffset);
   console.log('PASS scroll append and browser back');
 
+  await card.getByRole('heading').getByRole('link').click();
+  await page.getByRole('button', {name: '沉浸式浏览'}).click();
+  await reader.getByRole('img', {name: '第 2 页'}).waitFor();
+  state.pageFailures.add(3);
+  await reader.getByRole('button', {name: '向右翻页'}).click();
+  await reader.getByText('第 3 页加载失败。').waitFor();
+  await reader.getByRole('img', {name: '第 1 页'}).waitFor();
+  state.imageFailures.add(4);
+  await reader.getByRole('button', {name: '重试'}).click();
+  await reader.getByText('第 4 页加载失败。').waitFor();
+  await reader.getByRole('img', {name: '第 3 页'}).waitFor();
+  const pageThreeRequests = state.requests.filter(url => url.pathname.endsWith('-3')).length;
+  await reader.getByRole('button', {name: '重试'}).click();
+  await reader.getByRole('img', {name: '第 4 页'}).waitFor();
+  assert.equal(state.requests.filter(url => url.pathname.endsWith('-3')).length, pageThreeRequests);
+  await reader.getByRole('button', {name: '关闭沉浸式浏览'}).click();
+  console.log('PASS failed target retry and partial spread');
   assert.deepEqual(state.errors, []);
   await context.close();
 

@@ -1,5 +1,11 @@
+<!--
+  [INPUT]: 接收画廊目录、图片请求和本机阅读偏好。
+  [OUTPUT]: 提供翻页、失败页重试和阅读进度。
+  [POS]: 详情页的沉浸阅读窗口。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
-import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref} from 'vue';
 import {parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
 import {cachedImmersiveImage, cancelPendingImmersiveImages, clearImmersiveCache, getImmersiveCacheStats, immersivePreloadWindow, preloadImmersiveImage, subscribeImmersiveCache} from '../lib/immersiveCache.js';
 import {readImmersiveProgress, saveImmersiveProgress} from '../lib/immersiveProgress.js';
@@ -13,7 +19,7 @@ const first = ref(1);
 const pages = ref([]);
 const pending = ref(false);
 const loadingStyle = readLoadingStyle();
-const error = ref('');
+const failedPage = ref(null);
 const fullscreen = ref(false);
 const controlsVisible = ref(true);
 const hintVisible = ref(true);
@@ -79,22 +85,42 @@ function decodeImage(url) {
   return image.decode();
 }
 
-async function show(number, navigation = '') {
+async function prepareImage(page, number) {
+  if (!page.image) throw new Error('源站未返回图片地址');
+  const cached = cachedImmersiveImage(number);
+  if (cached) {
+    try {
+      await decodeImage(cached);
+      return {...page, displayUrl: cached};
+    } catch { /* Try the source preview when the cached file cannot be decoded. */ }
+  }
+  await decodeImage(page.image);
+  return {...page, displayUrl: page.image};
+}
+
+async function show(number, navigation = '', retryCompanion = false) {
   const current = ++version;
   preloadVersion++;
   cancelPendingImmersiveImages();
   const target = Math.max(1, Math.min(total.value, number));
-  error.value = '';
+  failedPage.value = null;
   pending.value = true;
   let changed = false;
   try {
-    const [left, right] = await Promise.all([imageAt(target), target < total.value ? imageAt(target + 1).catch(() => null) : Promise.resolve(null)]);
+    const left = retryCompanion ? pages.value[0] : await imageAt(target);
+    const rightNumber = target + 1;
     if (current !== version) return;
-    const spread = right && !isWide(left) && !isWide(right) ? [left, right] : [left];
-    const prepared = spread.map((page, offset) => ({...page, displayUrl: cachedImmersiveImage(target + offset) || page.image}));
+    const companion = rightNumber <= total.value && !isWide(left)
+      ? imageAt(rightNumber).then(page => isWide(page) ? null : prepareImage(page, rightNumber)).catch(() => false)
+      : null;
+    const prepared = [retryCompanion ? left : await prepareImage(left, target)];
+    const right = await companion;
     if (current !== version) return;
-    await Promise.all(prepared.map(page => decodeImage(page.displayUrl)));
-    if (current !== version) return;
+    if (right) prepared.push(right);
+    if (right === false) {
+      imagePages.delete(rightNumber);
+      failedPage.value = {page: rightNumber, number: target, navigation: '', retryCompanion: true};
+    }
     if (navigation === 'forward') backStack.push(first.value);
     else if (navigation === 'back') backStack.pop();
     else if (navigation === 'jump') backStack.length = 0;
@@ -102,13 +128,17 @@ async function show(number, navigation = '') {
     pages.value = prepared;
     saveImmersiveProgress(props.gallery.source, target, saveProgress.value);
     changed = true;
-  } catch (failure) {
-    if (current === version) error.value = failure.message || '图片加载失败';
+  } catch {
+    if (current === version) {
+      imagePages.delete(target);
+      failedPage.value = {page: target, number: target, navigation, retryCompanion: false};
+    }
   } finally {
     if (current === version) {
       pending.value = false;
-      if (changed && !queuedTurns) void warmNearby();
-      if (changed && queuedTurns) {
+      if (changed && failedPage.value) queuedTurns = 0;
+      if (changed && !failedPage.value && !queuedTurns) void warmNearby();
+      if (changed && !failedPage.value && queuedTurns) {
         const direction = Math.sign(queuedTurns);
         queuedTurns -= direction;
         await nextTick();
@@ -120,6 +150,11 @@ async function show(number, navigation = '') {
       } else if (!changed) queuedTurns = 0;
     }
   }
+}
+
+function retryPage() {
+  const {number, navigation, retryCompanion} = failedPage.value;
+  void show(number, navigation, retryCompanion);
 }
 
 async function warmNearby() {
@@ -184,7 +219,7 @@ function onKeydown(event) {
   if (event.key === 'Escape') {
     event.preventDefault();
     if (settingsOpen.value) closeSettings();
-    else if (fullscreen.value) document.exitFullscreen();
+    else if (fullscreen.value) void toggleFullscreen();
     else emit('close');
     return;
   }
@@ -219,8 +254,11 @@ function jump(event) {
 }
 
 async function toggleFullscreen() {
-  if (document.fullscreenElement === dialog.value) await document.exitFullscreen();
-  else await dialog.value?.requestFullscreen();
+  if (!dialog.value) return;
+  try {
+    if (document.fullscreenElement === dialog.value) await document.exitFullscreen();
+    else await dialog.value.requestFullscreen?.();
+  } catch { /* The reader remains usable when this browser disallows fullscreen. */ }
 }
 
 function hideControls() {
@@ -252,7 +290,7 @@ function closeSettings() {
 }
 
 function onFullscreenChange() {
-  fullscreen.value = document.fullscreenElement === dialog.value;
+  fullscreen.value = Boolean(dialog.value && document.fullscreenElement === dialog.value);
   clearTimeout(controlsTimer);
   controlsVisible.value = !fullscreen.value;
   if (fullscreen.value) hintVisible.value = false;
@@ -282,6 +320,9 @@ onMounted(async () => {
   }, 3000);
   await show(readImmersiveProgress(props.gallery.source, total.value, saveProgress.value));
 });
+onBeforeUnmount(() => {
+  if (dialog.value && document.fullscreenElement === dialog.value) void toggleFullscreen();
+});
 onUnmounted(() => {
   version++;
   preloadVersion++;
@@ -294,7 +335,6 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown, true);
   document.removeEventListener('fullscreenchange', onFullscreenChange);
   window.removeEventListener('pagehide', onPageHide);
-  if (document.fullscreenElement === dialog.value) document.exitFullscreen();
 });
 </script>
 
@@ -339,8 +379,8 @@ onUnmounted(() => {
             <span><kbd>←</kbd> 上一页</span><span><kbd>→</kbd> / <kbd>空格</kbd> 下一页</span><span><kbd>Esc</kbd> 关闭</span><span>拖动进度条跳转</span></div>
         </Transition>
         <footer class="immersive-footer" :inert="fullscreen && !controlsVisible">
-          <p v-if="error" class="immersive-error" role="alert">{{ error }}
-            <button type="button" @click="show(first)">重试</button>
+          <p v-if="failedPage" class="immersive-error" role="alert">第 {{ failedPage.page }} 页加载失败。
+            <button type="button" @click="retryPage">重试</button>
           </p>
           <div class="immersive-progress"><strong>{{ first }} <span>/ {{ total }}</span></strong><input type="range" min="1" :max="total" :value="first"
                                                                                                         :style="{'--progress': `${(first - 1) / Math.max(1, total - 1) * 100}%`}"
