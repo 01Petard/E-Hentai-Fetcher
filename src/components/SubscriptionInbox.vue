@@ -1,12 +1,12 @@
 <!--
   [INPUT]: 读取本机订阅、搜索代理和 ntfy 配置。
-  [OUTPUT]: 展示画廊更新、订阅表单及浮动操作反馈。
+  [OUTPUT]: 展示画廊更新、订阅表单、更新清理及浮动操作反馈。
   [POS]: 独立的订阅页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue';
-import {addSubscriptions, applySubscriptionScans, inboxKey, monitorPageLimit, readSubscriptionInbox, scanSubscription, subscriptionsHref, subscriptionsPath, subscriptionUrl, subscriptionView, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
+import {addSubscriptions, applySubscriptionScans, inboxKey, monitorPageLimit, readSubscriptionInbox, removeSubscriptionEntries, scanSubscription, subscriptionsHref, subscriptionsPath, subscriptionUrl, subscriptionView, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
 import {publishNtfy, readNtfySettings} from '../lib/ntfyNotifications.js';
 import {requestSearchPage} from '../lib/searchConnection.js';
 import {galleryCacheScopeKey} from '../lib/galleryDetails.js';
@@ -33,6 +33,8 @@ const visibleEntries = computed(() => inbox.value.entries.filter(item => view.va
 const urlInput = ref('');
 const inputError = ref('');
 const messages = ref(null);
+const pendingEntryRemoval = ref(null);
+const clearDialog = ref(null);
 const refreshing = ref(false);
 const scanErrors = ref({});
 const pendingRemoval = ref('');
@@ -121,6 +123,17 @@ async function changeEntries(id, action) {
     await updateInbox(current => ({...current, entries: current.entries.map(item => (id !== null && item.id !== id) ? item :
       action === 'later' ? {...item, later: !item.later} : {...item, read: true})}));
   } catch { messages.value.show('action', '无法保存画廊查看状态，请检查浏览器存储。', 'error'); }
+}
+
+async function removeEntries(id = null) {
+  try {
+    await updateInbox(current => removeSubscriptionEntries(current, id));
+    pendingEntryRemoval.value = null;
+    clearDialog.value.close();
+    messages.value.show('action', id === null ? '已清空画廊更新。' : '已删除画廊更新。');
+  } catch {
+    messages.value.show('action', '无法删除画廊更新，请检查浏览器存储。', 'error');
+  }
 }
 
 async function refreshAll() {
@@ -226,6 +239,14 @@ onUnmounted(() => {
         </div>
       </div>
       <PageMessage ref="messages" />
+      <dialog ref="clearDialog" class="settings-dialog inbox-clear-dialog" aria-labelledby="inbox-clear-title">
+        <h2 id="inbox-clear-title">清空全部画廊更新？</h2>
+        <p>删除已获取的全部更新，包括稍后看。订阅仍会继续检查新的画廊。</p>
+        <form method="dialog" class="inbox-entry-actions">
+          <button class="settings-action-button" autofocus>取消</button>
+          <button type="button" class="settings-action-button inbox-danger" @click="removeEntries()">确认清空</button>
+        </form>
+      </dialog>
 
       <div class="inbox-layout">
         <section class="inbox-feed" aria-labelledby="inbox-feed-title">
@@ -241,7 +262,10 @@ onUnmounted(() => {
                 {{ label }}<span v-if="count">{{ count }}</span>
               </button>
             </div>
-            <button v-if="unread" class="inbox-text-button inbox-mark-all" type="button" @click="changeEntries(null, 'read')">全部标为已查看</button>
+            <div class="inbox-feed-actions">
+            <button v-if="unread" class="inbox-text-button" type="button" @click="changeEntries(null, 'read')">全部标为已查看</button>
+            <button v-if="inbox.entries.length" type="button" class="inbox-text-button" @click="clearDialog.showModal()">清空全部</button>
+            </div>
           </div>
 
           <section v-show="composerOpen" id="inbox-composer" ref="composerPanel" class="inbox-composer" tabindex="-1" aria-labelledby="inbox-composer-title">
@@ -285,7 +309,12 @@ onUnmounted(() => {
               </div>
               <div class="inbox-entry-actions">
                 <button v-if="!item.read" type="button" class="inbox-text-button" @click="changeEntries(item.id, 'read')"><UiIcon name="check" :size="15" />标为已查看</button>
-                <button type="button" class="inbox-text-button" :aria-pressed="item.later" @click="changeEntries(item.id, 'later')"><UiIcon name="bookmark" :size="15" />{{ item.later ? '移出稍后看' : '加入稍后看' }}</button>
+                <button type="button" class="inbox-text-button" :aria-pressed="item.later" @click="changeEntries(item.id, 'later')"><UiIcon name="bookmark" :size="15" />{{ item.later ? '移出稍后看' : '稍后看' }}</button>
+                <button type="button" class="inbox-text-button" aria-label="删除画廊更新" title="删除画廊更新" :aria-expanded="pendingEntryRemoval === item.id" @click="pendingEntryRemoval = pendingEntryRemoval === item.id ? null : item.id"><UiIcon name="x" :size="16" /></button>
+                <div v-if="pendingEntryRemoval === item.id" class="inbox-remove-prompt" role="group" aria-label="确认删除画廊更新">
+                  <button type="button" class="inbox-text-button" @click="pendingEntryRemoval = null">取消</button>
+                  <button type="button" class="inbox-text-button" @click="removeEntries(item.id)">确认删除</button>
+                </div>
               </div>
             </li>
           </ul>
@@ -293,7 +322,7 @@ onUnmounted(() => {
             <span class="inbox-empty-icon"><UiIcon :name="view === 'later' ? 'bookmark' : 'image'" :size="22" /></span>
             <div>
               <h3>{{ view === 'unseen' ? '暂无未查看的画廊' : view === 'later' ? '暂无稍后看的画廊' : '暂无新增画廊' }}</h3>
-              <p v-if="view === 'later'">在画廊更新中选择「加入稍后看」。</p>
+              <p v-if="view === 'later'">在画廊更新中选择「稍后看」。</p>
               <p v-else-if="view === 'all'">{{ inbox.subscriptions.length ? '刷新订阅后，新发现的画廊会出现在这里。' : '新建一条订阅，开始跟踪画廊更新。' }}</p>
             </div>
           </div>
@@ -419,7 +448,12 @@ onUnmounted(() => {
 .inbox-text-button:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
 .inbox-text-button[aria-pressed='true'] { color: var(--text-accent); background: var(--surface-selected); }
 .inbox-text-button:disabled { opacity: .5; cursor: default; }
-.inbox-mark-all { margin-left: auto; }
+.inbox-feed-actions { margin-left: auto; display: flex; gap: 6px; }
+.inbox-remove-prompt { display: flex; gap: 4px; }
+.inbox-clear-dialog { width: min(410px, calc(100% - 32px)); padding: 22px; }
+.inbox-clear-dialog h2 { margin: 0; font-size: 18px; }
+.inbox-clear-dialog p { margin: 10px 0 20px; }
+.inbox-danger { color: var(--text-danger); }
 
 .inbox-composer {
   margin: 20px 0 12px;

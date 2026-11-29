@@ -1,5 +1,5 @@
 // [INPUT]: 接收源站结果链接和搜索响应。
-// [OUTPUT]: 验证订阅、记录查询基准并合并新增画廊。
+// [OUTPUT]: 验证订阅、记录查询基准、删除记录并合并新增画廊。
 // [POS]: 浏览器本机订阅的数据层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -95,15 +95,26 @@ export async function scanSubscription(url, requestPage, limit = monitorPageLimi
   return {galleries: [...galleries.values()], limited: Boolean(next)};
 }
 
+export function removeSubscriptionEntries(inbox, id = null) {
+  const removed = new Set(inbox.removedIds);
+  const entries = inbox.entries.filter(item => {
+    if (id !== null && item.id !== id) return true;
+    removed.add(item.id);
+    return false;
+  });
+  return {...inbox, entries, removedIds: [...removed]};
+}
+
 export function applySubscriptionScans(inbox, scans, now) {
   const entries = new Map(inbox.entries.map(item => [item.id, item]));
+  const removed = new Set(inbox.removedIds);
   let added = 0;
   const subscriptions = inbox.subscriptions.map(subscription => {
     const scan = scans.get(subscription.url);
     if (!scan || subscription.paused) return subscription;
     const known = new Set(subscription.known);
     for (const item of scan.galleries) {
-      if (known.has(item.id)) continue;
+      if (known.has(item.id) || removed.has(item.id)) continue;
       const current = entries.get(item.id);
       if (current && !current.sources.includes(subscription.url)) {
         entries.set(item.id, {...current, sources: [...current.sources, subscription.url]});

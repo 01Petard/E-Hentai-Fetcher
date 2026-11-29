@@ -425,7 +425,7 @@ try {
   const entry = inbox.locator('.inbox-entries li').filter({hasText: 'Fixture 99'});
   assert.equal(await entry.count(), 1);
   assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
-  await entry.getByRole('button', {name: '加入稍后看'}).click();
+  await entry.getByRole('button', {name: '稍后看', exact: true}).click();
   await inbox.getByRole('link', {name: '查看最新画廊'}).click();
   await monitoring.page.getByRole('heading', {name: 'Fixture 99', exact: true}).waitFor();
   const galleryDetailUrl = monitoring.page.url();
@@ -471,6 +471,18 @@ try {
   await monitoring.page.getByRole('link', {name: '返回订阅，1 个未查看'}).click();
   await monitoring.page.waitForURL(`${app}/subscriptions?view=later`);
   assert.deepEqual(monitoring.state.errors, []);
+  await entry.getByRole('button', {name: '删除画廊更新'}).click();
+  await entry.getByRole('button', {name: '确认删除'}).click();
+  await entry.waitFor({state: 'detached'});
+  await inbox.getByRole('button', {name: '清空全部'}).click();
+  await monitoring.page.getByRole('button', {name: '确认清空'}).click();
+  await inbox.getByRole('button', {name: '清空全部'}).waitFor({state: 'hidden'});
+  monitoring.state.failedSearches.clear();
+  await refresh.click();
+  await monitoring.page.getByText('2 条检查成功，0 条失败，新增 0 个画廊。').waitFor();
+  await inbox.getByRole('button', {name: '全部', exact: true}).click();
+  assert.equal(await inbox.locator('.inbox-entries li').count(), 0);
+  assert.equal(await inbox.locator('.subscription-list li').count(), 2);
   await monitoring.context.close();
   const mobileInbox = await fixture({viewport: {width: 360, height: 780}, isMobile: true, hasTouch: true, colorScheme: 'dark'});
   for (const path of ['/debug', '/gallery?url=' + encodeURIComponent(galleryUrl(1))]) {

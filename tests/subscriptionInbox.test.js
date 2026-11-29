@@ -1,11 +1,11 @@
 // [INPUT]: 使用合成查询链接、分页响应与 ntfy HTTP 响应。
-// [OUTPUT]: 验证订阅基准、去重、暂停和通知请求。
+// [OUTPUT]: 验证订阅基准、去重、清理、暂停和通知请求。
 // [POS]: 本机订阅数据层回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {addSubscriptions, applySubscriptionScans, readSubscriptionInbox, scanSubscription, subscriptionUrl} from '../src/lib/subscriptionInbox.js';
+import {addSubscriptions, applySubscriptionScans, readSubscriptionInbox, removeSubscriptionEntries, scanSubscription, subscriptionUrl} from '../src/lib/subscriptionInbox.js';
 import {publishNtfy, validateNtfySettings} from '../src/lib/ntfyNotifications.js';
 
 const first = 'https://e-hentai.org/?f_search=fixture';
@@ -57,6 +57,19 @@ test('first scans set baselines and subsequent scans merge results across subscr
   const skipped = applySubscriptionScans(paused, new Map([[first, batch(gallery(4))]]), 40);
   assert.equal(skipped.added, 0);
   assert.equal(skipped.inbox.subscriptions[0].checkedAt, 30);
+});
+
+test('removed updates stay removed even when another subscription finds them for the first time', () => {
+  const seeded = applySubscriptionScans(addSubscriptions(empty(), [first, second]), new Map([[first, batch()], [second, batch()]]), 10);
+  const found = applySubscriptionScans(seeded.inbox, new Map([[first, batch(gallery(3), gallery(4))]]), 20).inbox;
+  const oneRemoved = removeSubscriptionEntries(found, gallery(3).id);
+  assert.deepEqual(oneRemoved.entries.map(item => item.id), [gallery(4).id]);
+  const cleared = removeSubscriptionEntries(oneRemoved);
+  assert.deepEqual(cleared.entries, []);
+  assert.deepEqual(cleared.subscriptions, found.subscriptions);
+  const refreshed = applySubscriptionScans(cleared, new Map([[second, batch(gallery(3), gallery(4), gallery(5))]]), 30);
+  assert.equal(refreshed.added, 1);
+  assert.deepEqual(refreshed.inbox.entries.map(item => item.id), [gallery(5).id]);
 });
 
 test('ntfy receives one summary without gallery content and distinguishes auth and rate limits', async () => {

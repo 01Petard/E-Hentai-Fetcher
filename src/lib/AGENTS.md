@@ -22,7 +22,7 @@
 - `searchResults.js` 缓存源页并沿游标聚合首页分页。
 - `searchReturn.js` 按标签页和会话范围保存结果快照及返回位置。
 - `sourceSite.js` 验证源站地址，保留或切换域名。
-- `subscriptionInbox.js` 检查订阅链接和分页结果，协调本机订阅记录读写。
+- `subscriptionInbox.js` 检查订阅结果并记录已删除的画廊。
 - `tagSearchIndex.js` 分批构建标签联想索引。
 - `tagTranslations.js` 读取缓存并同步标签翻译。
 - `theme.js` 解析系统主题并同步主题偏好。
