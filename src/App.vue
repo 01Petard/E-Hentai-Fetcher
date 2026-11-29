@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 依赖搜索代理、分页聚合、标签数据与浏览器存储。
+  [INPUT]: 依赖搜索代理、Bridger 转交地址、标签数据与浏览器存储。
   [OUTPUT]: 提供搜索、返回原位、快捷导航、本机书库、订阅收件箱、配置中心和上手教程。
   [POS]: 编排查询、结果列表和配置中心的首页入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch} from 'vue';
 import {buildSearchUrl} from './lib/search.js';
+import {parseSearchHandoff} from './lib/searchHandoff.js';
 import {requestSearchPage} from './lib/searchConnection.js';
 import {browserSearchResultsLoader, firstSearchPage, loadSearchPage} from './lib/searchResults.js';
 import {readSearchReturn, saveSearchReturn} from './lib/searchReturn.js';
@@ -31,6 +32,8 @@ import {paletteOptions} from './lib/palettes.js';
 import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchDisplayKey, searchPageSizes, normalizeConfiguration, readConfiguration, writeConfiguration} from './lib/configuration.js';
 
 const searchText = ref('');
+const searchHandoff = ref(null);
+const handoffError = ref('');
 const quickLinks = ref([]);
 const quickLinkDrafts = ref([]);
 const quickLinkError = ref('');
@@ -177,7 +180,7 @@ const paginationOptions = [
 ];
 const activeFilterCount = computed(() => [filters.f_sh, filters.f_sto, filters.f_sfl, filters.f_sfu, filters.f_sft,
   filters.f_spf.trim(), filters.f_spt.trim(), filters.f_srdd].filter(Boolean).length);
-const totalPages = computed(() => result.value?.total
+const totalPages = computed(() => !searchHandoff.value && result.value?.total
   ? Math.max((pageIndex.value ?? 0) + 1, Math.ceil(result.value.total / preferences.searchPageSize)) : null);
 const visiblePages = computed(() => {
   if (pageIndex.value === null) return '–';
@@ -185,7 +188,7 @@ const visiblePages = computed(() => {
   return pageIndex.value + 1;
 });
 const pagePosition = computed(() => {
-  if (!result.value?.items.length || !result.value.total || firstPageIndex.value === null) return null;
+  if (searchHandoff.value || !result.value?.items.length || !result.value.total || firstPageIndex.value === null) return null;
   const last = !result.value.pages.next;
   const first = !result.value.pages.prev;
   const index = firstPageIndex.value;
@@ -444,6 +447,7 @@ function saveSearchSession() {
       pageIndex: pageIndex.value,
       pageDirection: pageDirection.value,
       searchPageSize: preferences.searchPageSize,
+      handoffUrl: searchHandoff.value?.url,
     }));
   } catch { /* Search remains usable when session storage is unavailable. */ }
 }
@@ -486,7 +490,7 @@ watch([filters, view], () => {
   try { localStorage.setItem(searchDisplayKey, JSON.stringify({view: view.value, filters: {...filters}})); } catch { /* Display settings remain usable for this session. */ }
 }, {deep: true});
 
-watch([searchText, filters, view, requestUrl, activeQuickLink, pageIndex, pageDirection], saveSearchSession,
+watch([searchText, filters, view, requestUrl, activeQuickLink, pageIndex, pageDirection, searchHandoff], saveSearchSession,
   { deep: true });
 
 async function loadConfig() {
@@ -963,7 +967,8 @@ async function runSearch(url, targetIndex = null, options = {}) {
   const previous = append ? result.value : null;
   const version = append ? searchVersion : ++searchVersion;
   const isCurrent = () => version === searchVersion && !disposed;
-  const target = sourceUrl(url, preferences.useEx);
+  const handoff = searchHandoff.value;
+  const target = sourceUrl(url, handoff ? handoff.hostname === 'exhentai.org' : preferences.useEx);
   const size = preferences.searchPageSize;
   scrollIntentUntil = 0;
   appendLoading.value = append;
@@ -991,7 +996,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
   let batch;
   try {
     batch = await loadSearchPage(searchLoader, target, {size, direction, force, isCurrent,
-      existing: previous?.items, visited: visitedSearchPages});
+      existing: previous?.items, visited: visitedSearchPages, sourcePageOnly: Boolean(handoff)});
     if (!isCurrent()) return;
     if (append && !batch?.items.length) {
       result.value.pages.next = result.value.pages.last = '';
@@ -1050,10 +1055,21 @@ function goHome() {
   suggestionOpen.value = false;
   tagPopover.value = null;
   activeQuickLink.value = '';
+  clearSearchHandoff();
   resetFilters();
   requestUrl.value = '';
   pageIndex.value = 0;
   void runSearch(siteHomeUrl.value, 0);
+}
+
+function clearSearchHandoff() {
+  searchHandoff.value = null;
+  handoffError.value = '';
+  const current = new URL(location.href);
+  if (current.searchParams.has('url')) {
+    current.searchParams.delete('url');
+    history.replaceState(history.state, '', current);
+  }
 }
 
 function handleHomeClick(event) {
@@ -1076,7 +1092,10 @@ function submitSearch() {
   tagPopover.value = null;
   activeQuickLink.value = '';
   try {
-    const url = buildSearchUrl(searchText.value, filters, preferences.useEx);
+    const handoff = searchHandoff.value;
+    const extras = handoff?.pathname === '/' ? handoff.extras : [];
+    const url = buildSearchUrl(searchText.value, filters, handoff ? handoff.hostname === 'exhentai.org' : preferences.useEx, extras);
+    handoffError.value = '';
     runSearch(url, 0);
   } catch (failure) {
     inputError.value = failure.message;
@@ -1088,6 +1107,7 @@ function openQuickLink(item) {
   if (loading.value) return;
   const target = sourceUrl(item.url, preferences.useEx);
   if (!target) return;
+  clearSearchHandoff();
   activeQuickLink.value = item.label;
   const url = new URL(target);
   runSearch(target, url.searchParams.has('next') || url.searchParams.has('prev') ? null : 0);
@@ -1176,6 +1196,7 @@ onMounted(async () => {
             (!url.port || url.port === '443') && !url.username && !url.password && !url.hash) requestUrl.value = url.href;
       }
       if (typeof saved.activeQuickLink === 'string') activeQuickLink.value = saved.activeQuickLink;
+      if (typeof saved.handoffUrl === 'string') searchHandoff.value = parseSearchHandoff(saved.handoffUrl);
       if (Number.isInteger(saved.pageIndex) && saved.pageIndex >= 0) pageIndex.value = saved.pageIndex;
       if (['next', 'prev', 'last'].includes(saved.pageDirection)) pageDirection.value = saved.pageDirection;
       if (searchPageSizes.includes(saved.searchPageSize)) savedSearchPageSize = saved.searchPageSize;
@@ -1224,33 +1245,43 @@ onMounted(async () => {
     pageDirection.value = 'next';
   }
   preferencesReady = true;
-  watch([() => preferences.useEx, () => preferences.searchPageSize], async () => {
+  watch([() => preferences.useEx, () => preferences.searchPageSize], async ([useEx], [previousUseEx]) => {
     if (!preferencesReady) return;
+    if (useEx !== previousUseEx) clearSearchHandoff();
+    else if (searchHandoff.value) return;
     const target = result.value?.pages.first || firstSearchPage(requestUrl.value) || siteHomeUrl.value;
     await configRequest;
     if (!disposed && preferencesReady) void runSearch(target, 0);
   });
   unsubscribeImmersiveCache = subscribeImmersiveCache(stats => { immersiveCacheStats.value = stats; });
   const currentUrl = new URL(window.location.href);
-  const linkedUploader = currentUrl.searchParams.get('url');
+  const linkedSource = currentUrl.searchParams.get('url');
+  const linkedSearch = parseSearchHandoff(linkedSource);
   const returningToSearch = currentUrl.searchParams.get('return') === '1'
     || performance.getEntriesByType?.('navigation')?.[0]?.type === 'back_forward' || performance.navigation?.type === 2;
   let searchReturn = null;
-  if (returningToSearch && !linkedUploader && savedSearchPageSize === preferences.searchPageSize) {
+  const resumeTransfer = returningToSearch && linkedSearch && requestUrl.value && searchHandoff.value?.url === linkedSearch.url;
+  if (returningToSearch && (!linkedSource || resumeTransfer) && savedSearchPageSize === preferences.searchPageSize) {
     try { searchReturn = readSearchReturn(sessionStorage, localStorage.getItem(galleryCacheScopeKey), requestUrl.value); }
     catch { /* Resume the last page when storage is unavailable. */ }
   }
-  if (linkedUploader) {
-    try {
-      const url = new URL(linkedUploader);
-      if (url.protocol === 'https:' && sourceHosts.includes(url.hostname) && /^\/uploader\/[^/]+\/?$/i.test(url.pathname) &&
-          (!url.port || url.port === '443') && !url.username && !url.password && !url.hash) {
-        requestUrl.value = sourceUrl(url.href, preferences.useEx);
-        pageIndex.value = 0;
-        pageDirection.value = 'next';
-      }
-    } catch { /* Ignore invalid uploader links. */
-    }
+  if (linkedSearch && !resumeTransfer) {
+    searchHandoff.value = linkedSearch;
+    searchText.value = linkedSearch.searchText;
+    Object.assign(filters, linkedSearch.filters);
+    activeQuickLink.value = '';
+    requestUrl.value = linkedSearch.url;
+    pageIndex.value = linkedSearch.pageIndex;
+    pageDirection.value = linkedSearch.direction;
+  } else if (linkedSource && !linkedSearch) {
+    handoffError.value = '此源站地址不能作为搜索结果页打开。';
+    searchHandoff.value = null;
+    searchText.value = '';
+    Object.assign(filters, defaultSearchDisplay.filters);
+    activeQuickLink.value = '';
+    requestUrl.value = '';
+    pageIndex.value = 0;
+    pageDirection.value = 'next';
   }
   refreshLibrary();
   void configRequest.then(async () => {
@@ -1276,7 +1307,7 @@ onMounted(async () => {
   } else if (currentUrl.searchParams.get('inbox') === '1') {
     subscriptionInbox.value.open();
     currentUrl.searchParams.delete('inbox');
-  } else if (!preferences.onboardingSeen) {
+  } else if (!preferences.onboardingSeen && !linkedSearch) {
     startOnboarding();
   }
   currentUrl.searchParams.delete('return');
@@ -1328,7 +1359,7 @@ onUnmounted(() => {
       <nav class="header-actions" aria-label="页面导航">
         <a :href="siteHomeUrl" @click="handleHomeClick"><UiIcon name="home" :size="15" /> 主页</a>
         <a :href="`${sourceOrigin(preferences.useEx)}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15" /> 个人设置</a>
-        <a :href="siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
+        <a :href="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
         <button type="button" class="settings-trigger" :aria-label="inboxUnread ? `订阅收件箱，${inboxUnread} 条未读` : '订阅收件箱'" @click="subscriptionInbox.open()"><UiIcon name="list" :size="16" /> 收件箱 <span v-if="inboxUnread" class="filter-count">{{ inboxUnread }}</span></button>
         <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置 <span class="settings-dot" :class="{ active: cookieConfigured }"></span></button>
       </nav>
@@ -1361,6 +1392,11 @@ onUnmounted(() => {
           </div>
         </form>
         <p v-if="inputError" id="search-validation" class="search-validation" role="alert"><UiIcon name="alert" :size="15" />{{ inputError }}</p>
+        <p v-if="handoffError" class="search-validation" role="alert">{{ handoffError }}</p>
+        <p v-else-if="searchHandoff" class="filter-hint">
+          已从 {{ searchHandoff.hostname === 'exhentai.org' ? 'ExHentai' : 'E-Hentai' }} 打开搜索结果。
+          <span v-if="searchHandoff.extras.length" :title="searchHandoff.extras.map(([key, value]) => key + '=' + value).join(' · ')">已保留 {{ searchHandoff.extras.length }} 项源站额外条件。</span>
+        </p>
         <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
           <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
           <div class="quick-search-list">

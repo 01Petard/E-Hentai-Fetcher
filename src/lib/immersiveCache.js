@@ -1,3 +1,8 @@
+// [INPUT]: 接收阅读图片、页码和当前画廊的源站域名。
+// [OUTPUT]: 预载图片并维护阅读器内存缓存。
+// [POS]: 沉浸阅读的图片缓存层。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import {readExEnabled} from './sourceSite.js';
 
 const entries = new Map();
@@ -48,12 +53,12 @@ export function cancelPendingImmersiveImages() {
   notify();
 }
 
-export async function preloadImmersiveImage(number, url) {
+export async function preloadImmersiveImage(number, url, site = readExEnabled() ? 'exhentai.org' : 'e-hentai.org') {
   const existing = entries.get(number);
   if (existing) return existing.promise;
   const controller = new AbortController();
   const entry = {controller, objectUrl: '', promise: null};
-  const params = new URLSearchParams({url, page: String(number), variant: 'preview', site: readExEnabled() ? 'exhentai.org' : 'e-hentai.org'});
+  const params = new URLSearchParams({url, page: String(number), variant: 'preview', site});
   entry.promise = fetch(`/api/image-download?${params}`, {signal: controller.signal, priority: 'low'}).then(async response => {
     if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('预载入图片失败');
     const blob = await response.blob();

@@ -16,7 +16,7 @@ const oldResult = {items: [{title: 'Previous gallery'}], pages: {}, total: 1};
 function setup() {
   const requests = [];
   const state = {
-    searchVersion: 0, disposed: false, preferences: {useEx: false, searchPageSize: 25},
+    searchVersion: 0, disposed: false, preferences: {useEx: false, searchPageSize: 25}, searchHandoff: {value: null},
     visitedSearchPages: [], scrollIntentUntil: 0, loadSearchPage, reactive: page => page,
     sourceUrl: url => url, URL,
     searchLoader: {load: () => new Promise((resolve, reject) => requests.push({resolve, reject}))},

@@ -1,3 +1,8 @@
+// [INPUT]: 使用合成画廊分页和图片下载响应。
+// [OUTPUT]: 验证下载范围、源站、重试与归档行为。
+// [POS]: 批量下载模块的回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {archiveImageName, collectGalleryImages, downloadGalleryImage, failedPagesText, selectedRange} from '../src/lib/galleryDownload.js';
@@ -58,12 +63,13 @@ test('downloadGalleryImage retries original then falls back only in preferred mo
   assert.deepEqual(calls, ['original', 'original', 'original', 'original']);
 });
 
-test('downloadGalleryImage keeps the original when it succeeds after a retry', async () => {
+test('downloadGalleryImage keeps the transferred site and saves the original after retry', async () => {
   const calls = [];
-  const image = await downloadGalleryImage({number: 2, url: 'https://e-hentai.org/s/a/1-2'}, 'preferred', {
+  const image = await downloadGalleryImage({number: 2, url: 'https://exhentai.org/s/a/1-2'}, 'preferred', {
     fetchSource: async () => '<html/>',
     parseImageDetail: () => ({original: 'https://e-hentai.org/fullimg.php?x=2', image: 'https://a.hath.network/a.jpg'}),
-    fetchBinary: async (_url, _number, variant) => {
+    fetchBinary: async (_url, _number, variant, _signal, site) => {
+      assert.equal(site, 'exhentai.org');
       calls.push(variant);
       if (calls.length === 1) throw new Error('temporary failure');
       return {blob: new Blob(['original'], {type: 'image/png'}), mime: 'image/png'};

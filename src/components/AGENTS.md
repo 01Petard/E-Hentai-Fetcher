@@ -3,7 +3,7 @@
 > L2 | Parent: [src/AGENTS.md](../AGENTS.md)
 
 - `CatalogImagePreview.vue` 显示目录图片的悬浮预览。
-- `DetailPage.vue` 编排画廊详情、图片分页、收藏与续读入口。
+- `DetailPage.vue` 按传入站点打开画廊详情，编排图片分页、收藏与续读入口。
 - `DevelopmentLog.vue` 渲染开发日志页面。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示打包进度。
 - `ImmersiveReader.vue` 编排单双页阅读、失败页重试、预载和进度。

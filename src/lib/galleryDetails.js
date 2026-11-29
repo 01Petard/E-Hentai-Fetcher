@@ -1,3 +1,8 @@
+// [INPUT]: 接收画廊地址、可选的源站目录页和详情代理。
+// [OUTPUT]: 缓存详情响应，按目录页范围合并缩略图。
+// [POS]: 详情页的目录分页与缓存。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 const storageKey = 'gallery-lens.gallery-details';
 export const galleryCacheScopeKey = 'gallery-lens.gallery-cache-scope';
 const cacheTtl = 5 * 60 * 1000;
@@ -72,21 +77,22 @@ export function createGalleryDetailsLoader({fetchPage, parsePage, storage = brow
     finally { if (pending.get(url) === request) pending.delete(url); }
   }
 
-  async function load({target, pageSize, requestedPage = null, onOverview, onImages}) {
+  async function load({target, pageSize, matchSourcePage = false, requestedPage = null, onOverview, onImages}) {
     const loadScope = scope();
     const base = gallerySourcePageUrl(target, 0);
     const first = await page(base);
     if (loadScope !== scope()) return;
     const sourceSize = first.sourcePageSize || first.images.length || 20;
+    const catalogSize = matchSourcePage ? sourceSize : pageSize;
     const sourceIndex = Number(new URL(target).searchParams.get('p'));
     const requested = requestedPage === null
-      ? Number.isSafeInteger(sourceIndex) && sourceIndex > 0 ? Math.floor(sourceIndex * sourceSize / pageSize) : 0
+      ? Number.isSafeInteger(sourceIndex) && sourceIndex > 0 ? Math.floor(sourceIndex * sourceSize / catalogSize) : 0
       : requestedPage;
     const total = first.totalImages || Number(first.metadata.find(item => item.label === 'Length')?.value.match(/\d+/)?.[0]) || first.images.length;
-    const index = Math.min(Number.isSafeInteger(requested) && requested >= 0 ? requested : 0, Math.max(0, Math.ceil(total / pageSize) - 1));
-    const start = index * pageSize;
-    const end = Math.min(total, start + pageSize);
-    onOverview({...first, source: base, images: [], totalImages: total, imageStart: start + 1, imageRange: total ? `第 ${start + 1} 张到第 ${end} 张 · 共 ${total} 张` : '共 0 张'}, index);
+    const index = Math.min(Number.isSafeInteger(requested) && requested >= 0 ? requested : 0, Math.max(0, Math.ceil(total / catalogSize) - 1));
+    const start = index * catalogSize;
+    const end = Math.min(total, start + catalogSize);
+    onOverview({...first, source: base, images: [], totalImages: total, imageStart: start + 1, imageRange: total ? `第 ${start + 1} 张到第 ${end} 张 · 共 ${total} 张` : '共 0 张'}, index, catalogSize);
     const firstPage = Math.floor(start / sourceSize);
     const lastPage = Math.floor(Math.max(start, end - 1) / sourceSize);
     if (lastPage >= first.sourcePageCount) throw new Error('源站分页页码与图片总数不一致');

@@ -1,3 +1,8 @@
+// [INPUT]: 接收图库图片页、站点域名和下载偏好。
+// [OUTPUT]: 解析下载范围，获取图片并整理归档文件名。
+// [POS]: 画廊批量下载流程的数据与请求处理。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import {readExEnabled} from './sourceSite.js';
 
 const imageExtensions = {
@@ -63,8 +68,8 @@ async function retry(operation, signal, onAttempt) {
   throw failure;
 }
 
-export async function fetchImageBlob(url, number, variant, signal) {
-  const params = new URLSearchParams({url, page: String(number), variant, site: readExEnabled() ? 'exhentai.org' : 'e-hentai.org'});
+export async function fetchImageBlob(url, number, variant, signal, site = readExEnabled() ? 'exhentai.org' : 'e-hentai.org') {
+  const params = new URLSearchParams({url, page: String(number), variant, site});
   const response = await fetch(`/api/image-download?${params}`, {signal});
   const mime = response.headers.get('content-type')?.split(';', 1)[0].toLowerCase();
   if (!response.ok || !imageExtensions[mime]) throw new Error(`${variant === 'original' ? '原图' : '展示图'}下载失败`);
@@ -77,18 +82,19 @@ export async function downloadGalleryImage(item, mode, deps) {
   const {fetchSource, parseImageDetail, fetchBinary = fetchImageBlob, signal, onAttempt} = deps;
   const html = await retry(() => fetchSource(item.url, signal), signal, attempt => onAttempt?.('page', attempt));
   const detail = parseImageDetail(html, item.url);
+  const site = new URL(item.url).hostname;
   if (mode !== 'preferred' && mode !== 'original') throw new Error('图片策略无效');
   if (!detail.original && mode === 'original') throw new Error('源站未提供原图');
   if (detail.original) {
     try {
-      const image = await retry(() => fetchBinary(detail.original, item.number, 'original', signal), signal,
+      const image = await retry(() => fetchBinary(detail.original, item.number, 'original', signal, site), signal,
         attempt => onAttempt?.('original', attempt));
       return {...image, number: item.number, quality: 'original'};
     } catch (error) {
       if (signal?.aborted || mode === 'original') throw error;
     }
   }
-  const image = await retry(() => fetchBinary(detail.image, item.number, 'preview', signal), signal,
+  const image = await retry(() => fetchBinary(detail.image, item.number, 'preview', signal, site), signal,
     attempt => onAttempt?.('preview', attempt));
   return {...image, number: item.number, quality: 'preview'};
 }

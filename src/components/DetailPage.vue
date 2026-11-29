@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 依赖详情代理、画廊解析、阅读进度和本机书库。
+  [INPUT]: 使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
   [OUTPUT]: 提供画廊详情、单图、收藏、续读和返回搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import TorrentDialog from './TorrentDialog.vue';
 import UiIcon from './UiIcon.vue';
 import LoadingIndicator from './LoadingIndicator.vue';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
-import {displayImageUrl, readExEnabled, sourceUrl} from '../lib/sourceSite.js';
+import {displayImageUrl, readExEnabled, sourceOrigin, sourcePageUrl, sourceUrl} from '../lib/sourceSite.js';
 import CatalogImagePreview from './CatalogImagePreview.vue';
 import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, toggleGalleryFavorite} from '../lib/galleryLibrary.js';
 import {readImmersiveProgress} from '../lib/immersiveProgress.js';
@@ -29,8 +29,12 @@ const loadingStyle = ref(readLoadingStyle());
 const error = ref('');
 const catalogError = ref('');
 const source = ref('');
+const detailOrigin = computed(() => source.value ? new URL(source.value).origin : sourceOrigin(readExEnabled()));
 const translations = ref({});
 const pageSize = ref(20);
+const defaultCatalogSizes = [20, 40, 60, 80, 100];
+const usingSourceCatalogSize = ref(false);
+const catalogSizes = computed(() => [...new Set([...defaultCatalogSizes, pageSize.value])].sort((a, b) => a - b));
 const columns = ref(10);
 const commentsCollapsed = ref(false);
 const pageIndex = ref(0);
@@ -169,7 +173,7 @@ function closeReader() {
 }
 
 async function fetchSource(url, signal) {
-  const target = sourceUrl(url);
+  const target = sourcePageUrl(url) || sourceUrl(url);
   const response = await fetch('/fetch', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({url: target, userAgent: navigator.userAgent, extended: true}),
@@ -199,7 +203,8 @@ async function load() {
   loadingStyle.value = readLoadingStyle();
   const version = ++requestVersion;
   const params = new URLSearchParams(window.location.search);
-  const target = kind === 'gallery' ? galleryLink(params.get('url')) : imageLink(params.get('url'));
+  const explicit = sourcePageUrl(params.get('url'));
+  const target = (kind === 'gallery' ? galleryLink : imageLink)(explicit || params.get('url'), explicit || undefined);
   const sameGallery = kind === 'gallery' && target && data.value?.source === gallerySourcePageUrl(target, 0);
   if (!sameGallery) data.value = null;
   error.value = '';
@@ -220,11 +225,13 @@ async function load() {
       }
     } else {
       if (sameGallery) data.value = {...data.value, images: []};
+      usingSourceCatalogSize.value = params.get('catalog') === 'source' || (!params.has('page') && new URL(target).searchParams.has('p'));
       await galleryLoader.load({
-        target, pageSize: pageSize.value,
+        target, pageSize: pageSize.value, matchSourcePage: usingSourceCatalogSize.value,
         requestedPage: params.has('page') ? Number(params.get('page')) : null,
-        onOverview(overview, index) {
+        onOverview(overview, index, catalogSize) {
           if (version !== requestVersion) return;
+          pageSize.value = catalogSize;
           pageIndex.value = index;
           data.value = overview;
           refreshGalleryLibrary();
@@ -289,11 +296,12 @@ function submitPageJump() {
 function galleryPageHref(index) {
   const url = new URL(localGalleryUrl(data.value.source), window.location.origin);
   if (index) url.searchParams.set('page', String(index));
+  if (usingSourceCatalogSize.value) url.searchParams.set('catalog', 'source');
   return url.pathname + url.search;
 }
 
 function imageDownloadHref(url, variant, number = data.value.number) {
-  return `/api/image-download?${new URLSearchParams({url, page: String(number), variant, site: readExEnabled() ? 'exhentai.org' : 'e-hentai.org'})}`;
+  return `/api/image-download?${new URLSearchParams({url, page: String(number), variant, site: new URL(detailOrigin.value).hostname})}`;
 }
 
 async function downloadCatalogImage(item, variant) {
@@ -317,7 +325,8 @@ async function downloadCatalogImage(item, variant) {
 }
 
 function changePageSize() {
-  if (![20, 40, 60, 80, 100].includes(pageSize.value)) return;
+  if (!defaultCatalogSizes.includes(pageSize.value)) return;
+  usingSourceCatalogSize.value = false;
   try {
     localStorage.setItem('gallery-lens.gallery-page-size', String(pageSize.value));
   } catch { /* Keep this setting for the current tab. */
@@ -368,7 +377,7 @@ onMounted(async () => {
   fetch('/api/config').then(response => response.json()).then(config => { cookieConfigured.value = Boolean(config.configured); }).catch(() => {});
   try {
     const cached = Number(localStorage.getItem('gallery-lens.gallery-page-size'));
-    if ([20, 40, 60, 80, 100].includes(cached)) pageSize.value = cached;
+    if (defaultCatalogSizes.includes(cached)) pageSize.value = cached;
     localStorage.setItem('gallery-lens.gallery-page-size', String(pageSize.value));
     const cachedColumns = Number(localStorage.getItem('gallery-lens.gallery-columns'));
     if (Number.isInteger(cachedColumns) && cachedColumns >= 2 && cachedColumns <= 10) columns.value = cachedColumns;
@@ -403,7 +412,7 @@ onUnmounted(() => {
       <nav class="header-actions" aria-label="页面导航">
         <a v-if="fromSearch" href="/?return=1"><UiIcon name="previous" :size="15"/> 返回搜索</a>
         <a href="/"><UiIcon name="home" :size="15"/> 主页</a>
-        <a :href="sourceUrl('/uconfig.php')" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
+        <a :href="`${detailOrigin}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
         <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>
         <a class="settings-trigger" href="/?settings=1"><UiIcon name="settings" :size="16"/> 配置 <span class="settings-dot" :class="{active: cookieConfigured}"></span></a></nav>
     </header>
@@ -480,7 +489,7 @@ onUnmounted(() => {
             <div class="detail-catalog-title">
               <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ data.imageRange }}</small></h2>
               <div v-if="data" class="detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
-                <option v-for="size in [20, 40, 60, 80, 100]" :key="size" :value="size">{{ size }}</option>
+                <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
               </select></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
                 <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
               </select></label></div>

@@ -200,7 +200,7 @@ async function warmNearby() {
       try {
         const detail = await imageAt(number);
         if (current !== preloadVersion) return;
-        await preloadImmersiveImage(number, detail.image);
+        await preloadImmersiveImage(number, detail.image, new URL(props.gallery.source).hostname);
       } catch { /* An unavailable preview can still be opened normally. */ }
     }
   }

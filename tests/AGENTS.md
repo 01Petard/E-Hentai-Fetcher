@@ -12,6 +12,7 @@
 - `imageDownload.test.js` 验证图片代理与下载响应。
 - `immersiveCache.test.js` 验证阅读器的预载缓存。
 - `immersiveProgress.test.js` 验证阅读进度和重置。
+- `searchHandoff.test.js` 验证转交地址、筛选和源站分页。
 - `searchResults.test.js` 验证搜索分页、缓存和标签索引。
 - `searchState.test.js` 验证并发搜索、续页及错误状态。
 - `sessionCookies.test.js` 验证源站会话隔离与更新。

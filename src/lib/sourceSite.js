@@ -1,3 +1,8 @@
+// [INPUT]: 接收源站地址与浏览器的站点偏好。
+// [OUTPUT]: 校验源站地址，保留明确指定的域名或按偏好切换。
+// [POS]: 搜索、详情和媒体请求的站点地址规则。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 export const sourceHosts = ['e-hentai.org', 'exhentai.org'];
 
 export function sourceOrigin(useEx = false) {
@@ -17,6 +22,14 @@ export function sourceUrl(value, useEx = readExEnabled(), base = sourceOrigin(us
         (url.port && url.port !== '443') || url.username || url.password || url.hash) return '';
     url.hostname = useEx ? 'exhentai.org' : 'e-hentai.org';
     return url.href;
+  } catch { return ''; }
+}
+
+export function sourcePageUrl(value) {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    return sourceUrl(url.href, url.hostname === 'exhentai.org');
   } catch { return ''; }
 }
 

@@ -1,3 +1,8 @@
+// [INPUT]: 使用合成画廊分页与浏览器缓存。
+// [OUTPUT]: 验证目录分页、原页转交和缓存范围。
+// [POS]: 详情页加载器的回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createGalleryDetailsLoader} from '../src/lib/galleryDetails.js';
@@ -137,6 +142,16 @@ test('blocked storage still permits loading and memory cache hits', async () => 
   await load();
   await load();
   assert.equal(calls.length, 1);
+});
+
+test('a transferred catalog starts and ends at the exact source page boundaries', async () => {
+  const {load, calls} = setup();
+  const target = base.replace('e-hentai.org', 'exhentai.org');
+  const {overview, images} = await load({target: `${target}?p=1`, pageSize: 60, matchSourcePage: true});
+  assert.equal(overview.index, 1);
+  assert.equal(overview.imageStart, 21);
+  assert.equal(images.at(-1).number, 40);
+  assert.deepEqual(calls, [target, `${target}?p=1`]);
 });
 
 test('missing catalog entries produce a retryable failure rather than permanent silent placeholders', async () => {

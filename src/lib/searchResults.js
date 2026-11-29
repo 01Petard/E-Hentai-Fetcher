@@ -1,5 +1,5 @@
 // [INPUT]: 依赖源站分页链接、逐页查询和会话缓存范围。
-// [OUTPUT]: 提供源页缓存、按数量聚合和边界游标。
+// [OUTPUT]: 提供源页缓存、转交原页、按数量聚合和边界游标。
 // [POS]: 首页搜索在源站游标与界面分页之间的转换层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import {galleryCacheScopeKey} from './galleryDetails.js';
@@ -22,7 +22,7 @@ function searchCursor(url, direction, id) {
   return target.href;
 }
 
-export async function loadSearchPage(loader, url, {size, direction, force, isCurrent, existing = [], visited = []}) {
+export async function loadSearchPage(loader, url, {size, direction, force, isCurrent, existing = [], visited = [], sourcePageOnly = false}) {
   const backward = direction === 'prev' || direction === 'last';
   const step = backward ? 'prev' : 'next';
   const sources = [];
@@ -46,7 +46,7 @@ export async function loadSearchPage(loader, url, {size, direction, force, isCur
       return true;
     });
     items = backward ? [...fresh, ...items] : [...items, ...fresh];
-    if (!fresh.length || items.length >= limit) break;
+    if (sourcePageOnly || !fresh.length || items.length >= limit) break;
     cursor = page.pages[step];
   }
   if (!sources.length) return null;
@@ -54,7 +54,7 @@ export async function loadSearchPage(loader, url, {size, direction, force, isCur
   const start = sources[backward ? sources.length - 1 : 0].page;
   const end = sources[backward ? 0 : sources.length - 1].page;
   const pages = {first: start.pages.first, prev: start.pages.prev, next: end.pages.next, last: end.pages.last};
-  if (items.length > limit) {
+  if (!sourcePageOnly && items.length > limit) {
     if (backward) {
       items = items.slice(-limit);
       pages.prev = searchCursor(url, 'prev', items[0]?.url?.match(/\/g\/(\d+)\//)?.[1]);

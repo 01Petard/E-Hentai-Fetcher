@@ -42,6 +42,8 @@ Gallery Lens 与 E-Hentai / ExHentai 官方无关，不托管图库内容。源�
 
 切换 E-Hentai / ExHentai 时，快捷导航按当前模式选择源站，保留保存链接中的路径和查询参数。ExHentai 返回的新 `igneous` 会话令牌会由服务端接续。
 
+配套 Bridger 扩展可以从源站打开同一条搜索、画廊详情或单图。搜索会恢复关键词和筛选，保留源站分页地址。Gallery Lens 使用自己的 Cookie 请求链接所属站点。
+
 ## 开始使用
 
 首次打开首页会显示欢迎卡，点击「开始教程」进入五步引导。完成或跳过后，当前浏览器会记住教程状态。要重看，打开 **配置 → 连接与账号 → 上手教程**。教程状态随系统配置导入和导出。
@@ -100,6 +102,8 @@ pnpm start                 # 本地预览，包含 API 中间件
 ```
 
 桌面和触屏回归脚本使用生成的测试图库与响应。测试环境安装 Playwright 和 Chromium 后，先运行 `pnpm build`，再运行 `node tests/browser/flows.mjs`。若 Playwright 安装在项目外，可通过 `GALLERY_PLAYWRIGHT_MODULE` 指定其 `index.mjs` 绝对路径。也可通过 `GALLERY_BROWSER_BIN` 指定本机 Chromium 内核浏览器的可执行文件。
+
+联测 Bridger 时先构建两个项目。将 `GALLERY_BRIDGER_DIST` 指向扩展的 `dist` 绝对路径，再运行 `node tests/browser/handoff.mjs`。脚本加载真实扩展，使用合成源站页面和本地 Gallery Lens 验证完整跳转。
 
 仅个人本地调试时，可在 `.env.local` 中设置 `EH_COOKIE`，供浏览器尚未配置 Cookie 时使用：
 

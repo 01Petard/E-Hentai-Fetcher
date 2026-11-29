@@ -1,10 +1,16 @@
+<!--
+  [INPUT]: 接收画廊种子页地址并使用其指定的源站。
+  [OUTPUT]: 展示种子列表并代理下载。
+  [POS]: 首页和详情页共用的种子弹窗。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
 import {ref} from 'vue';
 import {parseTorrents} from '../lib/parseTorrents.js';
 import UiIcon from './UiIcon.vue';
 import LoadingIndicator from './LoadingIndicator.vue';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
-import {readExEnabled, sourceUrl} from '../lib/sourceSite.js';
+import {sourcePageUrl, sourceUrl} from '../lib/sourceSite.js';
 
 const dialog = ref(null);
 const data = ref(null);
@@ -15,6 +21,7 @@ const error = ref('');
 const downloadError = ref('');
 const downloading = ref('');
 let requestVersion = 0;
+let site;
 
 async function open(item) {
   loadingStyle.value = readLoadingStyle();
@@ -26,10 +33,12 @@ async function open(item) {
   loading.value = true;
   dialog.value.showModal();
   try {
+    const url = sourcePageUrl(item.torrentUrl) || sourceUrl(item.torrentUrl);
+    site = new URL(url).hostname;
     const response = await fetch('/fetch', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({url: sourceUrl(item.torrentUrl), userAgent: navigator.userAgent, extended: false}),
+      body: JSON.stringify({url, userAgent: navigator.userAgent, extended: false}),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || '本地请求失败');
@@ -57,7 +66,7 @@ async function downloadTorrent(torrent) {
     const response = await fetch('/api/torrent-download', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({url: torrent.downloadUrl, userAgent: navigator.userAgent, site: readExEnabled() ? 'exhentai.org' : 'e-hentai.org'}),
+      body: JSON.stringify({url: torrent.downloadUrl, userAgent: navigator.userAgent, site}),
     });
     if (!response.ok) {
       const result = await response.json();
