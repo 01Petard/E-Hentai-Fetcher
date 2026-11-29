@@ -15,6 +15,7 @@
 - `parseTorrents.js` 从源站页面提取种子列表。
 - `privacyMode.js` 提供浏览器内的共享隐私状态。
 - `search.js` 验证高级筛选并生成源站查询地址。
+- `searchConnection.js` 调用搜索代理，区分会话、连接和页面格式错误。
 - `searchResults.js` 缓存源页并沿游标聚合首页分页。
 - `searchReturn.js` 按标签页和会话范围保存结果快照及返回位置。
 - `sourceSite.js` 验证源站地址并切换站点。

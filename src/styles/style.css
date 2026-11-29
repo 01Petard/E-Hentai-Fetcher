@@ -27,7 +27,9 @@
 .personal-library ul { margin-block: 8px 0; padding-inline-start: 20px; }
 .personal-library li + li { margin-top: 6px; }
 .personal-library li small, .personal-library li button { margin-inline-start: 8px; }
-.personal-library a { color: inherit; text-underline-offset: 3px; }
+.personal-library a, .connection-check a { color: inherit; text-underline-offset: 3px; }
+.connection-check { margin-block: 10px; }
+.connection-check p { margin: 6px 0; }
 
 .gallery-favorite {
     display: inline-flex;

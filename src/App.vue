@@ -7,7 +7,7 @@
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch} from 'vue';
 import {buildSearchUrl} from './lib/search.js';
-import {parseGallery} from './lib/parseGallery.js';
+import {requestSearchPage} from './lib/searchConnection.js';
 import {browserSearchResultsLoader, firstSearchPage, loadSearchPage} from './lib/searchResults.js';
 import {readSearchReturn, saveSearchReturn} from './lib/searchReturn.js';
 import {buildTagSearchIndex} from './lib/tagSearchIndex.js';
@@ -122,12 +122,15 @@ let scrollIntentUntil = 0;
 let touchY = null;
 const error = ref('');
 const rawResponse = ref('');
+const searchErrorKind = ref('');
 const inputError = ref('');
 const requestUrl = ref('');
 const cookieConfigured = ref(false);
 const cookieDraft = ref('');
 const configError = ref('');
 const configMessage = ref('');
+const connectionCheck = ref(null);
+let connectionController;
 const savingCookie = ref(false);
 const clearingCookie = ref(false);
 const resettingSettings = ref(false);
@@ -497,6 +500,27 @@ function openSettings(view = 'settings') {
   settingsDialog.value.showModal();
 }
 
+async function testConnection() {
+  connectionController?.abort();
+  const controller = new AbortController();
+  connectionController = controller;
+  connectionCheck.value = {kind: 'pending', message: '正在检查当前站点…'};
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    await requestSearchPage(siteHomeUrl.value, {signal: controller.signal});
+    if (connectionController === controller) connectionCheck.value = {kind: 'success', message: '连接正常，可以搜索。'};
+  } catch (failure) {
+    if (connectionController === controller) connectionCheck.value = {kind: failure.kind, message: failure.message};
+  } finally { clearTimeout(timeout); }
+}
+
+function resetConnectionCheck() {
+  connectionController?.abort();
+  connectionController = null;
+  connectionCheck.value = null;
+}
+
+watch([() => preferences.useEx, cookieConfigured], resetConnectionCheck);
 function openQuickLinksManagement() {
   quickLinkError.value = '';
   quickLinkMessage.value = '';
@@ -733,6 +757,7 @@ async function saveCookie() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '保存失败');
     invalidateGalleryDetails();
+    resetConnectionCheck();
     ++configVersion;
     result.value = null;
     cookieConfigured.value = true;
@@ -758,6 +783,7 @@ async function clearCookie() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '清理失败');
     invalidateGalleryDetails();
+    resetConnectionCheck();
     ++configVersion;
     ++searchVersion;
     loading.value = false;
@@ -844,27 +870,7 @@ async function resetSettings() {
   return true;
 }
 
-const searchLoader = browserSearchResultsLoader(async target => {
-  const response = await fetch('/fetch', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({url: target, userAgent: navigator.userAgent, extended: true}),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '本地请求失败');
-  const html = typeof data.body === 'string' ? data.body : '';
-  if (data.status !== 200) {
-    const failure = new Error(`目标站点返回 HTTP ${data.status} ${data.reason || ''}。可在下方查看原始 HTML。`);
-    failure.rawResponse = html;
-    throw failure;
-  }
-  const parsed = parseGallery(html, target);
-  if (!parsed.hasTable && !parsed.noResults) {
-    const failure = new Error('响应中没有 Extended 结果表格，可在下方查看原始 HTML。');
-    failure.rawResponse = html;
-    throw failure;
-  }
-  return parsed;
-});
+const searchLoader = browserSearchResultsLoader(requestSearchPage);
 
 async function runSearch(url, targetIndex = null, options = {}) {
   const {append = false, direction = 'next', force = false} = options;
@@ -880,6 +886,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
   if (!append) {
     error.value = '';
     rawResponse.value = '';
+    searchErrorKind.value = '';
     requestUrl.value = target;
     pageIndex.value = targetIndex;
     pageDirection.value = direction;
@@ -890,6 +897,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
     if (!target || !cookieConfigured.value) {
       loading.value = false;
       error.value = target ? '请先在配置菜单中保存 Cookie。' : '请求地址无效';
+      if (target) searchErrorKind.value = 'auth';
       return;
     }
     loading.value = true;
@@ -926,6 +934,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
       }
       error.value = failure.message || '请求失败';
       rawResponse.value = failure.rawResponse || '';
+      searchErrorKind.value = failure.kind || '';
     }
     return;
   } finally {
@@ -1200,6 +1209,7 @@ onUnmounted(() => {
   unsubscribeTheme();
   closeResetConfirmation();
   disposed = true;
+  resetConnectionCheck();
   ++searchVersion;
   ++tagIndexVersion;
   unsubscribeImmersiveCache?.();
@@ -1332,7 +1342,7 @@ onUnmounted(() => {
           <span class="page-position-note">{{ pagePosition.label }} · 按结果总数估算</span>
         </div>
 
-        <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="!cookieConfigured" type="button" @click="openSettings"><UiIcon name="settings" :size="16" /> 打开配置</button><button v-if="cookieConfigured" type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
+        <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="searchErrorKind === 'auth'" type="button" @click="openSettings()"><UiIcon name="settings" :size="16" /> 打开配置</button><button v-else type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a v-if="searchErrorKind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
         <SearchSkeleton v-if="loading && !result" :view="view"/>
         <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里。</p></div>
         <template v-else-if="result">
@@ -1436,9 +1446,17 @@ onUnmounted(() => {
               <section v-show="settingsCategory === 'connection'" class="settings-category" aria-label="连接与账号设置">
                 <div class="settings-debug-entry"><a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a></div>
                 <div class="settings-site-row"><div><h4>访问站点</h4><p>关闭时使用 E-Hentai，开启后使用 ExHentai。</p></div><label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label></div>
+                <div class="connection-check">
+                  <button type="button" class="settings-action-button" :disabled="connectionCheck?.kind === 'pending' || savingCookie || clearingCookie" @click="testConnection">{{ connectionCheck?.kind === 'pending' ? '检查中…' : '测试当前站点' }}</button>
+                  <p v-if="connectionCheck" :role="['pending', 'success'].includes(connectionCheck.kind) ? 'status' : 'alert'">
+                    {{ connectionCheck.message }}
+                    <button v-if="connectionCheck.kind === 'auth'" type="button" class="settings-action-button" @click="$refs.cookieInput.focus()">填写 Cookie</button>
+                    <a v-if="connectionCheck.kind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a>
+                  </p>
+                </div>
                         <section class="cookie-settings" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
         <p>Cookie 保存在当前浏览器中，仅供此浏览器的请求使用。未配置时，本地服务可从 <code>.env.local</code> 读取备用值。页面不会显示已保存的值。</p>
-        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后不会在输入框中回显；再次填写会覆盖旧值。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
+        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后不会在输入框中回显；再次填写会覆盖旧值。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
 
         </section>
 

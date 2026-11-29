@@ -1,3 +1,8 @@
+// [INPUT]: 接收本地 API 请求，并使用源站连接和独立会话。
+// [OUTPUT]: 提供搜索代理、会话诊断、配置和下载接口。
+// [POS]: 开发服务、Docker 与 Vercel 共用的请求路由。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import { readFile, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -513,7 +518,7 @@ async function route(request, response) {
     }
     if (payload.cookie !== undefined && payload.cookie !== '' && !validCookie(payload.cookie)) throw new Error('Cookie 无效');
     let cookie = payload.cookie || await readCookie(request);
-    if (!validCookie(cookie)) throw new Error('请先在配置菜单中保存 Cookie');
+    if (!validCookie(cookie)) throw Object.assign(new Error('请先在配置菜单中保存 Cookie'), {code: 'COOKIE_REQUIRED'});
     if (typeof payload.userAgent !== 'string' || !payload.userAgent || payload.userAgent.length > 512 || /[\r\n]/.test(payload.userAgent)) {
       throw new Error('User-Agent 无效');
     }
@@ -531,7 +536,7 @@ async function route(request, response) {
       Referer: target.href,
       'User-Agent': payload.userAgent,
     });
-    if (isExSessionRejected(target.hostname, result)) throw new Error(exSessionMessage);
+    if (isExSessionRejected(target.hostname, result)) throw Object.assign(new Error(exSessionMessage), {code: 'EX_SESSION_REJECTED'});
     response.setHeader('Server-Timing', `upstream_headers;dur=${result.timing.headers.toFixed(1)}, upstream_body;dur=${result.timing.body.toFixed(1)}`);
     delete result.timing;
     sendJson(response, 200, result);
@@ -550,7 +555,9 @@ export function handleApiRequest(request, response) {
       '仅允许请求 E-Hentai 或 ExHentai 的 HTTPS 地址', '请先在配置菜单中保存 Cookie',
       'User-Agent 无效', '展示模式无效', '种子下载地址无效', '图片下载地址无效', 'EX 缩略图地址无效', '图片页码无效', '图片类型无效',
       '快捷链接格式无效', exSessionMessage].includes(error.message);
-    sendJson(response, userError ? 400 : 502, { error: userError ? error.message : '请求失败或目标站点不可用' });
+    const body = {error: userError ? error.message : '请求失败或目标站点不可用'};
+    if (['COOKIE_REQUIRED', 'EX_SESSION_REJECTED'].includes(error.code)) body.code = error.code;
+    sendJson(response, userError ? 400 : 502, body);
   });
   return true;
 }

@@ -1,3 +1,8 @@
+// [INPUT]: 用本地 HTTP 服务和合成的源站 HTTPS 响应调用搜索代理。
+// [OUTPUT]: 验证连接复用、响应字段与会话诊断错误码。
+// [POS]: 搜索代理的接口回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {createServer} from 'node:http';
@@ -12,7 +17,7 @@ test('gallery fetch reuses a bounded proxy agent and adds timings without changi
   const originalProxy = process.env.HTTPS_PROXY;
   process.env.HTTPS_PROXY = 'http://127.0.0.1:12345';
   const agents = [];
-  https.request = (_url, options, callback) => {
+  https.request = (url, options, callback) => {
     agents.push(options.agent);
     const request = new EventEmitter();
     request.end = () => {
@@ -21,7 +26,7 @@ test('gallery fetch reuses a bounded proxy agent and adds timings without changi
       response.statusMessage = 'OK';
       response.headers = {'content-type': 'text/html; charset=utf-8'};
       callback(response);
-      response.end('<html>Gallery</html>');
+      response.end(url.hostname === 'exhentai.org' ? '' : '<html>Gallery</html>');
     };
     return request;
   };
@@ -41,6 +46,17 @@ test('gallery fetch reuses a bounded proxy agent and adds timings without changi
     assert.equal(agents[0], agents[1]);
     assert.equal(agents[0].keepAlive, true);
     assert.equal(agents[0].maxSockets, 8);
+    const endpoint = `http://127.0.0.1:${server.address().port}/fetch`;
+    const send = (url, {headers = {}, cookie} = {}) => fetch(endpoint, {
+      method: 'POST', headers: {'Content-Type': 'application/json', ...headers},
+      body: JSON.stringify({url, cookie, userAgent: 'Gallery-Test', extended: true}),
+    });
+    const rejected = await send('https://exhentai.org/', {cookie: 'test=1'});
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).code, 'EX_SESSION_REJECTED');
+    const missing = await send('https://e-hentai.org/', {headers: {Cookie: 'eh_cookie=%'}});
+    assert.equal(missing.status, 400);
+    assert.equal((await missing.json()).code, 'COOKIE_REQUIRED');
   } finally {
     await new Promise(resolve => server.close(resolve));
     https.request = originalRequest;

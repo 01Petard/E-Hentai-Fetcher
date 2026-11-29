@@ -1,3 +1,8 @@
+// [INPUT]: 在隔离上下文运行首页搜索，并注入受控请求。
+// [OUTPUT]: 验证搜索、续页、过期响应和错误状态。
+// [POS]: 首页请求编排的回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
@@ -18,7 +23,7 @@ function setup() {
     enrichPostedTimes() {},
   };
   for (const [key, value] of Object.entries({result: oldResult, loading: false,
-    error: '', rawResponse: '', requestUrl: '', cookieConfigured: true, pageIndex: 0, firstPageIndex: 0,
+    error: '', rawResponse: '', searchErrorKind: '', requestUrl: '', cookieConfigured: true, pageIndex: 0, firstPageIndex: 0,
     appendLoading: false, appendError: '', appended: false, pageDirection: 'next'})) {
     state[key] = {value};
   }

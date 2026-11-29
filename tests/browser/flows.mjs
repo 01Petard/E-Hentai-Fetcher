@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证搜索返回、阅读重试、书库。
+// [OUTPUT]: 验证搜索返回、阅读重试、书库、连接诊断。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -131,7 +131,24 @@ try {
   await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
   assert.equal(await page.getByText('我的收藏 · 1').count(), 0);
   console.log('PASS failed target retry, partial spread, detail resume, direct resume and persistent favorite removal');
+
+  await page.getByRole('button', {name: '配置', exact: true}).click();
+  const settings = page.getByRole('dialog', {name: '配置中心'});
+  const check = settings.getByRole('button', {name: '测试当前站点'});
+  for (const [mode, message] of [['success', '连接正常，可以搜索。'], ['empty', '连接正常，可以搜索。'],
+    ['cookie', '请先在配置中心保存 Cookie。'], ['auth', '源站拒绝当前会话。'],
+    ['offline', '搜索暂时不可用（HTTP 503）'], ['format', '源站返回的页面无法识别。']]) {
+    state.mode = mode;
+    await check.click();
+    await settings.getByText(message, {exact: false}).waitFor();
+  }
+  await settings.getByLabel('启用 EX（ExHentai）').check();
+  state.mode = 'success';
+  await check.click();
+  await settings.getByText('连接正常，可以搜索。').waitFor();
+  assert.equal(state.requests.at(-1).hostname, 'exhentai.org');
   assert.deepEqual(state.errors, []);
+  console.log('PASS connection success, empty results, missing cookie, rejected session, outage, parser failure and site switch');
   await context.close();
 
 } finally {
