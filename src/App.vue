@@ -44,7 +44,6 @@ const savingSearch = ref(false);
 const checkingUpdates = ref(false);
 const searchUpdates = ref([]);
 const searchUpdatesKey = 'gallery-lens.search-updates';
-const quickLinkImportInput = ref(null);
 const settingsView = ref('settings');
 const quickLinkManageButton = ref(null);
 const configurationInput = ref(null);
@@ -727,41 +726,6 @@ async function checkSavedSearch() {
   } catch (failure) {
     if (version === searchVersion && !disposed) savedSearchError.value = failure.message || '检查更新失败。';
   } finally { checkingUpdates.value = false; }
-}
-
-async function importQuickLinks(event) {
-  const file = event.target.files?.[0];
-  event.target.value = '';
-  if (!file) return;
-  quickLinkError.value = '';
-  quickLinkMessage.value = '';
-  try {
-    if (file.size > 1024 * 1024) throw new Error('JSON 文件不能超过 1 MB');
-    const imported = JSON.parse(await file.text());
-    if (!Array.isArray(imported) || imported.length > 500) throw new Error('请选择包含最多 500 条快捷链接的 JSON 数组');
-    const links = normalizeQuickLinks(imported, true);
-    quickLinkDrafts.value = links.map(item => ({ ...item, dragId: ++quickLinkDraftId }));
-    quickLinkMessage.value = `已导入 ${links.length} 条链接，请点击“保存快捷链接”生效。`;
-  } catch (failure) {
-    quickLinkError.value = failure instanceof SyntaxError ? 'JSON 文件格式无效' : failure.message || '导入失败';
-  }
-}
-
-function exportQuickLinks() {
-  quickLinkError.value = '';
-  try {
-    const links = normalizeQuickLinks(quickLinkDrafts.value);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(links, null, 2)], { type: 'application/json' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'quick-navigation.json';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (failure) {
-    quickLinkError.value = failure.message || '导出失败';
-  }
 }
 
 async function exportConfiguration() {
@@ -1762,8 +1726,13 @@ onUnmounted(() => {
           </div>
           <form v-if="settingsView === 'quick-links'" id="quick-link-manager" class="quick-link-manager" @submit.prevent="saveQuickLinks">
             <div class="quick-link-toolbar">
-              <div><button class="settings-action-button" type="button" @click="addQuickLink">添加链接</button><button class="settings-action-button" type="button" @click="quickLinkImportInput.click()">导入 JSON</button><button class="settings-action-button" type="button" @click="exportQuickLinks">导出 JSON</button></div>
+              <div>
+                <button class="settings-action-button" type="button" @click="returnToSettings"><UiIcon name="previous" :size="15" /> 返回配置中心</button>
+                <button class="settings-action-button" type="button" @click="addQuickLink">添加链接</button>
+                <button class="settings-action-button" type="submit">保存快捷链接</button>
+              </div>
             </div>
+            <p v-if="quickLinkError" class="form-error" role="alert">{{ quickLinkError }}</p><p v-else-if="quickLinkMessage" class="settings-message" role="status">{{ quickLinkMessage }}</p>
             <p class="quick-link-manager-note">填写路径和查询参数，完整链接会自动去掉域名。访问时跟随 EX 模式切换站点。</p>
             <div class="quick-link-scroll">
               <TransitionGroup name="quick-link" tag="div" class="quick-link-items">
@@ -1777,15 +1746,10 @@ onUnmounted(() => {
 
                 </div>
               </TransitionGroup>
-              <p v-if="!quickLinkDrafts.length" class="quick-link-empty">暂无快捷导航，添加链接或导入 JSON 开始配置。</p>
+              <p v-if="!quickLinkDrafts.length" class="quick-link-empty">暂无快捷导航。可以添加链接，或在数据维护中导入系统配置。</p>
             </div>
-            <div class="quick-link-manager-footer">
-              <p v-if="quickLinkError" class="form-error" role="alert">{{ quickLinkError }}</p><p v-else-if="quickLinkMessage" class="settings-message" role="status">{{ quickLinkMessage }}</p>
-              <div><span>{{ quickLinkDrafts.length }} 项 · 修改后需保存生效</span><button class="settings-action-button" type="submit">保存快捷链接</button></div>
-            </div>
-            <input ref="quickLinkImportInput" class="sr-only" type="file" accept=".json,application/json" aria-label="选择快捷链接 JSON 文件" @change="importQuickLinks" />
+            <p class="quick-link-manager-note">{{ quickLinkDrafts.length }} 项 · 修改后需保存生效</p>
           </form>
-          <div v-if="settingsView === 'quick-links'" class="quick-links-return"><button class="settings-action-button" type="button" @click="returnToSettings">返回配置中心</button></div>
           <div v-show="settingsView === 'settings'" class="settings-save-note"><UiIcon name="check" :size="15" /><span>偏好设置自动保存，Cookie 与快捷导航需单独保存。</span></div>
 
       </div>
