@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 依赖搜索代理、分页聚合、标签数据和浏览器配置。
-  [OUTPUT]: 提供首页搜索、手动翻页、滚动续页和配置中心。
+  [INPUT]: 依赖搜索代理、分页聚合、标签数据与浏览器存储。
+  [OUTPUT]: 提供搜索、返回原位和配置中心。
   [POS]: 编排查询、结果列表和配置中心的首页入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,7 @@ import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, w
 import {buildSearchUrl} from './lib/search.js';
 import {parseGallery} from './lib/parseGallery.js';
 import {browserSearchResultsLoader, firstSearchPage, loadSearchPage} from './lib/searchResults.js';
+import {readSearchReturn, saveSearchReturn} from './lib/searchReturn.js';
 import {buildTagSearchIndex} from './lib/tagSearchIndex.js';
 import SearchSkeleton from './components/SearchSkeleton.vue';
 import {localGalleryUrl} from './lib/parseDetails.js';
@@ -107,6 +108,7 @@ const appended = ref(false);
 const appendLoading = ref(false);
 const appendError = ref('');
 const resultsEnd = ref(null);
+const resultsList = ref(null);
 let visitedSearchPages = [];
 let scrollIntentUntil = 0;
 let touchY = null;
@@ -415,6 +417,20 @@ function saveSearchSession() {
       searchPageSize: preferences.searchPageSize,
     }));
   } catch { /* Search remains usable when session storage is unavailable. */ }
+}
+
+function leaveSearchResult(event, item) {
+  if (!item.url || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  saveSearchSession();
+  try {
+    const saved = saveSearchReturn(sessionStorage, {
+      scope: localStorage.getItem(galleryCacheScopeKey), requestUrl: requestUrl.value,
+      result: result.value, firstPageIndex: firstPageIndex.value, appended: appended.value,
+      visited: visitedSearchPages, anchor: item.url,
+      offset: event.currentTarget.closest('article').getBoundingClientRect().top,
+    });
+    if (saved) history.scrollRestoration = 'manual';
+  } catch { /* The link remains usable when browser storage is disabled. */ }
 }
 
 watch([filters, view], () => {
@@ -1093,6 +1109,13 @@ onMounted(async () => {
   unsubscribeImmersiveCache = subscribeImmersiveCache(stats => { immersiveCacheStats.value = stats; });
   const currentUrl = new URL(window.location.href);
   const linkedUploader = currentUrl.searchParams.get('url');
+  const returningToSearch = currentUrl.searchParams.get('return') === '1'
+    || performance.getEntriesByType?.('navigation')?.[0]?.type === 'back_forward' || performance.navigation?.type === 2;
+  let searchReturn = null;
+  if (returningToSearch && !linkedUploader && savedSearchPageSize === preferences.searchPageSize) {
+    try { searchReturn = readSearchReturn(sessionStorage, localStorage.getItem(galleryCacheScopeKey), requestUrl.value); }
+    catch { /* Resume the last page when storage is unavailable. */ }
+  }
   if (linkedUploader) {
     try {
       const url = new URL(linkedUploader);
@@ -1105,13 +1128,30 @@ onMounted(async () => {
     } catch { /* Ignore invalid uploader links. */
     }
   }
-  void configRequest.then(() => {
-    if (!disposed) void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {force: pageReload, direction: pageDirection.value});
+  void configRequest.then(async () => {
+    if (disposed) return;
+    if (!searchReturn || !cookieConfigured.value || requestUrl.value !== searchReturn.requestUrl) {
+      void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {force: pageReload, direction: pageDirection.value});
+      return;
+    }
+    firstPageIndex.value = searchReturn.firstPageIndex;
+    appended.value = searchReturn.appended;
+    visitedSearchPages = searchReturn.visited;
+    result.value = searchReturn.result;
+    loading.value = false;
+    await nextTick();
+    requestAnimationFrame(() => {
+      const anchor = Array.from(resultsList.value?.children || []).find(item => item.dataset.gallery === searchReturn.anchor);
+      if (anchor) window.scrollBy({top: anchor.getBoundingClientRect().top - searchReturn.offset, behavior: 'instant'});
+    });
   });
   if (currentUrl.searchParams.get('settings') === '1') {
     openSettings();
     currentUrl.searchParams.delete('settings');
-    window.history.replaceState(null, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
+  }
+  currentUrl.searchParams.delete('return');
+  if (currentUrl.href !== location.href) {
+    window.history.replaceState(window.history.state, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
   }
   const cached = await readTagCache();
   if (disposed) return;
@@ -1247,9 +1287,9 @@ onUnmounted(() => {
         <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里。</p></div>
         <template v-else-if="result">
           <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试。</p></div>
-          <div v-else class="gallery" :class="view">
+          <div v-else ref="resultsList" class="gallery" :class="view">
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
-            <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item">
+            <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :data-gallery="item.url">
               <template v-if="view === 'minimal'">
                 <div class="minimal-category"><span class="category">{{ item.category }}</span></div>
                 <time :datetime="item.published.replace(' ', 'T')" :title="item.published" class="minimal-date">{{ relativePublished(item.published) }}</time>
@@ -1261,7 +1301,7 @@ onUnmounted(() => {
                     种子
                   </button>
                   <span v-else class="no-torrent">暂无种子</span></div>
-                <div class="minimal-content"><h3 class="item-title"><a :href="item.url ? localGalleryUrl(item.url) : undefined" :title="item.title">{{ item.title }}</a></h3>
+                <div class="minimal-content"><h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
                   <div v-if="item.tagGroups.length" class="minimal-tags"><span v-for="group in item.tagGroups" :key="group.label"><b>{{ group.label }}：</b><template
                       v-for="(tag, tagIndex) in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag-detail-trigger" :title="tag.key"
                                                                                                      @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else
@@ -1273,11 +1313,11 @@ onUnmounted(() => {
                 <div class="minimal-pages">{{ item.pages || '页数未知' }}</div>
               </template>
               <template v-else>
-                <a class="item-image" :href="item.url ? localGalleryUrl(item.url) : undefined">
+                <a class="item-image" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="leaveSearchResult($event, item)">
                 <img v-if="item.image" :src="displayImageUrl(item.image)" :alt="item.title" loading="lazy" decoding="async" />
                 <span v-else class="missing-image"><UiIcon name="image" :size="24" /> 无封面</span>
               </a>
-              <h3 class="item-title"><a :href="item.url ? localGalleryUrl(item.url) : undefined" :title="item.title">{{ item.title }}</a></h3>
+              <h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
               <div class="item-main"><span class="category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span></div>
                 <div class="item-details">
                   <time :datetime="item.published.replace(' ', 'T')" :title="item.published">

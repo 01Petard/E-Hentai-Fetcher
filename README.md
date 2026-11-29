@@ -29,7 +29,7 @@ Gallery Lens 与 E-Hentai / ExHentai 官方无关，不托管图库内容。源�
 | 能力 | 使用体验 |
 | --- | --- |
 | 搜索与筛选 | 源站搜索语法、标签联想，以及页数、评分、种子等高级筛选 |
-| 结果展示 | 缩略图、扩展列表、紧凑列表、每页 25／50／100 条、滚动续页和搜索状态恢复 |
+| 结果展示 | 缩略图、扩展列表、紧凑列表、每页 25／50／100 条、滚动续页及从详情返回原位 |
 | 标签增强 | EhTagTranslation 中文译名、标签介绍、搜索建议及缓存更新 |
 | 画廊详情 | 封面、上传者、标签、评分、目录、评论和 Torrent |
 | 沉浸式阅读 | 双页、全屏、进度跳转与保存、图片预加载 |
@@ -92,6 +92,8 @@ node --test tests/*.test.js # 现有 Node 测试
 pnpm build                 # 构建前端
 pnpm start                 # 本地预览，包含 API 中间件
 ```
+
+桌面和触屏回归脚本使用生成的测试图库与响应。测试环境安装 Playwright 和 Chromium 后，先运行 `pnpm build`，再运行 `node tests/browser/flows.mjs`。若 Playwright 安装在项目外，可通过 `GALLERY_PLAYWRIGHT_MODULE` 指定其 `index.mjs` 绝对路径。也可通过 `GALLERY_BROWSER_BIN` 指定本机 Chromium 内核浏览器的可执行文件。
 
 仅个人本地调试时，可在 `.env.local` 中设置 `EH_COOKIE`，供浏览器尚未配置 Cookie 时使用：
 

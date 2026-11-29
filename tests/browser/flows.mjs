@@ -1,0 +1,109 @@
+// [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
+// [OUTPUT]: 验证搜索返回。
+// [POS]: 桌面和手机的真实浏览器回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {preview} from 'vite';
+
+const {chromium} = await import(process.env.GALLERY_PLAYWRIGHT_MODULE
+  ? pathToFileURL(process.env.GALLERY_PLAYWRIGHT_MODULE).href : 'playwright');
+const server = await preview({preview: {host: '127.0.0.1', port: 0}});
+const app = `http://127.0.0.1:${server.httpServer.address().port}`;
+let browser;
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><rect width="80" height="120" fill="teal"/></svg>';
+const galleryUrl = (id, host = 'e-hentai.org') => `https://${host}/g/${id}/abc/`;
+const results = (target, newResult) => {
+  const ids = Array.from({length: 25}, (_, i) => (target.searchParams.has('next') ? 26 : 1) + i);
+  if (newResult) ids.unshift(99);
+  const nav = ['first', 'prev', 'next', 'last'].map(key => {
+    const next = new URL(target);
+    next.searchParams.delete('next');
+    if (key === 'next' || key === 'last') next.searchParams.set('next', '25');
+    return `<a id="u${key}" href="${next.href.replaceAll('&', '&amp;')}">${key}</a>`;
+  });
+  const rows = ids.map(id => `<tr><td><img src="https://ehgt.org/cover/${id}.svg"></td><td><div class="gl3e"><div>6 pages</div></div><div class="gl4e"><a href="${galleryUrl(id, target.hostname)}"><span class="glink">Fixture ${id}</span></a></div></td></tr>`);
+  return `<div class="searchtext"><p>Found 50 results</p></div><div class="searchnav">${(target.searchParams.has('next') ? nav.slice(0, 2) : nav.slice(2)).join('')}</div><table class="itg glte">${rows.join('')}</table>`;
+};
+const gallery = target => {
+  const id = target.pathname.split('/')[2];
+  const pages = Array.from({length: 6}, (_, i) => `<a href="${target.origin}/s/abc/${id}-${i + 1}"><div title="Page ${i + 1}: test" style="width:80px;height:120px;background-image:url(https://ehgt.org/sprite.svg)"></div></a>`);
+  return `<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><p class="gpc">Showing 1 - 6 of 6 images</p><div id="gdt">${pages.join('')}</div>`;
+};
+
+async function fixture(options) {
+  const context = await browser.newContext(options);
+  const state = {mode: 'success', newResult: false, pageFailures: new Set(), imageFailures: new Set(), requests: [], errors: []};
+  await context.addInitScript(privacy => {
+    if (localStorage.getItem('gallery-lens.preferences')) return;
+    localStorage.setItem('gallery-lens.preferences', JSON.stringify({privacyMode: privacy, immersiveSaveProgress: true, immersivePreload: false}));
+  }, options?.hasTouch === true);
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    const json = (body, status = 200) => route.fulfill({status, json: body});
+    if (url.origin === app) {
+      if (url.pathname === '/api/config') return json({configured: true});
+      if (url.pathname === '/api/tag-translations') return json({sha: 'synthetic', translations: {}, details: {}});
+      if (url.pathname === '/api/gallery-posted') return json({items: []});
+      if (url.pathname !== '/fetch') return route.continue();
+      const target = new URL(route.request().postDataJSON().url);
+      state.requests.push(target);
+      if (target.pathname.startsWith('/g/')) return json({status: 200, body: gallery(target)});
+      if (target.pathname.startsWith('/s/')) {
+        const number = Number(target.pathname.split('-').at(-1));
+        if (state.pageFailures.delete(number)) return json({status: 503, body: ''});
+        return json({status: 200, body: `<img id="img" src="https://ehgt.org/page/${number}.svg" style="width:80px;height:120px">`});
+      }
+      if (state.mode === 'auth') return json({code: 'EX_SESSION_REJECTED'}, 400);
+      if (state.mode === 'cookie') return json({code: 'COOKIE_REQUIRED'}, 400);
+      if (state.mode === 'offline') return json({status: 503, body: ''});
+      if (state.mode === 'format') return json({status: 200, body: '<p>Unexpected fixture</p>'});
+      if (state.mode === 'empty') return json({status: 200, body: '<div class="ido"><div><p>No hits found</p></div></div>'});
+      return json({status: 200, body: results(target, state.newResult)});
+    }
+    if (url.hostname === 'ehgt.org') {
+      const number = Number(url.pathname.match(/^\/page\/(\d+)\.svg$/)?.[1]);
+      if (state.imageFailures.delete(number)) return route.fulfill({status: 503, body: ''});
+      return route.fulfill({contentType: 'image/svg+xml', body: svg});
+    }
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', error => state.errors.push(error));
+  return {context, page, state};
+}
+
+try {
+  browser = await chromium.launch({executablePath: process.env.GALLERY_BROWSER_BIN || undefined});
+  const {context, page, state} = await fixture({viewport: {width: 1300, height: 900}});
+  const reader = page.locator('.immersive-reader');
+  await page.goto(app);
+  await page.getByRole('combobox', {name: '搜索内容'}).fill('fixture manga');
+  await page.getByRole('button', {name: '高级筛选'}).click();
+  await page.getByLabel('只显示有种子的图库').check();
+  await page.getByRole('button', {name: '开始搜索'}).click();
+  await page.getByRole('heading', {name: 'Fixture 25', exact: true}).waitFor();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.mouse.wheel(0, 500);
+  const card = page.locator('article.gallery-item').filter({hasText: 'Fixture 40'});
+  await card.waitFor();
+  assert.equal(await page.locator('article.gallery-item').count(), 50);
+  await card.evaluate(element => element.scrollIntoView({block: 'center'}));
+  await card.getByRole('heading').getByRole('link').click();
+  await page.getByRole('link', {name: '返回搜索', exact: true}).waitFor();
+  const savedOffset = await page.evaluate(() => JSON.parse(sessionStorage.getItem('gallery-lens.search-return')).offset);
+  await page.goBack();
+  await card.waitFor();
+  assert.equal(await page.locator('article.gallery-item').count(), 50);
+  await page.waitForFunction(y => Math.abs(document.querySelector('[data-gallery*="/g/40/"]').getBoundingClientRect().top - y) < 24, savedOffset);
+  console.log('PASS scroll append and browser back');
+
+  assert.deepEqual(state.errors, []);
+  await context.close();
+
+} finally {
+  try { await browser?.close(); }
+  finally { await new Promise(resolve => server.httpServer.close(resolve)); }
+}

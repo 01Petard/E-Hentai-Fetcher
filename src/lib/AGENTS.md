@@ -15,6 +15,7 @@
 - `privacyMode.js` 提供浏览器内的共享隐私状态。
 - `search.js` 验证高级筛选并生成源站查询地址。
 - `searchResults.js` 缓存源页并沿游标聚合首页分页。
+- `searchReturn.js` 按标签页和会话范围保存结果快照及返回位置。
 - `sourceSite.js` 验证源站地址并切换站点。
 - `tagSearchIndex.js` 分批构建标签联想索引。
 - `tagTranslations.js` 读取缓存并同步标签翻译。

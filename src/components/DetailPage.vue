@@ -1,3 +1,9 @@
+<!--
+  [INPUT]: 依赖详情代理和画廊解析。
+  [OUTPUT]: 提供画廊详情、单图和返回搜索入口。
+  [POS]: 按详情地址编排目录、阅读和下载。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
 import {computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef} from 'vue';
 import {galleryLink, imageLink, localGalleryUrl, localImageUrl, parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
@@ -30,6 +36,7 @@ const jumpValue = ref('');
 const jumpError = ref('');
 const jumpInput = ref(null);
 const immersiveOpen = ref(false);
+const fromSearch = new URLSearchParams(location.search).get('from') === 'search';
 const torrentDialog = ref(null);
 const galleryDownloadDialog = ref(null);
 const catalogPreview = ref(null);
@@ -358,6 +365,7 @@ onUnmounted(() => {
   <div class="detail-shell" :class="{'gallery-page': kind === 'gallery'}">
     <header class="site-header source-navigation-header"><a class="brand" href="/" aria-label="Gallery Lens，返回主页"><img class="brand-mark" src="/favicon.svg" width="40" height="40" alt="" /><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
       <nav class="header-actions" aria-label="页面导航">
+        <a v-if="fromSearch" href="/?return=1"><UiIcon name="previous" :size="15"/> 返回搜索</a>
         <a href="/"><UiIcon name="home" :size="15"/> 主页</a>
         <a :href="sourceUrl('/uconfig.php')" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
         <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>
