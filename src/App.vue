@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、分页聚合、标签数据与浏览器存储。
-  [OUTPUT]: 提供搜索、返回原位、快捷导航、本机书库、配置中心和上手教程。
+  [OUTPUT]: 提供搜索、返回原位、快捷导航、本机书库、订阅收件箱、配置中心和上手教程。
   [POS]: 编排查询、结果列表和配置中心的首页入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -18,6 +18,7 @@ import {readTagCache, refreshTagTranslations} from './lib/tagTranslations.js';
 import UiIcon from './components/UiIcon.vue';
 import SettingsSelect from './components/SettingsSelect.vue';
 import OnboardingTour from './components/OnboardingTour.vue';
+import SubscriptionInbox from './components/SubscriptionInbox.vue';
 import TorrentDialog from './components/TorrentDialog.vue';
 import {clearImmersiveCache, getImmersiveCacheStats, subscribeImmersiveCache} from './lib/immersiveCache.js';
 import {clearImmersiveProgress} from './lib/immersiveProgress.js';
@@ -155,6 +156,8 @@ let resetDeadline = 0;
 let resetCountdownTimer;
 const settingsDialog = ref(null);
 const onboardingOpen = ref(false);
+const subscriptionInbox = ref(null);
+const inboxUnread = ref(0);
 const previewSourceOptions = [{value: false, label: '缩略图'}, {value: true, label: '低保真图'}];
 const searchPageSizeOptions = searchPageSizes.map(value => ({value, label: `${value} 条`}));
 const resultsHeading = ref(null);
@@ -1270,6 +1273,9 @@ onMounted(async () => {
   if (currentUrl.searchParams.get('settings') === '1') {
     openSettings();
     currentUrl.searchParams.delete('settings');
+  } else if (currentUrl.searchParams.get('inbox') === '1') {
+    subscriptionInbox.value.open();
+    currentUrl.searchParams.delete('inbox');
   } else if (!preferences.onboardingSeen) {
     startOnboarding();
   }
@@ -1323,6 +1329,7 @@ onUnmounted(() => {
         <a :href="siteHomeUrl" @click="handleHomeClick"><UiIcon name="home" :size="15" /> 主页</a>
         <a :href="`${sourceOrigin(preferences.useEx)}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15" /> 个人设置</a>
         <a :href="siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
+        <button type="button" class="settings-trigger" :aria-label="inboxUnread ? `订阅收件箱，${inboxUnread} 条未读` : '订阅收件箱'" @click="subscriptionInbox.open()"><UiIcon name="list" :size="16" /> 收件箱 <span v-if="inboxUnread" class="filter-count">{{ inboxUnread }}</span></button>
         <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置 <span class="settings-dot" :class="{ active: cookieConfigured }"></span></button>
       </nav>
     </header>
@@ -1523,6 +1530,7 @@ onUnmounted(() => {
     </footer>
 
     <TorrentDialog ref="torrentDialog"/>
+    <SubscriptionInbox ref="subscriptionInbox" @unread="inboxUnread = $event" />
     <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" />
 
     <dialog ref="settingsDialog" class="settings-dialog" :class="{ 'quick-links-dialog': settingsView === 'quick-links' }" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragQuickLink" @pointerup="stopQuickLinkDrag" @pointercancel="stopQuickLinkDrag" @close="stopQuickLinkDrag()">

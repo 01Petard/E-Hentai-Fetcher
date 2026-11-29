@@ -11,6 +11,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import {PassThrough} from 'node:stream';
 import {test} from 'node:test';
 import {handleApiRequest} from '../server/api.js';
+import ntfyVercelHandler from '../api/ntfy-notifications.js';
 
 test('gallery fetch reuses a bounded proxy agent and adds timings without changing its JSON contract', async () => {
   const originalRequest = https.request;
@@ -64,5 +65,47 @@ test('gallery fetch reuses a bounded proxy agent and adds timings without changi
     if (originalProxy === undefined) delete process.env.HTTPS_PROXY;
     else process.env.HTTPS_PROXY = originalProxy;
     agents[0]?.destroy();
+  }
+});
+
+test('ntfy proxy validates origin and forwards a fixed summary without source credentials', async () => {
+  const originalRequest = https.request;
+  const outgoing = [];
+  let upstreamStatus = 200;
+  https.request = (url, options, callback) => {
+    const request = new EventEmitter();
+    request.end = body => {
+      outgoing.push({url: url.href, headers: options.headers, body: JSON.parse(body)});
+      const response = new PassThrough();
+      response.statusCode = upstreamStatus;
+      response.headers = {'content-type': 'application/json'};
+      callback(response);
+      response.end('{}');
+    };
+    return request;
+  };
+  syncBuiltinESMExports();
+  const server = createServer(ntfyVercelHandler);
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const app = `http://127.0.0.1:${server.address().port}`;
+    const send = (origin, token = 'Bearer tk_fixture') => fetch(`${app}/api/ntfy-notifications`, {
+      method: 'POST', headers: {'Content-Type': 'application/json', Origin: origin, Authorization: token, Cookie: 'eh_cookie=test'},
+      body: JSON.stringify({topic: 'fixture', count: 2, click: 'https://example.org/', message: 'ignored'}),
+    });
+    assert.equal((await send('https://example.org')).status, 403);
+    assert.equal((await send(app, '')).status, 401);
+    assert.equal(outgoing.length, 0);
+    assert.deepEqual(await (await send(app)).json(), {sent: true});
+    assert.equal(outgoing[0].url, 'https://ntfy.sh/');
+    assert.equal(outgoing[0].headers.Authorization, 'Bearer tk_fixture');
+    assert.equal(outgoing[0].headers.Cookie, undefined);
+    assert.deepEqual(outgoing[0].body, {topic: 'fixture', title: 'Gallery Lens', message: '订阅收件箱有 2 条新结果。', click: `${app}/?inbox=1`});
+    upstreamStatus = 429;
+    assert.equal((await send(app)).status, 429);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    https.request = originalRequest;
+    syncBuiltinESMExports();
   }
 });

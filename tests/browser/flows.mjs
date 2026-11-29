@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证上手教程、搜索返回、书库、诊断与触屏阅读。
+// [OUTPUT]: 验证订阅收件箱、上手教程、搜索返回、书库、诊断与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -17,7 +17,7 @@ const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><re
 const galleryUrl = (id, host = 'e-hentai.org') => `https://${host}/g/${id}/abc/`;
 const results = (target, newResult) => {
   const ids = Array.from({length: 25}, (_, i) => (target.searchParams.has('next') ? 26 : 1) + i);
-  if (newResult) ids.unshift(99);
+  if (newResult) ids.unshift(typeof newResult === 'number' ? newResult : 99);
   const nav = ['first', 'prev', 'next', 'last'].map(key => {
     const next = new URL(target);
     next.searchParams.delete('next');
@@ -36,6 +36,9 @@ const gallery = target => {
 async function fixture(options, {seen = true, configured = true} = {}) {
   const context = await browser.newContext(options);
   const state = {mode: 'success', newResult: false, pageFailures: new Set(), imageFailures: new Set(), requests: [], errors: []};
+  state.pushes = [];
+  state.pushStatus = 200;
+  state.failedSearches = new Set();
   await context.addInitScript(({privacy, seen}) => {
     if (localStorage.getItem('gallery-lens.preferences')) return;
     localStorage.setItem('gallery-lens.preferences', JSON.stringify({privacyMode: privacy, immersiveSaveProgress: true, immersivePreload: false, onboardingSeen: seen}));
@@ -43,6 +46,10 @@ async function fixture(options, {seen = true, configured = true} = {}) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     const json = (body, status = 200) => route.fulfill({status, json: body});
+    if (url.origin === app && url.pathname === '/api/ntfy-notifications') {
+      state.pushes.push({body: route.request().postDataJSON(), authorization: route.request().headers().authorization});
+      return json({sent: state.pushStatus === 200}, state.pushStatus);
+    }
     if (url.origin === app) {
       if (url.pathname === '/api/config') return json({configured});
       if (url.pathname === '/api/tag-translations') return json({sha: 'synthetic', translations: {}, details: {}});
@@ -59,6 +66,7 @@ async function fixture(options, {seen = true, configured = true} = {}) {
       if (state.mode === 'auth') return json({code: 'EX_SESSION_REJECTED'}, 400);
       if (state.mode === 'cookie') return json({code: 'COOKIE_REQUIRED'}, 400);
       if (state.mode === 'offline') return json({status: 503, body: ''});
+      if (state.failedSearches.has(target.searchParams.get('f_search'))) return json({status: 503, body: ''});
       if (state.mode === 'format') return json({status: 200, body: '<p>Unexpected fixture</p>'});
       if (state.mode === 'empty') return json({status: 200, body: '<div class="ido"><div><p>No hits found</p></div></div>'});
       return json({status: 200, body: results(target, state.newResult)});
@@ -305,6 +313,63 @@ try {
   assert.deepEqual(small.state.errors, []);
   await small.context.close();
   console.log('PASS mobile welcome centering, reduced motion, skip persistence and tutorial highlights');
+
+  const monitoring = await fixture({viewport: {width: 1280, height: 800}});
+  await monitoring.page.goto(`${app}/?inbox=1`);
+  const inbox = monitoring.page.getByRole('dialog', {name: '订阅收件箱'});
+  const refresh = inbox.getByRole('button', {name: '刷新全部订阅'});
+  await inbox.getByLabel('画廊查询或搜索结果链接').fill('https://e-hentai.org/?f_search=monitor+one\nhttps://exhentai.org/?f_search=monitor+two');
+  await inbox.getByRole('button', {name: '添加订阅'}).click();
+  await inbox.getByText('管理订阅 · 2 条').waitFor();
+  await inbox.getByText('ntfy 浏览器通知', {exact: true}).click();
+  await inbox.getByLabel('有新增时发送摘要').check();
+  await inbox.getByLabel('ntfy.sh 主题').fill('synthetic-test');
+  await inbox.getByLabel('访问令牌（可选）').fill('tk_synthetic_notification');
+  await inbox.getByRole('button', {name: '保存通知设置'}).click();
+  await inbox.getByRole('button', {name: '发送测试通知'}).click();
+  await inbox.getByText('测试通知已发送。').waitFor();
+  assert.equal(monitoring.state.pushes[0].authorization, 'Bearer tk_synthetic_notification');
+  assert.equal(monitoring.state.pushes[0].body.topic, 'synthetic-test');
+  await refresh.click();
+  await inbox.getByText('2 条检查成功，0 条失败，新增 0 个画廊。').waitFor();
+  assert.equal(monitoring.state.pushes.length, 1);
+  monitoring.state.newResult = 99;
+  await refresh.click();
+  await inbox.getByText('新增摘要已发送。').waitFor();
+  const entry = inbox.locator('.inbox-entries li').filter({hasText: 'Fixture 99'});
+  assert.equal(await entry.count(), 1);
+  assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
+  await entry.getByRole('button', {name: '加入稍后看'}).click();
+  await entry.getByRole('button', {name: '标为已读'}).click();
+  await inbox.getByRole('button', {name: '稍后看', exact: true}).click();
+  await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
+  const subscription = inbox.locator('.subscription-list li').filter({hasText: 'monitor two'});
+  const management = inbox.locator('.subscription-controls').first();
+  if (await management.getAttribute('open') === null) await management.locator('summary').click();
+  await subscription.getByRole('button', {name: '暂停订阅'}).click();
+  await subscription.getByRole('button', {name: '恢复订阅'}).waitFor();
+  const previousChecks = monitoring.state.requests.filter(url => url.searchParams.get('f_search') === 'monitor two').length;
+  await refresh.click();
+  await inbox.getByText('1 条检查成功，0 条失败，新增 0 个画廊。').waitFor();
+  assert.equal(monitoring.state.requests.filter(url => url.searchParams.get('f_search') === 'monitor two').length, previousChecks);
+  await subscription.getByRole('button', {name: '恢复订阅'}).click();
+  await subscription.getByRole('button', {name: '暂停订阅'}).waitFor();
+  monitoring.state.failedSearches.add('monitor two');
+  monitoring.state.newResult = 100;
+  monitoring.state.pushStatus = 429;
+  await refresh.click();
+  await inbox.getByText('1 条检查成功，1 条失败，新增 1 个画廊。').waitFor();
+  await inbox.getByText('ntfy 已限流，请稍后重试。').waitFor();
+  monitoring.state.pushStatus = 200;
+  await inbox.getByRole('button', {name: '重试发送摘要'}).click();
+  await inbox.getByText('新增摘要已发送。').waitFor();
+  await monitoring.page.reload();
+  await monitoring.page.getByRole('button', {name: '订阅收件箱，1 条未读'}).click();
+  await inbox.getByRole('button', {name: '稍后看', exact: true}).click();
+  await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
+  assert.deepEqual(monitoring.state.errors, []);
+  console.log('PASS subscription link import, baselines, deduplication, pause, partial failures, unread, later and ntfy retry');
+  await monitoring.context.close();
 } finally {
   try { await browser?.close(); }
   finally { await new Promise(resolve => server.httpServer.close(resolve)); }

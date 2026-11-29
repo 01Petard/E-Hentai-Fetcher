@@ -1,5 +1,5 @@
 // [INPUT]: 接收本地 API 请求，并使用源站连接和独立会话。
-// [OUTPUT]: 提供搜索代理、会话诊断、配置和下载接口。
+// [OUTPUT]: 提供搜索代理、会话诊断、配置、下载和 ntfy 摘要接口。
 // [POS]: 开发服务、Docker 与 Vercel 共用的请求路由。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -408,6 +408,33 @@ async function route(request, response) {
     sendJson(response, 200, { configured: Boolean(await readCookie(request)) });
     return;
   }
+  if (path === '/api/ntfy-notifications' && request.method === 'POST') {
+    let origin;
+    try { origin = new URL(request.headers.origin); } catch { /* Reject absent or malformed origins below. */ }
+    if (!origin || !['https:', 'http:'].includes(origin.protocol) || origin.host !== request.headers.host ||
+        !/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || '')) {
+      sendJson(response, 403, {error: '通知请求来源无效'});
+      return;
+    }
+    const authorization = request.headers.authorization;
+    if (typeof authorization !== 'string' || !/^Bearer tk_[A-Za-z0-9_-]{1,256}$/.test(authorization)) {
+      sendJson(response, 401, {error: 'ntfy 访问令牌无效'});
+      return;
+    }
+    const payload = await readJson(request, 1024);
+    if (typeof payload?.topic !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(payload.topic) ||
+        !Number.isSafeInteger(payload.count) || payload.count < 0) {
+      sendJson(response, 400, {error: '通知参数无效'});
+      return;
+    }
+    const body = JSON.stringify({topic: payload.topic, title: 'Gallery Lens',
+      message: payload.count ? `订阅收件箱有 ${payload.count} 条新结果。` : '订阅收件箱测试通知。',
+      click: new URL('/?inbox=1', origin).href});
+    const upstream = await fetchHtml('https://ntfy.sh/', {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: authorization}, body);
+    const status = upstream.status >= 200 && upstream.status < 300 ? 200 : [401, 403, 429].includes(upstream.status) ? upstream.status : 502;
+    sendJson(response, status, {sent: status === 200});
+    return;
+  }
   if (path === '/api/gallery-posted' && request.method === 'POST') {
     const payload = await readJson(request);
     if (!Array.isArray(payload.galleries) || payload.galleries.length < 1 || payload.galleries.length > 25 ||
@@ -547,7 +574,7 @@ async function route(request, response) {
 
 export function handleApiRequest(request, response) {
   const path = new URL(request.url, 'http://127.0.0.1').pathname;
-  if (!['/debug', '/api/config', '/api/config/cookie', '/api/gallery-posted', '/api/tag-translations', '/api/torrent-download', '/api/image-download', '/api/ex-cover', '/fetch', ...(quickLinksFile ? ['/api/quick-links'] : [])].includes(path)) return false;
+  if (!['/debug', '/api/config', '/api/config/cookie', '/api/gallery-posted', '/api/tag-translations', '/api/torrent-download', '/api/image-download', '/api/ex-cover', '/api/ntfy-notifications', '/fetch', ...(quickLinksFile ? ['/api/quick-links'] : [])].includes(path)) return false;
   route(request, response).catch(error => {
     if (response.writableEnded) return;
     if (response.headersSent) { response.destroy(error); return; }

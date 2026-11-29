@@ -1,0 +1,81 @@
+// [INPUT]: 使用合成查询链接、分页响应与 ntfy HTTP 响应。
+// [OUTPUT]: 验证订阅基准、去重、暂停和通知请求。
+// [POS]: 订阅收件箱数据层回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {addSubscriptions, applySubscriptionScans, readSubscriptionInbox, scanSubscription, subscriptionUrl} from '../src/lib/subscriptionInbox.js';
+import {publishNtfy, validateNtfySettings} from '../src/lib/ntfyNotifications.js';
+
+const first = 'https://e-hentai.org/?f_search=fixture';
+const second = 'https://exhentai.org/uploader/fixture';
+const empty = () => readSubscriptionInbox({getItem: () => null});
+const gallery = (id, host = 'e-hentai.org') => ({id: `/g/${id}/abc/`, url: `https://${host}/g/${id}/abc/`, title: `Fixture ${id}`});
+const batch = (...galleries) => ({galleries, limited: false});
+
+test('only source result URLs are accepted and pagination does not create duplicate subscriptions', () => {
+  const inbox = addSubscriptions(empty(), [first, `${first}&next=21`, `${second}/`, 'https://e-hentai.org/tag/fixture']);
+  assert.deepEqual(inbox.subscriptions.map(item => item.url), [first, second, 'https://e-hentai.org/tag/fixture']);
+  assert.equal(subscriptionUrl(`${first}&f_cats=5`), 'https://e-hentai.org/?f_cats=5&f_search=fixture');
+  for (const url of ['https://example.com/?f_search=fixture', 'https://e-hentai.org/g/12/abc/', 'https://user@e-hentai.org/', 'http://e-hentai.org/']) {
+    assert.throws(() => addSubscriptions(inbox, [url]), /链接无效/);
+  }
+});
+
+test('scans follow matching result pages and report the bounded window', async () => {
+  const page2 = `${first}&next=20`;
+  const page3 = `${first}&next=30`;
+  const calls = [];
+  const scanned = await scanSubscription(first, async url => {
+    calls.push(url);
+    return url === first ? {items: [gallery(1)], pages: {next: page2}} : {items: [gallery(1), gallery(2)], pages: {next: page3}};
+  }, 2);
+  assert.deepEqual(calls, [first, page2]);
+  assert.deepEqual(scanned.galleries, [gallery(1), gallery(2)]);
+  assert.equal(scanned.limited, true);
+  await assert.rejects(scanSubscription(first, async () => ({items: [], pages: {next: `${second}?next=1`}})), /改变了订阅条件/);
+  await assert.rejects(scanSubscription(first, async () => ({items: [], pages: {next: first}})), /重复/);
+});
+
+test('first scans set baselines and subsequent scans merge results across subscriptions', () => {
+  const initial = addSubscriptions(empty(), [first, second]);
+  const seeded = applySubscriptionScans(initial, new Map([[first, batch(gallery(1))], [second, batch(gallery(2))]]), 10);
+  assert.equal(seeded.added, 0);
+  const result = applySubscriptionScans(seeded.inbox, new Map([[first, batch(gallery(3), gallery(1))], [second, batch(gallery(3, 'exhentai.org'), gallery(2))]]), 20);
+  assert.equal(result.added, 1);
+  assert.deepEqual(result.inbox.entries[0].sources, [first, second]);
+  const entry = result.inbox.entries[0];
+  entry.read = true;
+  entry.later = true;
+  const repeated = applySubscriptionScans(result.inbox, new Map([[first, batch(gallery(1), gallery(3))]]), 30);
+  assert.equal(repeated.added, 0);
+  assert.equal(repeated.inbox.entries[0].read, true);
+  assert.equal(repeated.inbox.entries[0].later, true);
+  assert.equal(repeated.inbox.subscriptions[1].checkedAt, 20);
+  const paused = {...repeated.inbox, subscriptions: [{...repeated.inbox.subscriptions[0], paused: true}, repeated.inbox.subscriptions[1]]};
+  const skipped = applySubscriptionScans(paused, new Map([[first, batch(gallery(4))]]), 40);
+  assert.equal(skipped.added, 0);
+  assert.equal(skipped.inbox.subscriptions[0].checkedAt, 30);
+});
+
+test('ntfy receives one summary without gallery content and distinguishes auth and rate limits', async () => {
+  const settings = {topic: 'fixture-topic', token: 'tk_synthetic_test', enabled: true};
+  const click = 'https://gallery.example/?inbox=1';
+  await publishNtfy(settings, {count: 3, click}, async (url, options) => {
+    assert.equal(url, '/api/ntfy-notifications');
+    assert.equal(options.headers.Authorization, 'Bearer tk_synthetic_test');
+    assert.deepEqual(JSON.parse(options.body), {topic: settings.topic, count: 3});
+    return {ok: true};
+  });
+  await publishNtfy({...settings, token: ''}, {count: 3, click}, async (url, options) => {
+    assert.equal(url, 'https://ntfy.sh/');
+    assert.equal(options.headers.Authorization, undefined);
+    assert.equal(options.credentials, 'omit');
+    assert.deepEqual(JSON.parse(options.body), {topic: settings.topic, title: 'Gallery Lens', message: '订阅收件箱有 3 条新结果。', click});
+    return {ok: true};
+  });
+  await assert.rejects(publishNtfy(settings, {count: 0, click}, async () => ({status: 403})), /拒绝发送/);
+  await assert.rejects(publishNtfy(settings, {count: 0, click}, async () => ({status: 429})), /限流/);
+  assert.throws(() => validateNtfySettings({...settings, topic: '../another'}), /主题须为/);
+});
