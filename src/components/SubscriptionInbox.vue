@@ -33,7 +33,6 @@ const visibleEntries = computed(() => inbox.value.entries.filter(item => view.va
 const urlInput = ref('');
 const inputError = ref('');
 const messages = ref(null);
-const pendingEntryRemoval = ref(null);
 const clearDialog = ref(null);
 const refreshing = ref(false);
 const scanErrors = ref({});
@@ -128,8 +127,7 @@ async function changeEntries(id, action) {
 async function removeEntries(id = null) {
   try {
     await updateInbox(current => removeSubscriptionEntries(current, id));
-    pendingEntryRemoval.value = null;
-    clearDialog.value.close();
+    if (id === null) clearDialog.value.close();
     messages.value.show('action', id === null ? '已清空画廊更新。' : '已删除画廊更新。');
   } catch {
     messages.value.show('action', '无法删除画廊更新，请检查浏览器存储。', 'error');
@@ -310,11 +308,7 @@ onUnmounted(() => {
               <div class="inbox-entry-actions">
                 <button v-if="!item.read" type="button" class="inbox-text-button" @click="changeEntries(item.id, 'read')"><UiIcon name="check" :size="15" />标为已查看</button>
                 <button type="button" class="inbox-text-button" :aria-pressed="item.later" @click="changeEntries(item.id, 'later')"><UiIcon name="bookmark" :size="15" />{{ item.later ? '移出稍后看' : '稍后看' }}</button>
-                <button type="button" class="inbox-text-button" aria-label="删除画廊更新" title="删除画廊更新" :aria-expanded="pendingEntryRemoval === item.id" @click="pendingEntryRemoval = pendingEntryRemoval === item.id ? null : item.id"><UiIcon name="x" :size="16" /></button>
-                <div v-if="pendingEntryRemoval === item.id" class="inbox-remove-prompt" role="group" aria-label="确认删除画廊更新">
-                  <button type="button" class="inbox-text-button" @click="pendingEntryRemoval = null">取消</button>
-                  <button type="button" class="inbox-text-button" @click="removeEntries(item.id)">确认删除</button>
-                </div>
+                <button type="button" class="inbox-text-button" aria-label="删除画廊更新" title="删除画廊更新" @click="removeEntries(item.id)"><UiIcon name="x" :size="16" /></button>
               </div>
             </li>
           </ul>
@@ -449,7 +443,6 @@ onUnmounted(() => {
 .inbox-text-button[aria-pressed='true'] { color: var(--text-accent); background: var(--surface-selected); }
 .inbox-text-button:disabled { opacity: .5; cursor: default; }
 .inbox-feed-actions { margin-left: auto; display: flex; gap: 6px; }
-.inbox-remove-prompt { display: flex; gap: 4px; }
 .inbox-clear-dialog { width: min(410px, calc(100% - 32px)); padding: 22px; }
 .inbox-clear-dialog h2 { margin: 0; font-size: 18px; }
 .inbox-clear-dialog p { margin: 10px 0 20px; }

@@ -472,10 +472,16 @@ try {
   await monitoring.page.waitForURL(`${app}/subscriptions?view=later`);
   assert.deepEqual(monitoring.state.errors, []);
   await entry.getByRole('button', {name: '删除画廊更新'}).click();
-  await entry.getByRole('button', {name: '确认删除'}).click();
   await entry.waitFor({state: 'detached'});
+  await monitoring.page.locator('.page-messages').getByText('已删除画廊更新。', {exact: true}).waitFor();
   await inbox.getByRole('button', {name: '清空全部'}).click();
-  await monitoring.page.getByRole('button', {name: '确认清空'}).click();
+  const clearUpdates = monitoring.page.getByRole('dialog', {name: '清空全部画廊更新？'});
+  await clearUpdates.waitFor();
+  await clearUpdates.getByRole('button', {name: '取消', exact: true}).click();
+  await clearUpdates.waitFor({state: 'hidden'});
+  await inbox.getByRole('button', {name: '清空全部'}).waitFor();
+  await inbox.getByRole('button', {name: '清空全部'}).click();
+  await clearUpdates.getByRole('button', {name: '确认清空'}).click();
   await inbox.getByRole('button', {name: '清空全部'}).waitFor({state: 'hidden'});
   monitoring.state.failedSearches.clear();
   await refresh.click();
