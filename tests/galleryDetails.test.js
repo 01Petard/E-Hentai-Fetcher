@@ -1,5 +1,5 @@
 // [INPUT]: 使用合成画廊分页与浏览器缓存。
-// [OUTPUT]: 验证目录分页、原页转交和缓存范围。
+// [OUTPUT]: 验证目录分页、图片范围续载、原页转交和缓存范围。
 // [POS]: 详情页加载器的回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -152,6 +152,20 @@ test('a transferred catalog starts and ends at the exact source page boundaries'
   assert.equal(overview.imageStart, 21);
   assert.equal(images.at(-1).number, 40);
   assert.deepEqual(calls, [target, `${target}?p=1`]);
+});
+
+test('appending an image range reuses overlapping source pages and stops at the gallery end', async () => {
+  const calls = [];
+  const loader = createGalleryDetailsLoader({storage: storage(), parsePage: page => page, fetchPage: async url => {
+    const index = Number(new URL(url).searchParams.get('p'));
+    calls.push(index);
+    return fixture(index, 45);
+  }});
+  let gallery;
+  await loader.load({target: base, pageSize: 30, onOverview: value => {gallery = value;}});
+  const following = await loader.loadImages({gallery, start: 31, end: 45});
+  assert.deepEqual(following.map(image => image.number), Array.from({length: 15}, (_, index) => 31 + index));
+  assert.deepEqual(calls, [0, 1, 2]);
 });
 
 test('missing catalog entries produce a retryable failure rather than permanent silent placeholders', async () => {

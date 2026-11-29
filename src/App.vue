@@ -56,7 +56,7 @@ const settingsPanels = ref(null);
 const settingsSections = [
   { key: 'connection', label: '连接与账号', scope: '全站', icon: 'lock', description: '确认访问站点和 Cookie，开始浏览前先完成连接配置。' },
   { key: 'search', label: '搜索与展示', scope: '首页搜索', icon: 'search', description: '管理搜索分页、标签显示和常用快捷导航。' },
-  { key: 'gallery', label: '画廊浏览', scope: '详情与阅读窗', icon: 'image', description: '设置悬浮预览、阅读操作、浏览进度和图片预载入。' },
+  { key: 'gallery', label: '画廊浏览', scope: '详情与阅读窗', icon: 'image', description: '设置目录无缝浏览、悬浮预览、阅读操作、浏览进度和图片预载入。' },
   { key: 'general', label: '系统设置', scope: '所有页面', icon: 'settings', description: '调整界面主题、隐私保护和加载反馈。' },
   { key: 'maintenance', label: '数据维护', scope: '本机配置', icon: 'reset', description: '迁移使用偏好、管理标签数据库，或恢复默认配置。' },
 ];
@@ -472,6 +472,7 @@ function refreshLibrary() {
     recentReading.value = readGalleryLibrary(localStorage, recentReadingKey);
     const stored = JSON.parse(localStorage.getItem(preferencesKey));
     if (typeof stored?.immersiveSaveProgress === 'boolean') preferences.immersiveSaveProgress = stored.immersiveSaveProgress;
+    preferences.gallerySeamlessBrowse = typeof stored?.gallerySeamlessBrowse === 'boolean' ? stored.gallerySeamlessBrowse : defaultPreferences.gallerySeamlessBrowse;
   } catch { /* Keep the current preference. */ }
 }
 
@@ -516,6 +517,7 @@ function openSettings(view = 'settings') {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
     if (typeof saved?.immersivePreload === 'boolean') preferences.immersivePreload = saved.immersivePreload;
+    if (typeof saved?.gallerySeamlessBrowse === 'boolean') preferences.gallerySeamlessBrowse = saved.gallerySeamlessBrowse;
     if ([10, 20, 40, 60].includes(Number(saved?.immersivePreloadCount))) preferences.immersivePreloadCount = Number(saved.immersivePreloadCount);
     if ([0, 5, 10, 20].includes(Number(saved?.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
   } catch { /* Keep the current settings if storage is unavailable. */ }
@@ -1229,7 +1231,7 @@ onMounted(async () => {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
     if (saved && typeof saved === 'object') {
-      for (const key of ['onboardingSeen', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
+      for (const key of ['onboardingSeen', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'gallerySeamlessBrowse', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
         if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
       }
       if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
@@ -1663,6 +1665,11 @@ onUnmounted(() => {
 
               </section>
               <section v-show="settingsCategory === 'gallery'" class="settings-category" aria-label="画廊浏览设置">
+                <div class="settings-preference-group">
+                  <h4>图片目录</h4>
+                  <div class="feature-switch-setting"><label><input v-model="preferences.gallerySeamlessBrowse" type="checkbox" aria-describedby="gallery-seamless-hint" /> 无缝浏览</label></div>
+                  <p id="gallery-seamless-hint" class="settings-detail-note">滚动接近目录末尾时，自动把后续缩略图接到当前网格。</p>
+                </div>
                 <div class="settings-preference-group">
                   <h4>悬浮预览</h4>
                   <div class="loading-style-setting">

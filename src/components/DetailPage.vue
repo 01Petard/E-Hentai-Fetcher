@@ -1,14 +1,14 @@
 <!--
   [INPUT]: 使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、单图、收藏、续读和返回搜索入口。
+  [OUTPUT]: 提供画廊详情、目录分页和无缝续载，以及单图与续读入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef} from 'vue';
+import {computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch} from 'vue';
 import {galleryLink, imageLink, localGalleryUrl, localImageUrl, parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
 import {readTagCache, refreshTagTranslations} from '../lib/tagTranslations.js';
-import {createGalleryDetailsLoader, galleryCacheScopeKey, gallerySourcePageUrl} from '../lib/galleryDetails.js';
+import {createGalleryDetailsLoader, galleryCacheScopeKey, galleryImageRange, gallerySourcePageUrl} from '../lib/galleryDetails.js';
 import TorrentDialog from './TorrentDialog.vue';
 import UiIcon from './UiIcon.vue';
 import LoadingIndicator from './LoadingIndicator.vue';
@@ -17,7 +17,7 @@ import {displayImageUrl, readExEnabled, sourceOrigin, sourcePageUrl, sourceUrl} 
 import CatalogImagePreview from './CatalogImagePreview.vue';
 import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, toggleGalleryFavorite} from '../lib/galleryLibrary.js';
 import {readImmersiveProgress} from '../lib/immersiveProgress.js';
-import {preferencesKey} from '../lib/configuration.js';
+import {defaultPreferences, preferencesKey} from '../lib/configuration.js';
 
 const ImmersiveReader = defineAsyncComponent(() => import('./ImmersiveReader.vue'));
 const GalleryDownloadDialog = shallowRef(null);
@@ -37,6 +37,16 @@ const usingSourceCatalogSize = ref(false);
 const catalogSizes = computed(() => [...new Set([...defaultCatalogSizes, pageSize.value])].sort((a, b) => a - b));
 const columns = ref(10);
 const commentsCollapsed = ref(false);
+const seamlessBrowse = ref(defaultPreferences.gallerySeamlessBrowse);
+const catalogEnd = ref(0);
+const catalogTail = ref(null);
+const catalogHeading = ref(null);
+const commentsSection = ref(null);
+const appendingCatalog = ref(false);
+const appendCatalogError = ref('');
+const catalogAutoPaused = ref(false);
+let catalogObserver;
+let appendVersion = 0;
 const pageIndex = ref(0);
 const jumpOpen = ref(false);
 const jumpValue = ref('');
@@ -46,6 +56,7 @@ const immersiveOpen = ref(false);
 const resumePage = ref(1);
 const favorites = ref([]);
 const favoriteError = ref('');
+const downloadError = ref('');
 const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
 const fromSearch = new URLSearchParams(location.search).get('from') === 'search';
 const torrentDialog = ref(null);
@@ -132,11 +143,16 @@ const paginationItems = computed(() => {
   return items;
 });
 const tagCount = computed(() => data.value?.tags.reduce((sum, group) => sum + group.values.length, 0) || 0);
+const hasMoreCatalogImages = computed(() => catalogEnd.value > 0 && catalogEnd.value < data.value?.totalImages);
+const canAutoAppend = computed(() => seamlessBrowse.value && hasMoreCatalogImages.value && !loading.value && !appendingCatalog.value &&
+  !catalogError.value && !appendCatalogError.value && !catalogAutoPaused.value);
+const catalogRange = computed(() => catalogEnd.value && data.value
+  ? galleryImageRange(data.value.imageStart, catalogEnd.value, data.value.totalImages) : data.value?.imageRange);
 const gallerySlots = computed(() => {
-  const start = pageIndex.value * pageSize.value;
-  const count = data.value ? Math.max(0, Math.min(pageSize.value, data.value.totalImages - start)) : pageSize.value;
+  const start = data.value?.imageStart ?? pageIndex.value * pageSize.value + 1;
+  const end = catalogEnd.value || (data.value ? Math.min(data.value.totalImages, start + pageSize.value - 1) : start + pageSize.value - 1);
   const images = new Map(data.value?.images.map(image => [image.number, image]) || []);
-  return Array.from({length: count}, (_, index) => images.get(start + index + 1) || {number: start + index + 1});
+  return Array.from({length: Math.max(0, end - start + 1)}, (_, index) => images.get(start + index) || {number: start + index});
 });
 
 
@@ -189,17 +205,21 @@ const galleryLoader = createGalleryDetailsLoader({fetchPage: fetchSource, parseP
 
 async function openGalleryDownload() {
   const gallery = data.value;
+  downloadError.value = '';
   try {
     if (!GalleryDownloadDialog.value) GalleryDownloadDialog.value = (await import('./GalleryDownloadDialog.vue')).default;
     await nextTick();
     if (data.value?.source === gallery.source) galleryDownloadDialog.value?.open(gallery);
   } catch {
-    catalogError.value = '下载组件加载失败，请重新点击批量下载';
+    downloadError.value = '下载组件加载失败，请重新点击批量下载';
   }
 }
 
 async function load() {
   catalogPreview.value?.close();
+  cancelCatalogAppend();
+  catalogEnd.value = 0;
+  catalogAutoPaused.value = false;
   loadingStyle.value = readLoadingStyle();
   const version = ++requestVersion;
   const params = new URLSearchParams(window.location.search);
@@ -209,6 +229,7 @@ async function load() {
   if (!sameGallery) data.value = null;
   error.value = '';
   catalogError.value = '';
+  downloadError.value = '';
   source.value = target;
   if (!target) {
     error.value = '详情地址无效，请从搜索结果进入。';
@@ -233,6 +254,7 @@ async function load() {
           if (version !== requestVersion) return;
           pageSize.value = catalogSize;
           pageIndex.value = index;
+          catalogEnd.value = Math.min(overview.totalImages, overview.imageStart + catalogSize - 1);
           data.value = overview;
           refreshGalleryLibrary();
           if (params.get('read') === '1' && overview.totalImages > 0) {
@@ -257,6 +279,71 @@ async function load() {
     if (version === requestVersion) loading.value = false;
   }
 }
+
+async function appendCatalog() {
+  if (!seamlessBrowse.value || !hasMoreCatalogImages.value || loading.value || appendingCatalog.value || catalogError.value) return;
+  const version = ++appendVersion;
+  const gallery = data.value;
+  const start = catalogEnd.value + 1;
+  const end = Math.min(gallery.totalImages, start + pageSize.value - 1);
+  catalogAutoPaused.value = false;
+  appendingCatalog.value = true;
+  appendCatalogError.value = '';
+  try {
+    const images = await galleryLoader.loadImages({gallery, start, end});
+    if (version !== appendVersion || !images) return;
+    data.value = {...data.value, images: [...data.value.images, ...images]};
+    catalogEnd.value = end;
+  } catch (failure) {
+    if (version === appendVersion) appendCatalogError.value = failure.message || '后续图片加载失败';
+  } finally {
+    if (version === appendVersion) appendingCatalog.value = false;
+  }
+}
+
+function cancelCatalogAppend() {
+  ++appendVersion;
+  appendingCatalog.value = false;
+  appendCatalogError.value = '';
+}
+
+function syncSeamlessBrowse() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey));
+    seamlessBrowse.value = typeof saved?.gallerySeamlessBrowse === 'boolean' ? saved.gallerySeamlessBrowse : defaultPreferences.gallerySeamlessBrowse;
+  } catch { /* Keep the current catalog mode when storage is unavailable. */ }
+}
+
+function saveSeamlessBrowse() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(preferencesKey)) || {};
+    localStorage.setItem(preferencesKey, JSON.stringify({...stored, gallerySeamlessBrowse: seamlessBrowse.value}));
+  } catch { /* The current tab still uses the selected catalog mode. */ }
+}
+
+function jumpToComments() {
+  catalogAutoPaused.value = true;
+  cancelCatalogAppend();
+  commentsSection.value?.querySelector('summary')?.focus({preventScroll: true});
+  commentsSection.value?.scrollIntoView({block: 'start', behavior: 'instant'});
+}
+
+watch(seamlessBrowse, enabled => {
+  if (enabled || !data.value || kind !== 'gallery') return;
+  cancelCatalogAppend();
+  catalogAutoPaused.value = false;
+  const pageEnd = Math.min(data.value.totalImages, data.value.imageStart + pageSize.value - 1);
+  if (catalogEnd.value <= pageEnd) return;
+  catalogPreview.value?.close();
+  data.value = {...data.value, images: data.value.images.filter(image => image.number <= pageEnd)};
+  catalogEnd.value = pageEnd;
+}, {flush: 'sync'});
+
+watch([canAutoAppend, catalogTail], ([active, tail], [, previousTail]) => {
+  if (!catalogObserver) return;
+  if (previousTail) catalogObserver.unobserve(previousTail);
+  if (active && tail) catalogObserver.observe(tail);
+}, {flush: 'post'});
 
 function navigate(url) {
   if (!url) return;
@@ -364,12 +451,24 @@ function onKeydown(event) {
 
 function onCacheScopeChange(event) {
   if ([favoritesKey, preferencesKey, null].includes(event.key)) refreshGalleryLibrary();
+  if (event.key === preferencesKey || event.key === null) syncSeamlessBrowse();
   if (event.key !== galleryCacheScopeKey && event.key !== null) return;
   data.value = null;
   load();
 }
 
 onMounted(async () => {
+  syncSeamlessBrowse();
+  if (kind === 'gallery' && 'IntersectionObserver' in window) {
+    catalogObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        if (entry.target === catalogHeading.value) catalogAutoPaused.value = false;
+        if (entry.target === catalogTail.value && canAutoAppend.value) void appendCatalog();
+      }
+    }, {rootMargin: '0px 0px 480px 0px'});
+    if (catalogHeading.value) catalogObserver.observe(catalogHeading.value);
+  }
   window.addEventListener('popstate', onPopState);
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('storage', onCacheScopeChange);
@@ -397,6 +496,8 @@ onMounted(async () => {
 });
 onUnmounted(() => {
   requestVersion++;
+  ++appendVersion;
+  catalogObserver?.disconnect();
   spriteObserver.disconnect();
   metadataObserver.disconnect();
   window.removeEventListener('popstate', onPopState);
@@ -437,6 +538,7 @@ onUnmounted(() => {
                 <UiIcon name="download" :size="14"/>
                 批量下载
               </button>
+              <span v-if="downloadError" role="alert">{{ downloadError }}</span>
               <button v-if="data.torrentUrl" class="torrent-link" type="button" @click="torrentDialog.open(data)">
                 <UiIcon :size="14" name="download"/>
                 下载种子
@@ -485,14 +587,14 @@ onUnmounted(() => {
           </div>
         </section>
         <section class="detail-section detail-catalog" :aria-busy="loading">
-          <div class="detail-section-heading">
+          <div ref="catalogHeading" class="detail-section-heading">
             <div class="detail-catalog-title">
-              <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ data.imageRange }}</small></h2>
+              <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ catalogRange }}</small></h2>
               <div v-if="data" class="detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
                 <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
               </select></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
                 <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
-              </select></label></div>
+              </select></label><label class="detail-seamless-toggle"><input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览</label></div>
             </div>
             <div v-if="data" class="detail-gallery-controls">
               <nav class="detail-pages" aria-label="图片目录分页">
@@ -503,6 +605,7 @@ onUnmounted(() => {
                 </template>
                 <button type="button" :disabled="pageIndex >= totalPages - 1" @click="navigateGallery(pageIndex + 1)">下一页</button>
               </nav>
+              <button v-if="seamlessBrowse && hasMoreCatalogImages" type="button" class="settings-action-button" @click="jumpToComments">查看评论</button>
               <div v-if="jumpOpen" id="gallery-page-jump" class="detail-page-jump">
                 <form @submit.prevent="submitPageJump">
                   <label class="sr-only" for="gallery-jump-page">跳转到第几页</label>
@@ -545,9 +648,14 @@ onUnmounted(() => {
             </div>
           </div>
           <p v-else>本页没有可显示的图片缩略图。</p>
+          <div v-if="seamlessBrowse && hasMoreCatalogImages && !loading && !catalogError" ref="catalogTail" class="detail-catalog-tail">
+            <p v-if="appendCatalogError" class="detail-catalog-error" role="alert">{{ appendCatalogError }} <button type="button" @click="appendCatalog">重试加载更多图片</button></p>
+            <p v-else-if="appendingCatalog" role="status">正在加载后续图片…</p>
+            <button v-else type="button" class="settings-action-button" @click="appendCatalog">加载更多图片</button>
+          </div>
           <CatalogImagePreview ref="catalogPreview" :fetch-source="fetchSource" :loading-style="loadingStyle"/>
         </section>
-        <details v-if="data" class="detail-section detail-comments" :open="!commentsCollapsed" @toggle="updateCommentsCollapsed">
+        <details v-if="data" ref="commentsSection" class="detail-section detail-comments" :open="!commentsCollapsed" @toggle="updateCommentsCollapsed">
           <summary><span class="detail-comments-title">评论 <small>{{ data.comments.length }} 条</small></span><span class="detail-comments-toggle">{{ commentsCollapsed ? '展开' : '收起' }}</span>
           </summary>
           <div v-if="data.comments.length" class="detail-comment-list">

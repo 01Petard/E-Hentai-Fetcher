@@ -2105,6 +2105,23 @@
     gap: 10px
 }
 
+.detail-gallery-settings .detail-seamless-toggle {
+    padding-inline: 10px;
+    cursor: pointer
+}
+
+.detail-seamless-toggle input { accent-color: var(--focus, #4d9f78); }
+
+.detail-catalog-tail {
+    display: grid;
+    justify-items: center;
+    margin-top: 14px;
+    color: var(--text-secondary, #52665a);
+    font-size: 13px
+}
+
+.detail-catalog-tail p { margin: 0; }
+
 .detail-catalog .detail-image-card {
     position: relative;
     border-color: var(--border, #e0e9e5);

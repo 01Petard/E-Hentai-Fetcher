@@ -1,5 +1,5 @@
 // [INPUT]: 接收画廊地址、可选的源站目录页和详情代理。
-// [OUTPUT]: 缓存详情响应，按目录页范围合并缩略图。
+// [OUTPUT]: 缓存详情响应，按图片范围加载目录缩略图，并生成范围文案。
 // [POS]: 详情页的目录分页与缓存。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -20,6 +20,10 @@ function currentScope() {
 export function invalidateGalleryDetails() {
   try { browserStorage('localStorage')?.setItem(galleryCacheScopeKey, crypto.randomUUID()); } catch { /* Storage may be disabled. */ }
   try { browserStorage('sessionStorage')?.removeItem(storageKey); } catch { /* Memory caches check the scope too. */ }
+}
+
+export function galleryImageRange(start, end, total) {
+  return total ? `第 ${start} 张到第 ${end} 张 · 共 ${total} 张` : '共 0 张';
 }
 
 export function gallerySourcePageUrl(base, index) {
@@ -92,30 +96,39 @@ export function createGalleryDetailsLoader({fetchPage, parsePage, storage = brow
     const index = Math.min(Number.isSafeInteger(requested) && requested >= 0 ? requested : 0, Math.max(0, Math.ceil(total / catalogSize) - 1));
     const start = index * catalogSize;
     const end = Math.min(total, start + catalogSize);
-    onOverview({...first, source: base, images: [], totalImages: total, imageStart: start + 1, imageRange: total ? `第 ${start + 1} 张到第 ${end} 张 · 共 ${total} 张` : '共 0 张'}, index, catalogSize);
-    const firstPage = Math.floor(start / sourceSize);
-    const lastPage = Math.floor(Math.max(start, end - 1) / sourceSize);
-    if (lastPage >= first.sourcePageCount) throw new Error('源站分页页码与图片总数不一致');
+    const overview = {...first, source: base, sourcePageSize: sourceSize, images: [], totalImages: total, imageStart: start + 1, imageRange: galleryImageRange(start + 1, end, total)};
+    onOverview(overview, index, catalogSize);
+    if (end > start) await loadImages({gallery: overview, start: start + 1, end, onImages});
+  }
+
+  async function loadImages({gallery, start, end, onImages}) {
+    const loadScope = scope();
+    const {source, sourcePageSize, sourcePageCount} = gallery;
+    const firstPage = Math.floor((start - 1) / sourcePageSize);
+    const lastPage = Math.floor((end - 1) / sourcePageSize);
+    if (lastPage >= sourcePageCount) throw new Error('源站分页页码与图片总数不一致');
     const images = new Map();
+    const sorted = () => [...images.values()].sort((a, b) => a.number - b.number);
     const results = await Promise.allSettled(Array.from({length: lastPage - firstPage + 1}, async (_, offset) => {
       const sourcePage = firstPage + offset;
-      const parsed = sourcePage === 0 ? first : await page(gallerySourcePageUrl(base, sourcePage));
+      const parsed = await page(gallerySourcePageUrl(source, sourcePage));
       if (loadScope !== scope()) return;
       for (const image of parsed.images) {
-        if (image.number > start && image.number <= end) images.set(image.number, image);
+        if (image.number >= start && image.number <= end) images.set(image.number, image);
       }
-      onImages([...images.values()].sort((a, b) => a.number - b.number));
+      onImages?.(sorted());
     }));
     if (loadScope !== scope()) return;
     const failure = results.find(result => result.status === 'rejected');
     if (failure) throw failure.reason;
-    if (images.size !== end - start) {
-      for (let sourcePage = firstPage; sourcePage <= lastPage; sourcePage++) pages.delete(gallerySourcePageUrl(base, sourcePage));
+    if (images.size !== end - start + 1) {
+      for (let sourcePage = firstPage; sourcePage <= lastPage; sourcePage++) pages.delete(gallerySourcePageUrl(source, sourcePage));
       try { storage?.setItem(storageKey, JSON.stringify({scope: activeScope, pages: [...pages]})); }
       catch { /* Retry can still bypass the incomplete memory entries. */ }
       throw new Error('部分图片目录未能加载，请重试');
     }
+    return sorted();
   }
 
-  return {load};
+  return {load, loadImages};
 }

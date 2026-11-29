@@ -11,6 +11,7 @@
     "relativeTime": true,
     "autoUpdate": true,
     "updateHours": 24,
+    "gallerySeamlessBrowse": true,
     "immersivePreload": true,
     "immersivePreloadCount": 20,
     "immersivePreloadBeforeCount": 10,

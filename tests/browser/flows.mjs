@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证订阅收件箱、上手教程、搜索返回、书库、诊断与触屏阅读。
+// [OUTPUT]: 验证目录续载、订阅收件箱、上手教程、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -27,10 +27,12 @@ const results = (target, newResult) => {
   const rows = ids.map(id => `<tr><td><img src="https://ehgt.org/cover/${id}.svg"></td><td><div class="gl3e"><div>6 pages</div></div><div class="gl4e"><a href="${galleryUrl(id, target.hostname)}"><span class="glink">Fixture ${id}</span></a></div></td></tr>`);
   return `<div class="searchtext"><p>Found 50 results</p></div><div class="searchnav">${(target.searchParams.has('next') ? nav.slice(0, 2) : nav.slice(2)).join('')}</div><table class="itg glte">${rows.join('')}</table>`;
 };
-const gallery = target => {
+const gallery = (target, total = 6) => {
   const id = target.pathname.split('/')[2];
-  const pages = Array.from({length: 6}, (_, i) => `<a href="${target.origin}/s/abc/${id}-${i + 1}"><div title="Page ${i + 1}: test" style="width:80px;height:120px;background-image:url(https://ehgt.org/sprite.svg)"></div></a>`);
-  return `<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><p class="gpc">Showing 1 - 6 of 6 images</p><div id="gdt">${pages.join('')}</div>`;
+  const start = Number(target.searchParams.get('p') || 0) * 20 + 1;
+  const end = Math.min(total, start + 19);
+  const pages = Array.from({length: end - start + 1}, (_, i) => `<a href="${target.origin}/s/abc/${id}-${start + i}"><div title="Page ${start + i}: test" style="width:80px;height:120px;background-image:url(https://ehgt.org/sprite.svg)"></div></a>`);
+  return `<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><p class="gpc">Showing ${start} - ${end} of ${total} images</p><div id="gdt">${pages.join('')}</div>`;
 };
 
 async function fixture(options, {seen = true, configured = true} = {}) {
@@ -39,6 +41,8 @@ async function fixture(options, {seen = true, configured = true} = {}) {
   state.pushes = [];
   state.pushStatus = 200;
   state.failedSearches = new Set();
+  state.catalogFailures = new Set();
+  state.catalogTotal = 6;
   await context.addInitScript(({privacy, seen}) => {
     if (localStorage.getItem('gallery-lens.preferences')) return;
     localStorage.setItem('gallery-lens.preferences', JSON.stringify({privacyMode: privacy, immersiveSaveProgress: true, immersivePreload: false, onboardingSeen: seen}));
@@ -57,7 +61,10 @@ async function fixture(options, {seen = true, configured = true} = {}) {
       if (url.pathname !== '/fetch') return route.continue();
       const target = new URL(route.request().postDataJSON().url);
       state.requests.push(target);
-      if (target.pathname.startsWith('/g/')) return json({status: 200, body: gallery(target)});
+      if (target.pathname.startsWith('/g/')) {
+        if (state.catalogFailures.delete(target.searchParams.get('p'))) return json({status: 503, body: ''});
+        return json({status: 200, body: gallery(target, state.catalogTotal)});
+      }
       if (target.pathname.startsWith('/s/')) {
         const number = Number(target.pathname.split('-').at(-1));
         if (state.pageFailures.delete(number)) return json({status: 503, body: ''});
@@ -370,6 +377,55 @@ try {
   assert.deepEqual(monitoring.state.errors, []);
   console.log('PASS subscription link import, baselines, deduplication, pause, partial failures, unread, later and ntfy retry');
   await monitoring.context.close();
+
+  const catalog = await fixture({viewport: {width: 1280, height: 500}});
+  catalog.state.catalogTotal = 53;
+  catalog.state.catalogFailures.add('1');
+  await catalog.context.addInitScript(() => {
+    localStorage.setItem('gallery-lens.gallery-columns', '6');
+  });
+  await catalog.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(72))}`);
+  const directory = catalog.page.locator('.detail-catalog');
+  const tiles = directory.locator('.detail-image-card');
+  const seamless = directory.getByRole('checkbox', {name: '无缝浏览'});
+  const tail = directory.locator('.detail-catalog-tail');
+  await tiles.nth(19).getByRole('link').waitFor();
+  assert.equal(await seamless.isChecked(), true);
+  await tail.evaluate(element => element.scrollIntoView({block: 'end'}));
+  await directory.getByRole('button', {name: '重试加载更多图片'}).waitFor();
+  assert.equal(await tiles.count(), 20);
+  assert.equal(await tiles.nth(0).locator('.detail-image-number').innerText(), '1');
+  await directory.getByRole('button', {name: '重试加载更多图片'}).click();
+  await tiles.nth(20).getByRole('link').waitFor();
+  assert.match(await directory.locator('.detail-catalog-title small').innerText(), /第 1 张到第 40 张/);
+  const previous = await tiles.nth(19).boundingBox();
+  const following = await tiles.nth(20).boundingBox();
+  assert.equal(previous.y, following.y);
+  assert.ok(following.x > previous.x);
+  await tail.evaluate(element => element.scrollIntoView({block: 'end'}));
+  await tiles.nth(52).getByRole('link').waitFor();
+  assert.equal(await tail.count(), 0);
+  assert.deepEqual(await tiles.locator('.detail-image-number').allTextContents(), Array.from({length: 53}, (_, index) => String(index + 1)));
+  assert.match(await directory.locator('.detail-catalog-title small').innerText(), /第 1 张到第 53 张/);
+  await seamless.uncheck();
+  assert.equal(await tiles.count(), 20);
+  assert.match(await directory.locator('.detail-catalog-title small').innerText(), /第 1 张到第 20 张/);
+  await directory.getByRole('button', {name: '下一页'}).click();
+  await tiles.nth(0).getByRole('link').waitFor();
+  assert.equal(await tiles.nth(0).locator('.detail-image-number').innerText(), '21');
+  assert.equal(await tiles.count(), 20);
+  await catalog.page.reload();
+  assert.equal(await seamless.isChecked(), false);
+  await seamless.check();
+  await directory.getByRole('button', {name: '查看评论'}).click();
+  assert.equal(await catalog.page.locator('.detail-comments summary').evaluate(element => element === document.activeElement), true);
+  assert.equal(await tiles.count(), 20);
+  await tail.getByRole('button', {name: '加载更多图片'}).click();
+  await tiles.nth(32).getByRole('link').waitFor();
+  assert.equal(await tiles.nth(32).locator('.detail-image-number').innerText(), '53');
+  assert.deepEqual(catalog.state.errors, []);
+  await catalog.context.close();
+  console.log('PASS seamless catalog default, retry, same-row append, end, pagination, persistence and comments shortcut');
 } finally {
   try { await browser?.close(); }
   finally { await new Promise(resolve => server.httpServer.close(resolve)); }

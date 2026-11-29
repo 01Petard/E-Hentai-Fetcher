@@ -5,7 +5,7 @@
 - `browser/` 在真实浏览器中验证核心使用流程。
 - `configuration.test.js` 验证偏好、配置兼容与导入导出。
 - `configurationQuickLinks.test.js` 验证服务端快捷导航持久化。
-- `galleryDetails.test.js` 验证详情分页和请求缓存。
+- `galleryDetails.test.js` 验证详情分页、图片范围续载和请求缓存。
 - `galleryDownload.test.js` 验证下载范围、重试和归档。
 - `galleryFetch.test.js` 验证搜索代理的连接复用、响应契约和会话错误码。
 - `galleryJourney.test.js` 验证本机书库和搜索返回状态。

@@ -79,6 +79,21 @@ test('onboarding defaults to unseen for legacy files and survives configuration 
   assert.equal(snapshot(store).preferences.onboardingSeen, true);
 });
 
+test('seamless catalog browsing defaults to enabled and a disabled preference survives import', () => {
+  const store = storage();
+  initializeConfiguration(store);
+  const config = snapshot(store);
+  assert.equal(config.preferences.gallerySeamlessBrowse, true);
+  delete config.preferences.gallerySeamlessBrowse;
+  assert.equal(normalizeConfiguration(config).preferences.gallerySeamlessBrowse, true);
+  config.preferences.gallerySeamlessBrowse = false;
+  writeConfiguration(store, config);
+  initializeConfiguration(store);
+  assert.equal(snapshot(store).preferences.gallerySeamlessBrowse, false);
+  config.preferences.gallerySeamlessBrowse = 'false';
+  assert.throws(() => writeConfiguration(store, config));
+});
+
 test('invalid files are rejected before any settings are written', () => {
   const store = storage();
   initializeConfiguration(store);
