@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收画廊目录、图片请求和本机阅读偏好。
-  [OUTPUT]: 提供翻页、失败页重试和阅读进度。
+  [OUTPUT]: 提供翻页、失败页重试、窄屏单页和阅读进度。
   [POS]: 详情页的沉浸阅读窗口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -33,6 +33,8 @@ const imageSnap = ref(false);
 const cacheStats = ref(getImmersiveCacheStats());
 const total = computed(() => props.gallery.totalImages);
 const pageCount = computed(() => pages.value.length || 1);
+const narrowScreen = window.matchMedia('(max-width: 760px)');
+const singlePage = ref(narrowScreen.matches);
 const sourcePages = new Map();
 const imagePages = new Map();
 const backStack = [];
@@ -45,6 +47,7 @@ let progressDragging = false;
 let preloadVersion = 0;
 let unsubscribeCache;
 let queuedTurns = 0;
+let pendingTurn;
 
 function sourcePageUrl(index) {
   const url = new URL(props.gallery.source);
@@ -112,6 +115,7 @@ async function show(number, navigation = '', retryCompanion = false) {
   preloadVersion++;
   cancelPendingImmersiveImages();
   const target = Math.max(1, Math.min(total.value, number));
+  pendingTurn = {number: target, navigation, retryCompanion};
   failedPage.value = null;
   pending.value = true;
   let changed = false;
@@ -119,7 +123,7 @@ async function show(number, navigation = '', retryCompanion = false) {
     const left = retryCompanion ? pages.value[0] : await imageAt(target);
     const rightNumber = target + 1;
     if (current !== version) return;
-    const companion = rightNumber <= total.value && !isWide(left)
+    const companion = !singlePage.value && rightNumber <= total.value && !isWide(left)
       ? imageAt(rightNumber).then(page => isWide(page) ? null : prepareImage(page, rightNumber)).catch(() => false)
       : null;
     const prepared = [retryCompanion ? left : await prepareImage(left, target)];
@@ -145,6 +149,7 @@ async function show(number, navigation = '', retryCompanion = false) {
   } finally {
     if (current === version) {
       pending.value = false;
+      pendingTurn = null;
       if (changed && failedPage.value) queuedTurns = 0;
       if (changed && !failedPage.value && !queuedTurns) void warmNearby();
       if (changed && !failedPage.value && queuedTurns) {
@@ -164,6 +169,21 @@ async function show(number, navigation = '', retryCompanion = false) {
 function retryPage() {
   const {number, navigation, retryCompanion} = failedPage.value;
   void show(number, navigation, retryCompanion);
+}
+
+function onReaderWidthChange(event) {
+  singlePage.value = event.matches;
+  const turn = pendingTurn || failedPage.value;
+  if (turn && !turn.retryCompanion) void show(turn.number, turn.navigation);
+  else if (pages.value.length) void show(first.value, '', true);
+}
+
+function tapReader(event) {
+  if (!singlePage.value || event.detail === 0 || settingsOpen.value) return;
+  const {left, width} = event.currentTarget.getBoundingClientRect();
+  if (event.clientX < left + width * 0.4) previousPage();
+  else if (event.clientX > left + width * 0.6) nextPage();
+  else revealControls();
 }
 
 async function warmNearby() {
@@ -321,6 +341,7 @@ onMounted(async () => {
   document.body.style.overflow = 'hidden';
   window.addEventListener('keydown', onKeydown, true);
   document.addEventListener('fullscreenchange', onFullscreenChange);
+  narrowScreen.addEventListener('change', onReaderWidthChange);
   window.addEventListener('pagehide', onPageHide);
   await nextTick();
   dialog.value?.focus();
@@ -343,6 +364,7 @@ onUnmounted(() => {
   document.body.style.overflow = previousOverflow;
   window.removeEventListener('keydown', onKeydown, true);
   document.removeEventListener('fullscreenchange', onFullscreenChange);
+  narrowScreen.removeEventListener('change', onReaderWidthChange);
   window.removeEventListener('pagehide', onPageHide);
 });
 </script>
@@ -374,7 +396,7 @@ onUnmounted(() => {
         </header>
         <div class="immersive-stage">
           <button class="immersive-turn" type="button" aria-label="向左翻页" :disabled="first === 1" :inert="fullscreen && !controlsVisible" @click="previousPage">‹</button>
-          <div class="immersive-spread" :class="{'immersive-spread-single': pageCount === 1, 'immersive-spread-snapped': imageSnap && pageCount === 2}">
+          <div class="immersive-spread" :class="{'immersive-spread-single': pageCount === 1, 'immersive-spread-snapped': imageSnap && pageCount === 2}" @click="tapReader">
             <div v-for="(page, slot) in pages" :key="first + slot" class="immersive-page">
               <img :src="page.displayUrl" :alt="`第 ${first + slot} 页`" referrerpolicy="no-referrer" fetchpriority="high"/>
               <span class="immersive-page-number">{{ first + slot }} / {{ total }}</span>
@@ -385,7 +407,7 @@ onUnmounted(() => {
         </div>
         <Transition name="immersive-hint">
           <div v-if="hintVisible" class="immersive-hint" role="status">
-            <span><kbd>←</kbd> 上一页</span><span><kbd>→</kbd> / <kbd>空格</kbd> 下一页</span><span><kbd>Esc</kbd> 关闭</span><span>拖动进度条跳转</span></div>
+            <span v-if="singlePage">轻点左侧或右侧翻页</span><template v-else><span><kbd>←</kbd> 上一页</span><span><kbd>→</kbd> / <kbd>空格</kbd> 下一页</span><span><kbd>Esc</kbd> 关闭</span></template><span>拖动进度条跳转</span></div>
         </Transition>
         <footer class="immersive-footer" :inert="fullscreen && !controlsVisible">
           <p v-if="failedPage" class="immersive-error" role="alert">第 {{ failedPage.page }} 页加载失败。

@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证搜索返回、阅读重试、书库、连接诊断、保存搜索。
+// [OUTPUT]: 验证搜索返回、阅读重试、书库、连接诊断、保存搜索、触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -160,6 +160,43 @@ try {
   assert.deepEqual(state.errors, []);
   console.log('PASS connection success, empty results, missing cookie, rejected session, outage, parser failure and site switch');
   await context.close();
+
+  const mobile = await fixture({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  await mobile.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(5))}`);
+  await mobile.page.getByRole('button', {name: '沉浸式浏览'}).tap();
+  const image = mobile.page.locator('.immersive-page img');
+  await image.waitFor();
+  assert.equal(await image.count(), 1);
+  assert.equal(await image.getAttribute('alt'), '第 1 页');
+  assert.match(await image.evaluate(element => getComputedStyle(element).filter), /blur/);
+  const box = await image.boundingBox();
+  const x = Math.floor(box.x + box.width * 0.76);
+  const y = Math.floor(box.y + box.height * 0.45);
+  const touch = await mobile.context.newCDPSession(mobile.page);
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+  await mobile.page.waitForFunction(() => document.querySelector('.immersive-page img')?.hasAttribute('data-privacy-touch'));
+  assert.equal(await image.evaluate(element => getComputedStyle(element).filter), 'none');
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  assert.match(await image.evaluate(element => getComputedStyle(element).filter), /blur/);
+  assert.equal(await image.getAttribute('alt'), '第 1 页');
+  await mobile.page.touchscreen.tap(x, y);
+  await mobile.page.getByRole('img', {name: '第 2 页'}).waitFor();
+  assert.equal(await image.count(), 1);
+  await mobile.page.touchscreen.tap(Math.floor(box.x + box.width * 0.25), y);
+  await mobile.page.getByRole('img', {name: '第 1 页'}).waitFor();
+  await mobile.page.getByRole('button', {name: '沉浸式浏览配置', exact: true}).tap();
+  const readerSettings = mobile.page.getByRole('dialog', {name: '沉浸式浏览配置', exact: true});
+  await readerSettings.getByLabel('保存浏览进度').uncheck();
+  await readerSettings.getByRole('button', {name: '关闭配置'}).tap();
+  await mobile.page.touchscreen.tap(x, y);
+  await mobile.page.getByRole('img', {name: '第 2 页'}).waitFor();
+  assert.equal(await mobile.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.recent-reading'))[0].page), 1);
+  await mobile.page.goto(app);
+  await mobile.page.locator('article.gallery-item').first().waitFor();
+  assert.equal(await mobile.page.getByLabel('本机书库').count(), 0);
+  assert.deepEqual(mobile.state.errors, []);
+  console.log('PASS narrow single page, right/left taps, touch privacy and disabled persistent reading history');
+  await mobile.context.close();
 
 } finally {
   try { await browser?.close(); }

@@ -1,3 +1,7 @@
+/* [INPUT]: 使用图库详情与阅读器的结构和主题变量。
+ * [OUTPUT]: 提供目录、详情和沉浸阅读的响应式样式。
+ * [POS]: 详情页及其阅读界面。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 .detail-shell {
     min-height: 100vh;
     background: var(--page-bg, #f5f5f1)
@@ -1561,11 +1565,12 @@
     }
 
     .immersive-spread {
-        gap: 4px
+        gap: 4px;
+        touch-action: manipulation;
     }
 
     .immersive-turn {
-        width: 34px;
+        width: 44px;
         height: 46px;
         font-size: 30px;
         background: #151922aa

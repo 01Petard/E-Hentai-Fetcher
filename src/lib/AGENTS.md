@@ -13,7 +13,7 @@
 - `parseDetails.js` 解析画廊详情和单图详情，生成本地阅读链接。
 - `parseGallery.js` 解析源站搜索结果、标签和分页游标。
 - `parseTorrents.js` 从源站页面提取种子列表。
-- `privacyMode.js` 提供浏览器内的共享隐私状态。
+- `privacyMode.js` 提供共享隐私状态和触屏按住显示。
 - `search.js` 验证高级筛选并生成源站查询地址。
 - `searchConnection.js` 调用搜索代理，区分会话、连接和页面格式错误。
 - `searchResults.js` 缓存源页并沿游标聚合首页分页。

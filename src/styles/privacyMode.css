@@ -1,7 +1,19 @@
-/* Cover images, readers, teleported previews and sprite-based catalog thumbnails. */
+/* [INPUT]: 使用隐私模式与图片的临时显示状态。
+ * [OUTPUT]: 在桌面和触屏上应用模糊及临时显示样式。
+ * [POS]: 首页、详情、目录和阅读器共享的隐私样式。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 .privacy-mode img, .privacy-mode .detail-sprite { filter: blur(16px); }
 .privacy-mode img[data-privacy-revealed],
-.privacy-mode .catalog-preview-sprite[data-privacy-revealed] { filter: none; }
+.privacy-mode .catalog-preview-sprite[data-privacy-revealed],
+.privacy-mode [data-privacy-touch],
+.privacy-mode [data-privacy-touch] .detail-sprite { filter: none; }
+
+@media (any-pointer: coarse) {
+    .privacy-mode img, .privacy-mode .detail-sprite-frame {
+        -webkit-touch-callout: none;
+        user-select: none;
+    }
+}
 
 @keyframes privacy-reveal {
     to { filter: none; }
