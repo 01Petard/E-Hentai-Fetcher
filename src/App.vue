@@ -161,6 +161,10 @@ const settingsDialog = ref(null);
 const onboardingOpen = ref(false);
 const subscriptionInbox = ref(null);
 const inboxUnread = ref(0);
+const handoffMessage = ref('');
+let handoffMessageTimer;
+let pendingHandoffText = false;
+let pendingHandoffMessage = false;
 const previewSourceOptions = [{value: false, label: '缩略图'}, {value: true, label: '低保真图'}];
 const searchPageSizeOptions = searchPageSizes.map(value => ({value, label: `${value} 条`}));
 const resultsHeading = ref(null);
@@ -406,6 +410,7 @@ async function acceptSuggestion(entry) {
 }
 
 function searchInputChanged(event) {
+  pendingHandoffText = false;
   inputError.value = '';
   searchCaret.value = event.target.selectionStart ?? searchText.value.length;
   suggestionOpen.value = true;
@@ -1005,6 +1010,18 @@ async function runSearch(url, targetIndex = null, options = {}) {
       return;
     }
     const {items, pages, total, approximate, sources} = batch;
+    if (handoff && !append && target === handoff.url) {
+      if (pendingHandoffText) {
+        searchText.value = sources[0].page.searchText ?? searchText.value;
+        pendingHandoffText = false;
+      }
+      if (pendingHandoffMessage) {
+        pendingHandoffMessage = false;
+        const site = handoff.hostname === 'exhentai.org' ? 'ExHentai' : 'E-Hentai';
+        handoffMessage.value = `已从 ${site} 打开搜索结果。`;
+        handoffMessageTimer = window.setTimeout(() => { handoffMessage.value = ''; }, 3000);
+      }
+    }
     visitedSearchPages.push(...sources.map(source => source.url));
     pageIndex.value = !pages.prev ? 0 : targetIndex ?? (!pages.next && total ? Math.ceil(total / size) - 1 : null);
     if (previous) {
@@ -1065,6 +1082,9 @@ function goHome() {
 }
 
 function clearSearchHandoff() {
+  pendingHandoffText = pendingHandoffMessage = false;
+  handoffMessage.value = '';
+  window.clearTimeout(handoffMessageTimer);
   searchHandoff.value = null;
   handoffError.value = '';
   const current = new URL(location.href);
@@ -1089,6 +1109,7 @@ function isPageReload() {
 }
 
 function submitSearch() {
+  pendingHandoffText = pendingHandoffMessage = false;
   inputError.value = '';
   suggestionOpen.value = false;
   tagPopover.value = null;
@@ -1270,6 +1291,8 @@ onMounted(async () => {
   if (linkedSearch && !resumeTransfer) {
     searchHandoff.value = linkedSearch;
     searchText.value = linkedSearch.searchText;
+    pendingHandoffText = true;
+    pendingHandoffMessage = !returningToSearch && !pageReload;
     Object.assign(filters, linkedSearch.filters);
     activeQuickLink.value = '';
     requestUrl.value = linkedSearch.url;
@@ -1289,7 +1312,7 @@ onMounted(async () => {
   void configRequest.then(async () => {
     if (disposed) return;
     if (!searchReturn || !cookieConfigured.value || requestUrl.value !== searchReturn.requestUrl) {
-      void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {force: pageReload, direction: pageDirection.value});
+      void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {force: pageReload || (pendingHandoffText && !searchText.value), direction: pageDirection.value});
       return;
     }
     firstPageIndex.value = searchReturn.firstPageIndex;
@@ -1337,6 +1360,7 @@ onUnmounted(() => {
   ++tagIndexVersion;
   unsubscribeImmersiveCache?.();
   window.clearInterval(maintenanceTimer);
+  window.clearTimeout(handoffMessageTimer);
   document.removeEventListener('pointerdown', closeTagPopoverOnOutsideClick);
   window.removeEventListener('resize', closeTagPopover);
   window.removeEventListener('pagehide', saveSearchSession);
@@ -1395,10 +1419,6 @@ onUnmounted(() => {
         </form>
         <p v-if="inputError" id="search-validation" class="search-validation" role="alert"><UiIcon name="alert" :size="15" />{{ inputError }}</p>
         <p v-if="handoffError" class="search-validation" role="alert">{{ handoffError }}</p>
-        <p v-else-if="searchHandoff" class="filter-hint">
-          已从 {{ searchHandoff.hostname === 'exhentai.org' ? 'ExHentai' : 'E-Hentai' }} 打开搜索结果。
-          <span v-if="searchHandoff.extras.length" :title="searchHandoff.extras.map(([key, value]) => key + '=' + value).join(' · ')">已保留 {{ searchHandoff.extras.length }} 项源站额外条件。</span>
-        </p>
         <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
           <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
           <div class="quick-search-list">
@@ -1568,6 +1588,7 @@ onUnmounted(() => {
     </footer>
 
     <TorrentDialog ref="torrentDialog"/>
+    <div class="handoff-notification" role="status"><p v-if="handoffMessage"><UiIcon name="check" :size="17" />{{ handoffMessage }}</p></div>
     <SubscriptionInbox ref="subscriptionInbox" @unread="inboxUnread = $event" />
     <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" />
 

@@ -32,7 +32,10 @@ function listing(target) {
     return `<a id="u${key}" href="${destination.href.replaceAll('&', '&amp;')}">${key}</a>`;
   });
   const rows = [1, 2, 3].map(index => `<tr><td></td><td><div class="gl3e"><div>45 pages</div></div><div class="gl4e"><a href="${target.origin}/g/${cursor + index}/abc/"><span class="glink">Fixture ${cursor + index}</span></a></div></td></tr>`);
-  return `<div class="searchnav">${links.join('')}</div><table class="itg glte">${rows.join('')}</table>`;
+  const searchText = target.searchParams.get('f_search') ??
+    (target.pathname.startsWith('/tag/') ? query : target.pathname.startsWith('/uploader/') ? 'uploader:Fixture' : '');
+  const searchField = `<input id="f_search" name="f_search" value="${searchText.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`;
+  return `${searchField}<div class="searchnav">${links.join('')}</div><table class="itg glte">${rows.join('')}</table>`;
 }
 
 function gallery(target) {
@@ -91,6 +94,7 @@ try {
   const lens = await transfer(search.href, '/');
   await lens.getByRole('heading', {name: 'Fixture 26', exact: true}).waitFor();
   assert.equal(await lens.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
+  await lens.getByRole('status').getByText('已从 ExHentai 打开搜索结果。').waitFor();
   assert.equal(await lens.getByLabel('只显示有种子的图库').isChecked(), true);
   assert.equal(await lens.getByLabel('最低评分').inputValue(), '4');
   assert.equal(await lens.getByRole('dialog', {name: '上手教程'}).count(), 0);
@@ -120,9 +124,21 @@ try {
   assert.equal(requests.at(-1).href, 'https://e-hentai.org/s/abc/72-26');
   await image.close();
 
+  const tag = await transfer('https://e-hentai.org/tag/other:ai+generated', '/');
+  await tag.getByRole('heading', {name: 'Fixture 1', exact: true}).waitFor();
+  assert.equal(await tag.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
+  assert.equal(requests.at(-1).href, 'https://e-hentai.org/tag/other:ai+generated');
+  const message = tag.getByRole('status').getByText('已从 E-Hentai 打开搜索结果。');
+  await message.waitFor();
+  assert.equal(await tag.locator('.filter-hint').getByText('已从 E-Hentai 打开搜索结果。').count(), 0);
+  await message.waitFor({state: 'hidden'});
+  assert.equal(await tag.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
+  await tag.close();
+
   const uploader = await transfer('https://e-hentai.org/uploader/Fixture', '/');
   await uploader.getByRole('heading', {name: 'Fixture 1', exact: true}).waitFor();
   assert.equal(requests.at(-1).href, 'https://e-hentai.org/uploader/Fixture');
+  assert.equal(await uploader.getByRole('combobox', {name: '搜索内容'}).inputValue(), 'uploader:Fixture');
   await uploader.close();
   console.log('PASS installed Bridger to Gallery Lens: exact search and filters, cursor, browser back, original catalog page, image and uploader');
 } finally {

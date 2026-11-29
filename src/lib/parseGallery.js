@@ -1,3 +1,8 @@
+// [INPUT]: 读取源站搜索 HTML 与当前结果页地址。
+// [OUTPUT]: 解析搜索词、画廊、标签及分页链接。
+// [POS]: 为首页搜索、转交和订阅刷新提供源站结果。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import {sourceHosts} from './sourceSite.js';
 
 function safeUrl(value, hosts, baseUrl) {
@@ -41,6 +46,7 @@ function normalizeTagKey(tag) {
 
 export function parseGallery(html, requestUrl) {
   const document = new DOMParser().parseFromString(html, 'text/html');
+  const searchText = document.querySelector('input[name="f_search"]')?.value;
   const totalText = document.querySelector('.searchtext p')?.textContent || '';
   const match = totalText.match(/\bFound\s+(about\s+)?([\d,]+)\s+results?\b/i);
   const total = match ? Number(match[2].replaceAll(',', '')) : null;
@@ -55,7 +61,7 @@ export function parseGallery(html, requestUrl) {
   if (!table) {
     const noResults = [...document.querySelectorAll('.ido > div > p')]
       .some(node => /^No hits found$/i.test(node.textContent.trim()));
-    return { items: [], total: noResults ? 0 : total, approximate: noResults ? false : approximate, pages, hasTable: false, noResults };
+    return { searchText, items: [], total: noResults ? 0 : total, approximate: noResults ? false : approximate, pages, hasTable: false, noResults };
   }
 
   const items = [];
@@ -95,5 +101,5 @@ export function parseGallery(html, requestUrl) {
       tagGroups,
     });
   }
-  return { items, total, approximate, pages, hasTable: true };
+  return { searchText, items, total, approximate, pages, hasTable: true };
 }

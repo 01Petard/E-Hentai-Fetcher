@@ -2764,3 +2764,10 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     .source-navigation-header { height: auto; min-height: 56px; flex-wrap: wrap; padding-block: 10px; }
     .source-navigation-header .header-actions { flex-basis: 100%; justify-content: space-between; }
 }
+
+.handoff-notification { position: fixed; z-index: 20; top: 72px; inset-inline: 16px; display: grid; justify-content: center; pointer-events: none; }
+.handoff-notification p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 11px 15px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); box-shadow: 0 8px 24px var(--header-shadow); font-size: 13px; }
+.handoff-notification svg { color: var(--text-accent); }
+@media (max-width: 560px) {
+    .handoff-notification { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
