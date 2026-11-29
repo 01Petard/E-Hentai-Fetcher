@@ -1,8 +1,14 @@
+<!--
+  [INPUT]: 依赖搜索代理、分页聚合、标签数据和浏览器配置。
+  [OUTPUT]: 提供首页搜索、手动翻页、滚动续页和配置中心。
+  [POS]: 编排查询、结果列表和配置中心的首页入口。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch} from 'vue';
 import {buildSearchUrl} from './lib/search.js';
 import {parseGallery} from './lib/parseGallery.js';
-import {browserSearchResultsLoader} from './lib/searchResults.js';
+import {browserSearchResultsLoader, firstSearchPage, loadSearchPage} from './lib/searchResults.js';
 import {buildTagSearchIndex} from './lib/tagSearchIndex.js';
 import SearchSkeleton from './components/SearchSkeleton.vue';
 import {localGalleryUrl} from './lib/parseDetails.js';
@@ -18,7 +24,7 @@ import {displayImageUrl, sourceHosts, sourceOrigin, sourceUrl} from './lib/sourc
 import {privacyMode} from './lib/privacyMode.js';
 import {initializeTheme, themeOptions} from './lib/theme.js';
 import {paletteOptions} from './lib/palettes.js';
-import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchDisplayKey, normalizeConfiguration, readConfiguration, writeConfiguration} from './lib/configuration.js';
+import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchDisplayKey, searchPageSizes, normalizeConfiguration, readConfiguration, writeConfiguration} from './lib/configuration.js';
 
 const searchText = ref('');
 const quickLinks = ref([]);
@@ -36,7 +42,7 @@ const settingsCategory = ref('connection');
 const settingsPanels = ref(null);
 const settingsSections = [
   { key: 'connection', label: '连接与账号', scope: '全站', icon: 'lock', description: '确认访问站点和 Cookie，开始浏览前先完成连接配置。' },
-  { key: 'search', label: '搜索与展示', scope: '首页搜索', icon: 'search', description: '管理标签显示、搜索联想和常用快捷导航。' },
+  { key: 'search', label: '搜索与展示', scope: '首页搜索', icon: 'search', description: '管理搜索分页、标签显示和常用快捷导航。' },
   { key: 'gallery', label: '画廊浏览', scope: '详情与阅读窗', icon: 'image', description: '设置悬浮预览、阅读操作、浏览进度和图片预载入。' },
   { key: 'general', label: '系统设置', scope: '所有页面', icon: 'settings', description: '调整界面主题、隐私保护和加载反馈。' },
   { key: 'maintenance', label: '数据维护', scope: '本机配置', icon: 'reset', description: '迁移使用偏好、管理标签数据库，或恢复默认配置。' },
@@ -68,7 +74,6 @@ const tagDetails = shallowRef({});
 const tagSearchIndex = shallowRef([]);
 let tagIndexVersion = 0;
 let disposed = false;
-const loadedUrl = ref('');
 let tagTextCache = new Map();
 const tagPopover = ref(null);
 const tagUpdate = reactive({ sha: '', checkedAt: 0, updatedAt: 0, busy: false, message: '', error: '' });
@@ -96,7 +101,15 @@ let searchSessionReady = false;
 const tagPopoverElement = ref(null);
 function closeTagPopover() { tagPopover.value = null; }
 const pageIndex = ref(null);
-const pageSize = ref(0);
+const firstPageIndex = ref(null);
+const pageDirection = ref('next');
+const appended = ref(false);
+const appendLoading = ref(false);
+const appendError = ref('');
+const resultsEnd = ref(null);
+let visitedSearchPages = [];
+let scrollIntentUntil = 0;
+let touchY = null;
 const error = ref('');
 const rawResponse = ref('');
 const inputError = ref('');
@@ -115,6 +128,7 @@ let resetDeadline = 0;
 let resetCountdownTimer;
 const settingsDialog = ref(null);
 const previewSourceOptions = [{value: false, label: '缩略图'}, {value: true, label: '低保真图'}];
+const searchPageSizeOptions = searchPageSizes.map(value => ({value, label: `${value} 条`}));
 const resultsHeading = ref(null);
 const searchInput = ref(null);
 const torrentDialog = ref(null);
@@ -132,20 +146,27 @@ const paginationOptions = [
 ];
 const activeFilterCount = computed(() => [filters.f_sh, filters.f_sto, filters.f_sfl, filters.f_sfu, filters.f_sft,
   filters.f_spf.trim(), filters.f_spt.trim(), filters.f_srdd].filter(Boolean).length);
+const totalPages = computed(() => result.value?.total
+  ? Math.max((pageIndex.value ?? 0) + 1, Math.ceil(result.value.total / preferences.searchPageSize)) : null);
+const visiblePages = computed(() => {
+  if (pageIndex.value === null) return '–';
+  if (appended.value && firstPageIndex.value !== null) return `${firstPageIndex.value + 1}–${pageIndex.value + 1}`;
+  return pageIndex.value + 1;
+});
 const pagePosition = computed(() => {
-  if (!result.value?.items.length || !result.value.total || !pageSize.value) return null;
+  if (!result.value?.items.length || !result.value.total || firstPageIndex.value === null) return null;
   const last = !result.value.pages.next;
   const first = !result.value.pages.prev;
-  const index = first ? 0 : last ? Math.ceil(result.value.total / pageSize.value) - 1 : pageIndex.value;
-  if (index === null) return null;
+  const index = firstPageIndex.value;
+  const size = preferences.searchPageSize;
   const start = last && !first
     ? Math.max(0, 100 - result.value.items.length / result.value.total * 100)
-    : Math.min(100, index * pageSize.value / result.value.total * 100);
-  const end = last ? 100 : Math.min(100, (index * pageSize.value + result.value.items.length) / result.value.total * 100);
+    : Math.min(100, index * size / result.value.total * 100);
+  const end = last ? 100 : Math.min(100, (index * size + result.value.items.length) / result.value.total * 100);
   return {
     start: Math.round(start * 10) / 10,
     end: Math.round(end * 10) / 10,
-    label: first ? '首页' : last ? '末页' : `约第 ${index + 1} 页`,
+    label: appended.value ? `第 ${visiblePages.value} 页` : first ? '首页' : last ? '末页' : `约第 ${index + 1} 页`,
   };
 });
 
@@ -174,6 +195,7 @@ async function enrichPostedTimes(parsed, version, target) {
     return match ? [{ gid: Number(match[1]), token: match[2], index }] : [];
   });
   for (let offset = 0; offset < galleries.length; offset += 25) {
+    if (version !== searchVersion || disposed) return;
     try {
       const batch = galleries.slice(offset, offset + 25);
       const response = await fetch('/api/gallery-posted', {
@@ -183,19 +205,19 @@ async function enrichPostedTimes(parsed, version, target) {
       });
       if (!response.ok) return;
       const { posted } = await response.json();
-      if (version !== searchVersion || !result.value) return;
+      if (version !== searchVersion || disposed) return;
       for (const { gid, index } of batch) {
         const timestamp = Number(posted?.[gid]);
         if (!Number.isSafeInteger(timestamp) || timestamp <= 0) continue;
         const parts = Object.fromEntries(postedFormatter.formatToParts(new Date(timestamp * 1000))
           .map(({ type, value }) => [type, value]));
-        result.value.items[index].published = `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+        parsed.items[index].published = `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
       }
     } catch { return; }
   }
-  if (version === searchVersion && !disposed && result.value) {
-    result.value.postedEnriched = true;
-    searchLoader.update(target, result.value);
+  if (version === searchVersion && !disposed) {
+    parsed.postedEnriched = true;
+    searchLoader.update(target, parsed);
   }
 }
 
@@ -379,12 +401,6 @@ watch(preferences, value => {
   if (value.autoUpdate) updateTagData();
 }, { deep: true });
 
-watch(() => preferences.useEx, () => {
-  if (!preferencesReady) return;
-  pageSize.value = 0;
-  void runSearch(requestUrl.value || `${sourceOrigin(preferences.useEx)}/`, 0);
-});
-
 function saveSearchSession() {
   if (!searchSessionReady) return;
   try {
@@ -395,7 +411,8 @@ function saveSearchSession() {
       requestUrl: requestUrl.value,
       activeQuickLink: activeQuickLink.value,
       pageIndex: pageIndex.value,
-      pageSize: pageSize.value,
+      pageDirection: pageDirection.value,
+      searchPageSize: preferences.searchPageSize,
     }));
   } catch { /* Search remains usable when session storage is unavailable. */ }
 }
@@ -405,7 +422,7 @@ watch([filters, view], () => {
   try { localStorage.setItem(searchDisplayKey, JSON.stringify({view: view.value, filters: {...filters}})); } catch { /* Display settings remain usable for this session. */ }
 }, {deep: true});
 
-watch([searchText, filters, view, requestUrl, activeQuickLink, pageIndex, pageSize], saveSearchSession,
+watch([searchText, filters, view, requestUrl, activeQuickLink, pageIndex, pageDirection], saveSearchSession,
   { deep: true });
 
 async function loadConfig() {
@@ -675,11 +692,10 @@ async function saveCookie() {
     invalidateGalleryDetails();
     ++configVersion;
     result.value = null;
-    loadedUrl.value = '';
     cookieConfigured.value = true;
     cookieDraft.value = '';
     settingsDialog.value.close();
-    void runSearch(requestUrl.value || defaultGalleryUrl, pageIndex.value);
+    void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {direction: pageDirection.value});
   } catch (failure) {
     configError.value = failure.message;
   } finally {
@@ -702,7 +718,8 @@ async function clearCookie() {
     ++configVersion;
     ++searchVersion;
     loading.value = false;
-    loadedUrl.value = '';
+    appendLoading.value = false;
+    appendError.value = '';
     cookieConfigured.value = Boolean(data.configured);
     cookieDraft.value = '';
     result.value = null;
@@ -806,35 +823,76 @@ const searchLoader = browserSearchResultsLoader(async target => {
 });
 
 async function runSearch(url, targetIndex = null, options = {}) {
-  const version = ++searchVersion;
+  const {append = false, direction = 'next', force = false} = options;
+  if (append && (loading.value || appendLoading.value || !result.value?.pages.next)) return;
+  const previous = append ? result.value : null;
+  const version = append ? searchVersion : ++searchVersion;
+  const isCurrent = () => version === searchVersion && !disposed;
   const target = sourceUrl(url, preferences.useEx);
-  error.value = '';
-  rawResponse.value = '';
-  requestUrl.value = target;
-  if (!target || !cookieConfigured.value) {
+  const size = preferences.searchPageSize;
+  scrollIntentUntil = 0;
+  appendLoading.value = append;
+  appendError.value = '';
+  if (!append) {
+    error.value = '';
+    rawResponse.value = '';
+    requestUrl.value = target;
+    pageIndex.value = targetIndex;
+    pageDirection.value = direction;
     result.value = null;
-    loading.value = false;
-    error.value = target ? '请先在配置菜单中保存 Cookie。' : '请求地址无效';
-    return;
+    appended.value = false;
+    firstPageIndex.value = null;
+    visitedSearchPages = [];
+    if (!target || !cookieConfigured.value) {
+      loading.value = false;
+      error.value = target ? '请先在配置菜单中保存 Cookie。' : '请求地址无效';
+      return;
+    }
+    loading.value = true;
   }
-  result.value = null;
-  loading.value = true;
+
+  let batch;
   try {
-    const {result: parsed} = await searchLoader.load(target, options);
-    if (version !== searchVersion || disposed) return;
-    result.value = parsed;
-    loadedUrl.value = target;
-    if (!parsed.pages.prev || !pageSize.value) pageSize.value = parsed.items.length;
-    pageIndex.value = !parsed.pages.prev ? 0 : !parsed.pages.next && parsed.total && pageSize.value
-      ? Math.ceil(parsed.total / pageSize.value) - 1 : targetIndex;
-    if (!parsed.postedEnriched) void enrichPostedTimes(parsed, version, target);
+    batch = await loadSearchPage(searchLoader, target, {size, direction, force, isCurrent,
+      existing: previous?.items, visited: visitedSearchPages});
+    if (!isCurrent()) return;
+    if (append && !batch?.items.length) {
+      result.value.pages.next = result.value.pages.last = '';
+      return;
+    }
+    const {items, pages, total, approximate, sources} = batch;
+    visitedSearchPages.push(...sources.map(source => source.url));
+    pageIndex.value = !pages.prev ? 0 : targetIndex ?? (!pages.next && total ? Math.ceil(total / size) - 1 : null);
+    if (previous) {
+      previous.items.push(...items);
+      previous.pages.next = pages.next;
+      previous.pages.last = pages.last;
+      appended.value = true;
+      requestUrl.value = target;
+      pageDirection.value = direction;
+    } else {
+      firstPageIndex.value = pageIndex.value;
+      result.value = {items, pages, total, approximate};
+    }
   } catch (failure) {
-    if (version === searchVersion && !disposed) {
+    if (isCurrent()) {
+      if (append) {
+        appendError.value = failure.message || '请求失败';
+        return;
+      }
       error.value = failure.message || '请求失败';
       rawResponse.value = failure.rawResponse || '';
     }
+    return;
   } finally {
-    if (version === searchVersion && !disposed) loading.value = false;
+    if (isCurrent()) {
+      loading.value = false;
+      appendLoading.value = false;
+    }
+  }
+  for (const {url: source, page} of batch.sources) {
+    if (!isCurrent()) return;
+    if (!page.postedEnriched) await enrichPostedTimes(reactive(page), version, source);
   }
 }
 
@@ -842,10 +900,10 @@ async function onCacheScopeChange(event) {
   if (event.key !== galleryCacheScopeKey && event.key !== null) return;
   ++searchVersion;
   result.value = null;
-  loadedUrl.value = '';
+  appendLoading.value = false;
   loading.value = true;
   await loadConfig();
-  if (!disposed) void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value);
+  if (!disposed) void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {direction: pageDirection.value});
 }
 
 function goHome() {
@@ -857,7 +915,6 @@ function goHome() {
   resetFilters();
   requestUrl.value = '';
   pageIndex.value = 0;
-  pageSize.value = 0;
   void runSearch(siteHomeUrl.value, 0);
 }
 
@@ -882,7 +939,6 @@ function submitSearch() {
   activeQuickLink.value = '';
   try {
     const url = buildSearchUrl(searchText.value, filters, preferences.useEx);
-    pageSize.value = 0;
     runSearch(url, 0);
   } catch (failure) {
     inputError.value = failure.message;
@@ -895,21 +951,64 @@ function openQuickLink(item) {
   const target = sourceUrl(item.url, preferences.useEx);
   if (!target) return;
   activeQuickLink.value = item.label;
-  pageSize.value = 0;
   const url = new URL(target);
   runSearch(target, url.searchParams.has('next') || url.searchParams.has('prev') ? null : 0);
 }
 
 function navigate(page) {
   const url = result.value?.pages[page];
-  if (!url || loading.value) return;
+  if (!url || loading.value || appendLoading.value) return;
   resultsHeading.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  const targetIndex = page === 'first' ? 0 : page === 'last' ? null
-    : pageIndex.value === null ? null : Math.max(0, pageIndex.value + (page === 'next' ? 1 : -1));
-  runSearch(url, targetIndex);
+  const targetIndex = {
+    first: 0, last: null,
+    prev: firstPageIndex.value === null ? null : Math.max(0, firstPageIndex.value - 1),
+    next: pageIndex.value === null ? null : pageIndex.value + 1,
+  }[page];
+  void runSearch(url, targetIndex, {direction: page === 'first' ? 'next' : page});
+}
+
+function appendNextPage() {
+  if (!result.value?.pages.next) return;
+  void runSearch(result.value.pages.next, pageIndex.value === null ? null : pageIndex.value + 1, {append: true});
+}
+
+function maybeAppendPage() {
+  if (!preferences.searchAutoLoad || loading.value || appendLoading.value || appendError.value ||
+      !result.value?.pages.next || !resultsEnd.value || performance.now() > scrollIntentUntil ||
+      document.querySelector('dialog[open]')) return;
+  if (resultsEnd.value.getBoundingClientRect().top <= window.innerHeight + 32) appendNextPage();
+}
+
+function markDownwardScroll() {
+  scrollIntentUntil = performance.now() + 350;
+  maybeAppendPage();
+}
+
+function onResultsWheel(event) {
+  if (event.deltaY > 0 && !event.ctrlKey) markDownwardScroll();
+  else scrollIntentUntil = 0;
+}
+
+function onResultsTouchStart(event) {
+  touchY = event.touches.length === 1 ? event.touches[0].clientY : null;
+}
+
+function onResultsTouchMove(event) {
+  const y = event.touches.length === 1 ? event.touches[0].clientY : null;
+  if (touchY !== null && y !== null && y < touchY) markDownwardScroll();
+  else scrollIntentUntil = 0;
+  touchY = y;
+}
+
+function onResultsScrollKey(event) {
+  if (event.defaultPrevented || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey ||
+      event.target?.closest?.('input, textarea, select, button, [contenteditable]')) return;
+  if (['ArrowDown', 'PageDown', 'End', ' '].includes(event.key)) markDownwardScroll();
+  else scrollIntentUntil = 0;
 }
 
 onMounted(async () => {
+  let savedSearchPageSize = defaultPreferences.searchPageSize;
   try {
     const saved = JSON.parse(localStorage.getItem(searchDisplayKey));
     if (['thumbnail', 'extended', 'minimal'].includes(saved?.view)) view.value = saved.view;
@@ -940,12 +1039,18 @@ onMounted(async () => {
       }
       if (typeof saved.activeQuickLink === 'string') activeQuickLink.value = saved.activeQuickLink;
       if (Number.isInteger(saved.pageIndex) && saved.pageIndex >= 0) pageIndex.value = saved.pageIndex;
-      if (Number.isInteger(saved.pageSize) && saved.pageSize > 0) pageSize.value = saved.pageSize;
+      if (['next', 'prev', 'last'].includes(saved.pageDirection)) pageDirection.value = saved.pageDirection;
+      if (searchPageSizes.includes(saved.searchPageSize)) savedSearchPageSize = saved.searchPageSize;
     }
   } catch { /* Invalid saved state falls back to the default gallery page. */ }
   searchSessionReady = true;
   window.addEventListener('pagehide', saveSearchSession);
   window.addEventListener('storage', onCacheScopeChange);
+  window.addEventListener('wheel', onResultsWheel, {passive: true});
+  window.addEventListener('scroll', maybeAppendPage, {passive: true});
+  window.addEventListener('touchstart', onResultsTouchStart, {passive: true});
+  window.addEventListener('touchmove', onResultsTouchMove, {passive: true});
+  window.addEventListener('keydown', onResultsScrollKey);
   if (serverQuickLinks) {
     quickLinksLoaded = fetch('/api/quick-links').then(response => {
       if (!response.ok) throw new Error('快捷导航加载失败');
@@ -963,16 +1068,28 @@ onMounted(async () => {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
     if (saved && typeof saved === 'object') {
-      for (const key of ['translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
+      for (const key of ['searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
         if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
       }
+      if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
       if ([6, 24, 168].includes(Number(saved.updateHours))) preferences.updateHours = Number(saved.updateHours);
       if ([10, 20, 40, 60].includes(Number(saved.immersivePreloadCount))) preferences.immersivePreloadCount = Number(saved.immersivePreloadCount);
       if ([0, 5, 10, 20].includes(Number(saved.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
       preferences.loadingStyle = normalizeLoadingStyle(saved.loadingStyle);
     }
   } catch { /* Keep default preferences when storage is unavailable. */ }
+  if (requestUrl.value && savedSearchPageSize !== preferences.searchPageSize) {
+    requestUrl.value = firstSearchPage(requestUrl.value);
+    pageIndex.value = 0;
+    pageDirection.value = 'next';
+  }
   preferencesReady = true;
+  watch([() => preferences.useEx, () => preferences.searchPageSize], async () => {
+    if (!preferencesReady) return;
+    const target = result.value?.pages.first || firstSearchPage(requestUrl.value) || siteHomeUrl.value;
+    await configRequest;
+    if (!disposed && preferencesReady) void runSearch(target, 0);
+  });
   unsubscribeImmersiveCache = subscribeImmersiveCache(stats => { immersiveCacheStats.value = stats; });
   const currentUrl = new URL(window.location.href);
   const linkedUploader = currentUrl.searchParams.get('url');
@@ -983,12 +1100,13 @@ onMounted(async () => {
           (!url.port || url.port === '443') && !url.username && !url.password && !url.hash) {
         requestUrl.value = sourceUrl(url.href, preferences.useEx);
         pageIndex.value = 0;
+        pageDirection.value = 'next';
       }
     } catch { /* Ignore invalid uploader links. */
     }
   }
   void configRequest.then(() => {
-    if (!disposed) void runSearch(requestUrl.value || `${sourceOrigin(preferences.useEx)}/`, pageIndex.value, {force: pageReload});
+    if (!disposed) void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {force: pageReload, direction: pageDirection.value});
   });
   if (currentUrl.searchParams.get('settings') === '1') {
     openSettings();
@@ -1019,6 +1137,11 @@ onUnmounted(() => {
   window.removeEventListener('resize', closeTagPopover);
   window.removeEventListener('pagehide', saveSearchSession);
   window.removeEventListener('storage', onCacheScopeChange);
+  window.removeEventListener('wheel', onResultsWheel);
+  window.removeEventListener('scroll', maybeAppendPage);
+  window.removeEventListener('touchstart', onResultsTouchStart);
+  window.removeEventListener('touchmove', onResultsTouchMove);
+  window.removeEventListener('keydown', onResultsScrollKey);
 });
 </script>
 
@@ -1100,8 +1223,12 @@ onUnmounted(() => {
 
       <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
         <div ref="resultsHeading" class="results-heading">
-          <div><h2 id="results-title">搜索结果 <span v-if="result?.total !== null && result" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2><small v-if="result" class="page-count">本页 {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small></div>
-          <nav v-if="result" class="pagination" aria-label="上方分页"><button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="loading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button><span class="pagination-current" aria-live="polite">{{ pageIndex === null ? '–' : pageIndex + 1 }}<template v-if="result.total && pageSize"> / {{ Math.ceil(result.total / pageSize) }}</template></span><button v-for="page in paginationOptions.slice(2)" :key="page.key" type="button" :disabled="loading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button></nav>
+          <div><h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2><small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small></div>
+          <nav v-if="result" class="pagination" aria-label="上方分页">
+            <button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button>
+            <span class="pagination-current" aria-live="polite">{{ visiblePages }}<template v-if="totalPages"> / {{ result.approximate ? '约 ' : '' }}{{ totalPages }}</template></span>
+            <button v-for="page in paginationOptions.slice(2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button>
+          </nav>
           <div class="view-switch" role="group" aria-label="展示形式">
               <button type="button" :aria-pressed="view === 'thumbnail'" aria-label="缩略图模式" @click="view = 'thumbnail'"><UiIcon name="grid" :size="16" /> <span>缩略图</span></button>
               <button type="button" :aria-pressed="view === 'extended'" aria-label="扩展模式" @click="view = 'extended'"><UiIcon name="list" :size="17" /> <span>扩展</span></button>
@@ -1115,8 +1242,7 @@ onUnmounted(() => {
           <span class="page-position-note">{{ pagePosition.label }} · 按结果总数估算</span>
         </div>
 
-        <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>{{ result ? '新结果加载失败，仍显示上次结果' : '暂时无法展示结果' }}</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="!cookieConfigured" type="button" @click="openSettings"><UiIcon name="settings" :size="16" /> 打开配置</button><button v-if="cookieConfigured" type="button" @click="runSearch(requestUrl, pageIndex, {force: true})">重试</button><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
-        <p v-if="loading && result" class="search-loading-note" role="status">正在加载新结果，当前显示上次结果…</p>
+        <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="!cookieConfigured" type="button" @click="openSettings"><UiIcon name="settings" :size="16" /> 打开配置</button><button v-if="cookieConfigured" type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
         <SearchSkeleton v-if="loading && !result" :view="view"/>
         <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里。</p></div>
         <template v-else-if="result">
@@ -1167,6 +1293,17 @@ onUnmounted(() => {
               <div class="item-extra"><a v-if="item.uploaderUrl" :href="item.uploaderUrl" target="_blank" rel="noopener noreferrer">上传者：{{ item.uploader }}</a><div v-for="group in item.tagGroups" :key="group.label" class="tag-group"><span>{{ group.label }}</span><div><template v-for="tag in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag tag-detail-trigger" :title="tag.key" @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else class="tag" :title="tag.key || tag.original">{{ tagText(tag) }}</span></template></div></div></div>
               </template>
             </article>
+          </div>
+          <div v-if="result.items.length" ref="resultsEnd">
+            <p v-if="appendLoading" class="search-loading-note" role="status">正在加载下一页…</p>
+            <div v-else-if="appendError" class="search-loading-note">
+              <p role="alert">下一页加载失败。{{ appendError }}</p>
+              <button type="button" class="settings-action-button" @click="appendNextPage">重试加载</button>
+            </div>
+            <div v-else-if="!preferences.searchAutoLoad && result.pages.next" class="message-actions">
+              <button type="button" @click="navigate('next')">下一页 <UiIcon name="next" :size="15" /></button>
+            </div>
+            <p v-else-if="appended && !result.pages.next" class="search-loading-note" role="status">已到最后一页</p>
           </div>
         </template>
       </section>
@@ -1240,6 +1377,17 @@ onUnmounted(() => {
 </div>
               </section>
               <section v-show="settingsCategory === 'search'" class="settings-category" aria-label="搜索与展示设置">
+                <div class="settings-preference-group">
+                  <h4>结果分页</h4>
+                  <div class="loading-style-setting">
+                    <label id="search-page-size-label" for="search-page-size">每次搜索数量</label>
+                    <SettingsSelect v-if="settingsCategory === 'search'" id="search-page-size" v-model="preferences.searchPageSize" :options="searchPageSizeOptions" />
+                  </div>
+                  <div class="feature-switch-setting">
+                    <label><input v-model="preferences.searchAutoLoad" type="checkbox" aria-describedby="search-auto-load-hint" /> 自动加载下一页</label>
+                  </div>
+                  <p id="search-auto-load-hint" class="settings-detail-note">在结果底部继续向下滚动时，将下一页追加到当前结果。</p>
+                </div>
                 <div class="settings-preference-group">
                   <h4>标签与结果显示</h4>
                   <div class="feature-switches">

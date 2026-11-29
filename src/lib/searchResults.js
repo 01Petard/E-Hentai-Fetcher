@@ -1,8 +1,75 @@
+// [INPUT]: 依赖源站分页链接、逐页查询和会话缓存范围。
+// [OUTPUT]: 提供源页缓存、按数量聚合和边界游标。
+// [POS]: 首页搜索在源站游标与界面分页之间的转换层。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import {galleryCacheScopeKey} from './galleryDetails.js';
 
 const storageKey = 'gallery-lens.search-results';
 const ttl = 2 * 60 * 1000;
 const maxPages = 10;
+
+export function firstSearchPage(url) {
+  if (!url) return '';
+  const target = new URL(url);
+  for (const key of ['next', 'prev', 'seek']) target.searchParams.delete(key);
+  return target.href;
+}
+
+function searchCursor(url, direction, id) {
+  if (!id) return '';
+  const target = new URL(firstSearchPage(url));
+  target.searchParams.set(direction, id);
+  return target.href;
+}
+
+export async function loadSearchPage(loader, url, {size, direction, force, isCurrent, existing = [], visited = []}) {
+  const backward = direction === 'prev' || direction === 'last';
+  const step = backward ? 'prev' : 'next';
+  const sources = [];
+  const fetched = new Set(visited);
+  const seen = new Set(existing.map(item => item.url).filter(Boolean));
+  let cursor = url;
+  let items = [];
+  let limit = size;
+  while (cursor && !fetched.has(cursor)) {
+    const {result: page} = await loader.load(cursor, {force});
+    if (!isCurrent()) return null;
+    sources.push({url: cursor, page});
+    fetched.add(cursor);
+    if (sources.length === 1 && direction === 'last' && !page.approximate && page.total > 0) {
+      limit = page.total % size || size;
+    }
+    const fresh = page.items.filter(item => {
+      if (!item.url) return true;
+      if (seen.has(item.url)) return false;
+      seen.add(item.url);
+      return true;
+    });
+    items = backward ? [...fresh, ...items] : [...items, ...fresh];
+    if (!fresh.length || items.length >= limit) break;
+    cursor = page.pages[step];
+  }
+  if (!sources.length) return null;
+
+  const start = sources[backward ? sources.length - 1 : 0].page;
+  const end = sources[backward ? 0 : sources.length - 1].page;
+  const pages = {first: start.pages.first, prev: start.pages.prev, next: end.pages.next, last: end.pages.last};
+  if (items.length > limit) {
+    if (backward) {
+      items = items.slice(-limit);
+      pages.prev = searchCursor(url, 'prev', items[0]?.url?.match(/\/g\/(\d+)\//)?.[1]);
+      pages.first ||= firstSearchPage(url);
+    } else {
+      items = items.slice(0, limit);
+      pages.next = searchCursor(url, 'next', items.at(-1)?.url?.match(/\/g\/(\d+)\//)?.[1]);
+      pages.last ||= searchCursor(url, 'prev', '1');
+    }
+  }
+  if (fetched.has(pages[step]) || !items.length) pages[step] = '';
+  if (!pages.prev) pages.first = '';
+  if (!pages.next) pages.last = '';
+  return {items, pages, total: sources[0].page.total, approximate: sources[0].page.approximate, sources};
+}
 
 export function createSearchResultsLoader({fetchPage, storage, scope, now = Date.now}) {
   const pages = new Map();

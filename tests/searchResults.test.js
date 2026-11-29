@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createSearchResultsLoader} from '../src/lib/searchResults.js';
+import {createSearchResultsLoader, loadSearchPage} from '../src/lib/searchResults.js';
 import {buildTagSearchIndex} from '../src/lib/tagSearchIndex.js';
 
 const url = 'https://e-hentai.org/?f_search=test';
@@ -15,6 +15,62 @@ function setup(options = {}) {
   }});
   return {loader, calls, storage};
 }
+
+function cursorSearch(count, approximate = false) {
+  const ids = Array.from({length: count}, (_, index) => count - index + 2);
+  const target = (direction, id) => `${url}&${direction}=${id}`;
+  const {loader, calls} = setup({fetchPage: address => {
+    const params = new URL(address).searchParams;
+    const low = params.get('next');
+    const high = params.get('prev');
+    const matches = ids.filter(id => (low === null || id < Number(low)) && (high === null || id > Number(high)));
+    const items = high === null ? matches.slice(0, 25) : matches.slice(-25);
+    const prev = items[0] < ids[0];
+    const next = items.at(-1) > ids.at(-1);
+    return {hasTable: true, total: count, approximate, items: items.map(id => ({id, url: `https://e-hentai.org/g/${id}/aaaaaaaaaa/`})),
+      pages: {first: prev ? url : '', prev: prev ? target('prev', items[0]) : '', next: next ? target('next', items.at(-1)) : '', last: next ? target('prev', 1) : ''}};
+  }});
+  return {calls, ids, load: (address, size, direction = 'next', options) =>
+    loadSearchPage(loader, address, {size, direction, isCurrent: () => true, ...options})};
+}
+
+test('logical pages fetch up to four ordered source pages and keep both cursor boundaries', async () => {
+  for (const size of [25, 50, 100]) {
+    const {load, calls, ids} = cursorSearch(137);
+    const first = await load(url, size);
+    assert.equal(calls.length, size / 25);
+    assert.deepEqual(first.items.map(item => item.id), ids.slice(0, size));
+    const second = await load(first.pages.next, size);
+    assert.deepEqual(second.items.map(item => item.id), ids.slice(size, size * 2));
+    const previous = await load(second.pages.prev, size, 'prev');
+    assert.deepEqual(previous.items.map(item => item.id), ids.slice(0, size));
+    assert.equal(previous.pages.prev, '');
+    assert.equal(previous.pages.next, first.pages.next);
+  }
+});
+
+test('direct last and forward last keep the same partial page and previous boundary for exact totals', async () => {
+  const {load, ids} = cursorSearch(103);
+  const first = await load(url, 50);
+  const second = await load(first.pages.next, 50);
+  const forwardLast = await load(second.pages.next, 50);
+  const directLast = await load(first.pages.last, 50, 'last');
+  assert.deepEqual(forwardLast.items.map(item => item.id), ids.slice(100));
+  assert.deepEqual(directLast.items, forwardLast.items);
+  assert.equal(directLast.pages.next, '');
+  const previous = await load(directLast.pages.prev, 50, 'prev');
+  assert.deepEqual(previous.items, second.items);
+});
+
+test('an estimated total does not truncate the last group and repeated cursors terminate', async () => {
+  const {load} = cursorSearch(103, true);
+  const first = await load(url, 50);
+  assert.equal((await load(first.pages.last, 50, 'last')).items.length, 50);
+  const {loader, calls} = setup({fetchPage: () => ({...parsed(), pages: {next: url}})});
+  const batch = await loadSearchPage(loader, url, {size: 100, isCurrent: () => true});
+  assert.equal(batch.pages.next, '');
+  assert.equal(calls.length, 1);
+});
 
 test('repeat searches, cursor pages and return navigation reuse cached results', async () => {
   const {loader, calls, storage} = setup();

@@ -25,12 +25,14 @@ test('new installation creates complete defaults and fills older preferences wit
 test('complete configuration round trips across computers, excluding credentials, caches and progress', () => {
   const source = storage();
   initializeConfiguration(source);
-  source.setItem(preferencesKey, JSON.stringify({...defaultPreferences, theme: 'dark', immersiveImageSnap: true, immersiveSaveProgress: true, useLowFidelityPreview: true, cookie: 'excluded'}));
+  source.setItem(preferencesKey, JSON.stringify({...defaultPreferences, theme: 'dark', searchPageSize: 100, searchAutoLoad: false, immersiveImageSnap: true, immersiveSaveProgress: true, useLowFidelityPreview: true, cookie: 'excluded'}));
   source.setItem('gallery-lens.gallery-page-size', '60');
   source.setItem('gallery-lens.gallery-columns', '4');
   source.setItem('gallery-lens.comments-collapsed', '1');
   source.setItem('gallery-lens.quick-links', JSON.stringify([{label: 'Second', url: 'https://exhentai.org/?f_search=test', sortOrder: 2}, {label: 'First', url: '/uploader/test', sortOrder: 1}]));
   const exported = snapshot(source);
+  assert.equal(exported.preferences.searchPageSize, 100);
+  assert.equal(exported.preferences.searchAutoLoad, false);
   assert.equal(JSON.stringify(exported).includes('cookie'), false);
   const target = storage();
   target.setItem('gallery-lens.immersive-progress:/g/1/a', 'keep progress');
@@ -41,6 +43,19 @@ test('complete configuration round trips across computers, excluding credentials
   assert.equal(target.getItem('gallery-lens.cache-scope'), 'keep cache');
   assert.equal(target.getItem('cookie'), null);
   assert.equal(exported.quickLinks[1].url, '/?f_search=test');
+});
+
+test('older search preferences get defaults and invalid pagination options fail validation', () => {
+  const store = storage();
+  initializeConfiguration(store);
+  const old = snapshot(store);
+  delete old.preferences.searchPageSize;
+  delete old.preferences.searchAutoLoad;
+  const restored = writeConfiguration(store, old);
+  assert.equal(restored.preferences.searchPageSize, 25);
+  assert.equal(restored.preferences.searchAutoLoad, true);
+  assert.throws(() => normalizeConfiguration({...old, preferences: {...old.preferences, searchPageSize: 75}}));
+  assert.throws(() => normalizeConfiguration({...old, preferences: {...old.preferences, searchAutoLoad: 'false'}}));
 });
 
 test('invalid files are rejected before any settings are written', () => {

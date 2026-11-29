@@ -1,10 +1,16 @@
+<!--
+  [INPUT]: 接收配置项的选项列表和当前值。
+  [OUTPUT]: 通过下拉列表发出选中的字符串、布尔值或数值。
+  [POS]: 配置中心共用的键盘可操作选择控件。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue';
 import UiIcon from './UiIcon.vue';
 
 const props = defineProps({
   id: {type: String, required: true},
-  modelValue: {type: [String, Boolean], required: true},
+  modelValue: {type: [String, Boolean, Number], required: true},
   options: {type: Array, required: true},
 });
 const emit = defineEmits(['update:modelValue']);
