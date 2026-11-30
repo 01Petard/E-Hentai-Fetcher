@@ -20,6 +20,7 @@ export function subscriptionUrl(value) {
     if (url.pathname !== '/') url.pathname = url.pathname.replace(/\/$/, '');
     const query = new URL(firstSearchPage(url));
     query.searchParams.delete('inline_set');
+    query.searchParams.delete('page');
     query.searchParams.sort();
     return query.href;
   } catch { return ''; }
@@ -56,13 +57,16 @@ export function subscriptionView(value) {
   return value === 'later' ? 'later' : 'all';
 }
 
-export function subscriptionsHref(value) {
+export function subscriptionsHref(value, source) {
+  const params = new URLSearchParams();
   const view = subscriptionView(value);
-  return view === 'all' ? subscriptionsPath : `${subscriptionsPath}?view=${view}`;
+  if (view !== 'all') params.set('view', view);
+  if (source) params.set('source', source);
+  return subscriptionsPath + (params.size ? `?${params}` : '');
 }
 
 export function addSubscriptions(inbox, values) {
-  const urls = new Set(inbox.subscriptions.map(subscription => subscription.url));
+  const urls = new Set(inbox.subscriptions.map(subscription => subscriptionUrl(subscription.url)));
   const subscriptions = [...inbox.subscriptions];
   for (const [index, value] of values.entries()) {
     const url = subscriptionUrl(typeof value === 'string' ? value : value.url);
@@ -78,7 +82,8 @@ export function addSubscriptions(inbox, values) {
 export async function scanSubscription(url, requestPage, limit = monitorPageLimit) {
   const visited = new Set();
   const galleries = new Map();
-  let next = url;
+  const criteria = subscriptionUrl(url);
+  let next = criteria || url;
   while (next && visited.size < limit) {
     if (visited.has(next)) throw new Error('源站返回了重复的分页地址。');
     visited.add(next);
@@ -90,7 +95,7 @@ export async function scanSubscription(url, requestPage, limit = monitorPageLimi
       if (!galleries.has(path)) galleries.set(path, {id: path, title: item.title, url: source});
     }
     next = page.pages.next;
-    if (next && subscriptionUrl(next) !== url) throw new Error('源站分页地址改变了订阅条件。');
+    if (next && subscriptionUrl(next) !== criteria) throw new Error('源站分页地址改变了订阅条件。');
   }
   return {galleries: [...galleries.values()], limited: Boolean(next)};
 }
@@ -103,6 +108,13 @@ export function removeSubscriptionEntries(inbox, id = null) {
     return false;
   });
   return {...inbox, entries, removedIds: [...removed]};
+}
+
+export function restoreSubscriptionEntry(inbox, entry, index) {
+  if (!inbox.removedIds?.includes(entry.id) || inbox.entries.some(item => item.id === entry.id)) return inbox;
+  const entries = [...inbox.entries];
+  entries.splice(index, 0, entry);
+  return {...inbox, entries, removedIds: inbox.removedIds.filter(id => id !== entry.id)};
 }
 
 export function applySubscriptionScans(inbox, scans, now) {

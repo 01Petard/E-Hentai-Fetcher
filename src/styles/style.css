@@ -2768,3 +2768,18 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     .header-actions .inbox-nav-link { padding-inline: 7px; gap: 4px; }
     .handoff-notification { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
+
+.results-title-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 4px; }
+.results-subscribe { display: inline-flex; align-items: center; min-height: 30px; padding: 5px 10px; text-decoration: none; white-space: nowrap; }
+.quick-search-list button.quick-search-save { border-style: dashed; color: var(--text-accent); background: transparent; }
+.quick-search-list button.quick-search-save:disabled { cursor: default; }
+.quick-search-list button.quick-search-save:hover:not(:disabled) { background: var(--surface-soft); }
+
+
+@media (max-width: 560px) {
+    .results-heading:has(.results-subscribe) > div:first-child { grid-column: 1 / -1; }
+    .results-heading:has(.results-subscribe) > .pagination { grid-column: 1; grid-row: 2; justify-self: start; gap: 4px; }
+    .results-heading:has(.results-subscribe) > .view-switch { grid-column: 2; grid-row: 2; }
+    .results-heading:has(.results-subscribe) .pagination button { width: 29px; }
+    .results-heading:has(.results-subscribe) .pagination-current { min-width: 45px; padding-inline: 5px; }
+}

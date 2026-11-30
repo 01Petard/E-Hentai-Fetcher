@@ -19,6 +19,8 @@ import {readTagCache, refreshTagTranslations} from './lib/tagTranslations.js';
 import UiIcon from './components/UiIcon.vue';
 import SettingsSelect from './components/SettingsSelect.vue';
 import OnboardingTour from './components/OnboardingTour.vue';
+import PageMessage from './components/PageMessage.vue';
+import {addSubscriptions, inboxKey, readSubscriptionInbox, subscriptionsHref, subscriptionUrl, updateSubscriptionInbox} from './lib/subscriptionInbox.js';
 import InboxNavLink from './components/InboxNavLink.vue';
 import NtfySettings from './components/NtfySettings.vue';
 import {normalizeQuickLinks, quickLinksStorageKey, readQuickLinks, serverQuickLinks} from './lib/quickLinks.js';
@@ -106,6 +108,34 @@ const currentSavedSearch = computed(() => {
   if (!target.searchParams.has('f_search') && !target.pathname.startsWith('/uploader/')) return null;
   return {url: target.pathname + target.search, label: target.searchParams.get('f_search')?.trim() || activeQuickLink.value || '常用搜索'};
 });
+const searchMessages = ref(null);
+const subscribing = ref(false);
+const subscriptions = shallowRef([]);
+function refreshSubscriptions() { subscriptions.value = readSubscriptionInbox(localStorage).subscriptions; }
+const subscribedSource = computed(() => subscriptions.value.find(item => subscriptionUrl(item.url) === currentSubscription.value)?.url);
+const currentSubscription = computed(() => {
+  if (!requestUrl.value || !result.value || loading.value) return '';
+  const url = subscriptionUrl(requestUrl.value);
+  return url && url !== new URL('/', url).href ? url : '';
+});
+
+async function subscribeCurrentSearch() {
+  const url = currentSubscription.value;
+  if (!url || subscribing.value) return;
+  subscribing.value = true;
+  try {
+    let existing;
+    await updateSubscriptionInbox(current => {
+      existing = current.subscriptions.find(item => subscriptionUrl(item.url) === url);
+      return existing ? null : addSubscriptions(current, [url]);
+    });
+    refreshSubscriptions();
+    searchMessages.value.show('subscribe', existing ? '此搜索已订阅。' : '已订阅此搜索。');
+  } catch (failure) {
+    searchMessages.value.show('subscribe', failure.message || '无法添加订阅。', 'error');
+  } finally { subscribing.value = false; }
+}
+
 const isSearchSaved = computed(() => quickLinks.value.some(item => item.url === currentSavedSearch.value?.url));
 let externalThemeSnapshot = null;
 const unsubscribeTheme = themeController.subscribe((theme, palette) => {
@@ -483,6 +513,7 @@ function refreshLibrary() {
 }
 
 function onLibraryStorage(event) {
+  if (event.key === inboxKey || event.key === null) refreshSubscriptions();
   if ([null, favoritesKey, recentReadingKey, preferencesKey].includes(event.key)) refreshLibrary();
 }
 
@@ -700,8 +731,8 @@ async function saveCurrentSearch() {
     if (!quickLinks.value.some(item => item.url === search.url)) {
       await persistQuickLinks(normalizeQuickLinks([...quickLinks.value, search]));
     }
-    savedSearchMessage.value = '已保存到快捷导航。';
-  } catch (failure) { savedSearchError.value = failure.message; }
+    searchMessages.value.show('save-search', '已保存到快捷导航。');
+  } catch (failure) { searchMessages.value.show('save-search', failure.message || '无法保存搜索。', 'error'); }
   finally { savingSearch.value = false; }
 }
 
@@ -1228,6 +1259,9 @@ onMounted(async () => {
   searchSessionReady = true;
   window.addEventListener('pagehide', saveSearchSession);
   window.addEventListener('pageshow', refreshLibrary);
+  window.addEventListener('pageshow', refreshSubscriptions);
+  window.addEventListener(inboxKey, refreshSubscriptions);
+  refreshSubscriptions();
   window.addEventListener('storage', onLibraryStorage);
   window.addEventListener('storage', onCacheScopeChange);
   window.addEventListener('wheel', onResultsWheel, {passive: true});
@@ -1336,6 +1370,8 @@ onUnmounted(() => {
   window.removeEventListener('gallery-lens:settings', onSettingsRequest);
   window.removeEventListener('pagehide', saveSearchSession);
   window.removeEventListener('pageshow', refreshLibrary);
+  window.removeEventListener('pageshow', refreshSubscriptions);
+  window.removeEventListener(inboxKey, refreshSubscriptions);
   window.removeEventListener('storage', onLibraryStorage);
   window.removeEventListener('storage', onCacheScopeChange);
   window.removeEventListener('wheel', onResultsWheel);
@@ -1394,6 +1430,8 @@ onUnmounted(() => {
           <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
           <div class="quick-search-list">
             <button v-for="(item, index) in quickLinks" :key="`${item.url}-${index}`" type="button" :disabled="loading" :title="sourceUrl(item.url, preferences.useEx)" :aria-pressed="activeQuickLink === item.label" @click="openQuickLink(item)">{{ item.label }}<UiIcon name="arrow-right" :size="12" /></button>
+            <button v-if="isSearchSaved" type="button" class="quick-search-save" :disabled="checkingUpdates" @click="checkSavedSearch">{{ checkingUpdates ? '正在检查…' : '查看更新' }}</button>
+            <button type="button" class="quick-search-save" :disabled="!currentSavedSearch || isSearchSaved || savingSearch" @click="saveCurrentSearch"><UiIcon name="plus" :size="13" /> 保存搜索链接</button>
           </div>
           <button class="quick-search-edit" type="button" @click="openSettings('quick-links')">编辑</button>
           <span id="search-help" class="cookie-state"><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? 'Cookie 已配置' : 'Cookie 未配置' }}</span>
@@ -1443,7 +1481,14 @@ onUnmounted(() => {
 
       <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
         <div ref="resultsHeading" class="results-heading" data-onboarding="results">
-          <div><h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2><small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small></div>
+          <div>
+            <div class="results-title-line">
+              <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
+              <a v-if="currentSubscription && subscribedSource" class="settings-action-button results-subscribe" :href="subscriptionsHref('all', subscribedSource)">查看订阅</a>
+              <button v-else type="button" class="settings-action-button results-subscribe" :disabled="!currentSubscription || subscribing" @click="subscribeCurrentSearch">订阅搜索链接</button>
+            </div>
+            <small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
+          </div>
           <nav v-if="result" class="pagination" aria-label="上方分页">
             <button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button>
             <span class="pagination-current" aria-live="polite">{{ visiblePages }}<template v-if="totalPages"> / {{ result.approximate ? '约 ' : '' }}{{ totalPages }}</template></span>
@@ -1455,9 +1500,7 @@ onUnmounted(() => {
               <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="view = 'minimal'"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
           </div>
         </div>
-        <div v-if="currentSavedSearch" class="saved-search-actions">
-          <button v-if="!isSearchSaved" type="button" class="settings-action-button" :disabled="savingSearch" @click="saveCurrentSearch">保存此搜索</button>
-          <button v-else type="button" class="settings-action-button" :disabled="checkingUpdates" @click="checkSavedSearch">{{ checkingUpdates ? '正在检查…' : '查看更新' }}</button>
+        <div v-if="savedSearchError || savedSearchMessage || searchUpdates.length" class="saved-search-actions">
           <p v-if="savedSearchError" role="alert">{{ savedSearchError }}</p>
           <p v-else-if="savedSearchMessage" role="status">{{ savedSearchMessage }}</p>
           <ul v-if="searchUpdates.length"><li v-for="item in searchUpdates" :key="item.url"><a :href="localGalleryUrl(item.url)">{{ item.title }}</a></li></ul>
@@ -1554,6 +1597,7 @@ onUnmounted(() => {
       </nav>
     </footer>
 
+    <PageMessage ref="searchMessages" />
     <TorrentDialog ref="torrentDialog"/>
     <div class="handoff-notification" role="status"><p v-if="handoffMessage"><UiIcon name="check" :size="17" />{{ handoffMessage }}</p></div>
     <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" />

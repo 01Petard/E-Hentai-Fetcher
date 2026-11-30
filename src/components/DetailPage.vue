@@ -64,7 +64,7 @@ const isFavorite = computed(() => favorites.value.some(item => item.url === libr
 const originParams = new URLSearchParams(location.search);
 const fromSearch = originParams.get('from') === 'search';
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
-const inboxContext = fromInbox ? `&from=subscriptions&subscriptionView=${subscriptionView(originParams.get('subscriptionView') ?? originParams.get('inboxView'))}` : '';
+const inboxContext = fromInbox ? `&from=subscriptions&subscriptionView=${subscriptionView(originParams.get('subscriptionView') ?? originParams.get('inboxView'))}&subscriptionSource=${encodeURIComponent(originParams.get('subscriptionSource') || '')}` : '';
 let inboxEntryOpened = false;
 const torrentDialog = ref(null);
 const galleryDownloadDialog = ref(null);

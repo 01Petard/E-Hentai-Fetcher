@@ -13,7 +13,7 @@ const props = defineProps({back: Boolean, active: Boolean, unreadCount: Number})
 const savedCount = ref(0);
 const unread = computed(() => props.unreadCount ?? savedCount.value);
 const params = new URLSearchParams(location.search);
-const href = computed(() => subscriptionsHref(props.back ? params.get('subscriptionView') ?? params.get('inboxView') : null));
+const href = computed(() => subscriptionsHref(props.back ? params.get('subscriptionView') ?? params.get('inboxView') : null, props.back ? params.get('subscriptionSource') : null));
 const label = computed(() => props.back ? '返回订阅' : '订阅');
 
 function updateCount(event) {
