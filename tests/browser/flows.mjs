@@ -32,7 +32,7 @@ const gallery = (target, total = 6) => {
   const start = Number(target.searchParams.get('p') || 0) * 20 + 1;
   const end = Math.min(total, start + 19);
   const pages = Array.from({length: end - start + 1}, (_, i) => `<a href="${target.origin}/s/abc/${id}-${start + i}"><div title="Page ${start + i}: test" style="width:80px;height:120px;background-image:url(https://ehgt.org/sprite.svg)"></div></a>`);
-  return `<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><p class="gpc">Showing ${start} - ${end} of ${total} images</p><div id="gdt">${pages.join('')}</div>`;
+  return `<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><table id="taglist"><tr><td class="tc">artist:</td><td><div class="gt" id="td_artist:fixture_artist"><a>fixture artist</a></div></td></tr><tr><td class="tc">other:</td><td><div class="gt" id="td_other:landscape"><a>landscape</a></div></td></tr></table><p class="gpc">Showing ${start} - ${end} of ${total} images</p><div id="gdt">${pages.join('')}</div>`;
 };
 
 async function fixture(options, {seen = true, configured = true} = {}) {

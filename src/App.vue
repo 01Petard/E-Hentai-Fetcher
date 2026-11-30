@@ -1297,7 +1297,7 @@ onMounted(async () => {
     searchHandoff.value = linkedSearch;
     searchText.value = linkedSearch.searchText;
     pendingHandoffText = true;
-    pendingHandoffMessage = !returningToSearch && !fromSubscription && !pageReload;
+    pendingHandoffMessage = !returningToSearch && !fromSubscription && !pageReload && currentUrl.searchParams.get('from') !== 'similar';
     Object.assign(filters, linkedSearch.filters);
     activeQuickLink.value = '';
     requestUrl.value = linkedSearch.url;

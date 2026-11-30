@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、目录分页、单图、续读与订阅返回入口。
+  [OUTPUT]: 提供画廊详情、目录分页、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,7 +20,9 @@ import {displayImageUrl, readExEnabled, sourceOrigin, sourcePageUrl, sourceUrl} 
 import CatalogImagePreview from './CatalogImagePreview.vue';
 import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, toggleGalleryFavorite} from '../lib/galleryLibrary.js';
 import {readImmersiveProgress} from '../lib/immersiveProgress.js';
-import {defaultPreferences, preferencesKey} from '../lib/configuration.js';
+import {defaultPreferences, defaultSearchDisplay, preferencesKey} from '../lib/configuration.js';
+
+import {buildSearchUrl} from '../lib/search.js';
 
 const ImmersiveReader = defineAsyncComponent(() => import('./ImmersiveReader.vue'));
 const GalleryDownloadDialog = shallowRef(null);
@@ -123,6 +125,40 @@ const namespaceLabels = {
   reclass: '分类',
   temp: '临时'
 };
+const similarDialog = ref(null);
+const similarSelection = ref([]);
+const similarQuery = ref('');
+const similarError = ref('');
+const similarOptions = computed(() => {
+  const seen = new Set();
+  return (data.value?.tags ?? []).flatMap(group => {
+    const namespace = group.label.toLowerCase();
+    if (!Object.hasOwn(namespaceLabels, namespace) || namespace === 'temp') return [];
+    return group.values.flatMap(tag => {
+      if (/["\\]/.test(tag.name)) return [];
+      const token = `${namespace}:"${tag.name}$"`;
+      if (seen.has(token)) return [];
+      seen.add(token);
+      return [{token, label: translatedTag(tag), group: namespaceLabels[namespace]}];
+    });
+  });
+});
+
+function configureSimilarSearch() {
+  const author = similarOptions.value.find(option => option.token.startsWith('artist:'));
+  similarSelection.value = author ? [author.token] : [];
+  similarQuery.value = similarSelection.value.join(' ');
+  similarError.value = '';
+  similarDialog.value.showModal();
+}
+
+function searchSimilarGalleries() {
+  try {
+    const url = buildSearchUrl(similarQuery.value, defaultSearchDisplay.filters, detailOrigin.value === sourceOrigin(true));
+    location.assign(`/?${new URLSearchParams({url, from: 'similar'})}`);
+  } catch (error) { similarError.value = error.message; }
+}
+
 const totalPages = computed(() => data.value?.totalImages ? Math.ceil(data.value.totalImages / pageSize.value) : 1);
 const paginationItems = computed(() => {
   const total = totalPages.value;
@@ -550,6 +586,19 @@ onUnmounted(() => {
         <InboxNavLink :back="fromInbox" />
         <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 配置 <span class="settings-dot" :class="{active: cookieConfigured}"></span></button></nav>
     </header>
+    <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
+      <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>
+      <form class="similar-form" @submit.prevent="searchSimilarGalleries">
+        <fieldset class="similar-options" @change="similarQuery = similarSelection.join(' '); similarError = ''">
+          <legend>选择画师或标签</legend>
+          <label v-for="option in similarOptions" :key="option.token"><input v-model="similarSelection" type="checkbox" :value="option.token" /> {{ option.group }} · {{ option.label }}</label>
+        </fieldset>
+        <label for="similar-query">搜索条件</label>
+        <textarea id="similar-query" v-model="similarQuery" rows="3" :aria-invalid="Boolean(similarError)" :aria-describedby="similarError ? 'similar-error' : undefined" @input="similarError = ''"></textarea>
+        <p v-if="similarError" id="similar-error" class="form-error" role="alert">{{ similarError }}</p>
+        <button type="submit" class="primary-button">搜索相似画廊 <UiIcon name="arrow-right" :size="15" /></button>
+      </form>
+    </dialog>
     <main class="detail-main">
       <div v-if="kind === 'image' && loading" class="detail-state" role="status"><LoadingIndicator :variant="loadingStyle"/>
         <h1>正在整理{{ kind === 'gallery' ? '画廊' : '图片' }}内容…</h1></div>
@@ -600,7 +649,8 @@ onUnmounted(() => {
                 <dd :class="{'detail-favorites': item.label === 'Favorited'}"><a v-if="item.url" :href="localGalleryUrl(item.url)">{{ metadataValue(item) }}</a><span v-else>{{ metadataValue(item) }}</span></dd>
               </div>
             </dl></div>
-            <div v-if="data.tags.length" class="detail-tags-panel"><h2><UiIcon name="tag" :size="20"/>标签 <small>{{ tagCount }} 项</small></h2>
+            <div v-if="data.tags.length" class="detail-tags-panel">
+              <div class="similar-tags-heading"><h2><UiIcon name="tag" :size="20"/>标签 <small>{{ tagCount }} 项</small></h2><button v-if="similarOptions.length" type="button" class="settings-action-button" @click="configureSimilarSearch"><UiIcon name="search" :size="15" /> 找相似画廊</button></div>
               <div class="detail-tag-groups" tabindex="0" aria-label="画廊标签，可滚动查看更多">
                 <div v-for="group in data.tags" :key="group.label" class="detail-tag-row"><strong>{{ namespaceLabels[group.label] || group.label }}</strong>
                   <div><span v-for="tag in group.values" :key="tag.key || tag.name" :title="tag.name">{{ translatedTag(tag) }}</span></div>
@@ -733,3 +783,14 @@ onUnmounted(() => {
     <TorrentDialog ref="torrentDialog"/>
   </div>
 </template>
+
+
+<style scoped>
+.similar-tags-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.similar-tags-heading h2 { margin-block: 0; }
+.similar-dialog { width: min(540px, calc(100% - 28px)); }
+.similar-form { display: grid; gap: 10px; padding: 18px; }
+.similar-options { display: flex; flex-wrap: wrap; gap: 8px 14px; max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin: 0; padding: 10px; }
+.similar-form textarea { min-width: 0; padding: 8px; resize: vertical; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.similar-form > button { justify-self: end; }
+</style>
