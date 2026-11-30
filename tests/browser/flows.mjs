@@ -426,7 +426,8 @@ try {
   const download = await downloadPromise;
   const exported = await readFile(await download.path());
   assert.equal(JSON.parse(exported).personalData.subscriptions[0].url, followed.href);
-  assert.equal(JSON.parse(exported).personalData.progress[0].page, 4);
+  assert.equal('progress' in JSON.parse(exported).personalData, false);
+  assert.equal('onboardingSeen' in JSON.parse(exported).configuration.preferences, false);
   assert.equal(JSON.parse(exported).configuration.quickLinks[0].label, 'Migrated shortcut');
   assert.equal(exported.includes('fixture-secret'), false);
 
@@ -440,10 +441,10 @@ try {
   const preview = destinationSettings.getByRole('region', {name: '导入预览'});
   await preview.waitFor();
   assert.deepEqual(await preview.getByRole('row').filter({hasText: '收藏'}).getByRole('cell').allTextContents(), ['0', '1']);
-  assert.deepEqual(await preview.getByRole('row').filter({hasText: '订阅'}).getByRole('cell').allTextContents(), ['1', '0']);
+  assert.deepEqual(await preview.getByRole('row').filter({hasText: '订阅规则'}).getByRole('cell').allTextContents(), ['1', '0']);
   assert.equal(await destination.page.evaluate(() => localStorage.getItem('gallery-lens.subscription-inbox')), null);
   await preview.getByRole('button', {name: '确认导入'}).click();
-  await destinationSettings.getByText('配置已导入，新增 3 项个人数据。').waitFor();
+  await destinationSettings.getByText('配置已导入，新增 1 项个人数据。').waitFor();
   assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.favorites'))[0].title), 'Local title');
   assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.quick-links'))[0].label), 'Migrated shortcut');
   const legacyConfiguration = JSON.parse(exported).configuration;
@@ -457,7 +458,8 @@ try {
   await preview.getByRole('button', {name: '确认导入'}).click();
   await destinationSettings.getByText('新增 0 项个人数据。', {exact: true}).waitFor();
   await destination.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(8, 'exhentai.org'))}`);
-  await destination.page.getByRole('button', {name: '继续阅读 · 第 4 / 6 页'}).waitFor();
+  await destination.page.getByRole('button', {name: '沉浸式浏览'}).waitFor();
+  assert.equal(await destination.page.evaluate(() => localStorage.getItem('gallery-lens.immersive-progress:/g/8/abc/')), null);
   assert.deepEqual(destination.state.errors, []);
   await destination.context.close();
   await product.context.close();

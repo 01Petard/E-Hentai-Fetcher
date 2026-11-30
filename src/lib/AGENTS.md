@@ -11,7 +11,7 @@
 - `loadingStyle.js` 定义各页面共用的加载动画偏好。
 - `ntfyNotifications.js` 读取和校验通知设置并向 ntfy.sh 发布摘要。
 - `palettes.js` 定义主题色板及默认色板。
-- `personalData.js` 校验并合并本机收藏、订阅和阅读进度。
+- `personalData.js` 校验并合并本机收藏和订阅规则。
 - `parseDetails.js` 解析画廊详情和单图详情，生成本地阅读链接。
 - `parseGallery.js` 解析源站搜索词、搜索结果、标签和分页游标。
 - `parseTorrents.js` 从源站页面提取种子列表。

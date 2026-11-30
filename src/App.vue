@@ -59,7 +59,7 @@ const configurationError = ref('');
 const configurationMessage = ref('');
 const configurationPreview = shallowRef(null);
 const migrationFormat = 'gallery-lens.personal-configuration';
-const migrationCategories = {favorites: '收藏', subscriptions: '订阅', entries: '画廊更新', progress: '阅读进度', recent: '最近阅读'};
+const migrationCategories = {favorites: '收藏', subscriptions: '订阅规则'};
 const settingsCategory = ref('connection');
 const settingsPanels = ref(null);
 const settingsSections = [
@@ -779,6 +779,8 @@ async function exportConfiguration() {
     if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试。');
     await nextTick();
     const config = readConfiguration(localStorage, quickLinks.value, {view: view.value, filters: {...filters}});
+    delete config.preferences.onboardingSeen;
+    delete config.search.filters;
     const backup = {format: migrationFormat, version: 1, configuration: config, personalData: readPersonalData(localStorage), exportedAt: new Date().toISOString()};
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'}));
     const anchor = document.createElement('a');
@@ -812,8 +814,9 @@ async function importConfiguration(event) {
     if (combined && parsed.version !== 1) throw new Error('不支持此个人配置文件版本。');
     const dataOnly = parsed?.format === 'gallery-lens.personal-data';
     const source = combined ? parsed.configuration : parsed;
-    const config = dataOnly ? null : normalizeConfiguration(source?.preferences && !Object.hasOwn(source.preferences, 'onboardingSeen')
-      ? {...source, preferences: {...source.preferences, onboardingSeen: preferences.onboardingSeen}}
+    const config = dataOnly ? null : normalizeConfiguration(source?.preferences && source.search
+      ? {...source, preferences: {...source.preferences, onboardingSeen: preferences.onboardingSeen},
+        search: {...source.search, filters: {...filters}}}
       : source);
     const personal = combined || dataOnly ? normalizePersonalData(combined ? parsed.personalData : parsed) : null;
     const {counts, overLimit} = personal ? mergePersonalData(readPersonalData(localStorage), personal) : {};
@@ -1792,7 +1795,7 @@ onUnmounted(() => {
               <section v-show="settingsCategory === 'maintenance'" class="settings-category" aria-label="数据维护设置">
                 <div class="settings-preference-group">
                   <h4>个人配置迁移</h4>
-                  <p class="settings-detail-note">一个文件备份使用偏好、快捷导航、收藏、订阅、画廊更新和阅读进度。Cookie 和 ntfy 令牌单独配置。</p>
+                  <p class="settings-detail-note">备份使用偏好、快捷导航、收藏和订阅规则。阅读进度、最近阅读、订阅更新和教程状态留在本机。</p>
                   <div class="configuration-actions">
                     <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出个人配置</button>
                     <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入个人配置' }}</button>
@@ -1802,7 +1805,7 @@ onUnmounted(() => {
                     <h5 id="personal-data-preview-title">导入预览</h5>
                     <p v-if="configurationPreview.config">浏览偏好和快捷导航会替换为备份中的设置。</p>
                     <table v-if="configurationPreview.counts">
-                      <thead><tr><th scope="col">数据</th><th scope="col">新增</th><th scope="col">重复或已清理</th></tr></thead>
+                      <thead><tr><th scope="col">数据</th><th scope="col">新增</th><th scope="col">重复</th></tr></thead>
                       <tbody><tr v-for="(label, key) in migrationCategories" :key="key"><th scope="row">{{ label }}</th><td>{{ configurationPreview.counts[key].added }}</td><td>{{ configurationPreview.counts[key].duplicate }}</td></tr></tbody>
                     </table>
                     <p v-if="configurationPreview.overLimit" class="form-error" role="alert">合并后订阅将超过 {{ subscriptionLimit }} 条，请先整理订阅。</p>
