@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索、订阅入口和跨页面共用的配置浮层。
+  [OUTPUT]: 提供首页搜索操作、个人配置迁移和全站配置浮层。
   [POS]: 编排首页查询和结果列表，支持独立挂载配置中心。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,8 +20,9 @@ import UiIcon from './components/UiIcon.vue';
 import SettingsSelect from './components/SettingsSelect.vue';
 import OnboardingTour from './components/OnboardingTour.vue';
 import PageMessage from './components/PageMessage.vue';
-import {addSubscriptions, inboxKey, readSubscriptionInbox, subscriptionsHref, subscriptionUrl, updateSubscriptionInbox} from './lib/subscriptionInbox.js';
+import {addSubscriptions, inboxKey, readSubscriptionInbox, subscriptionLimit, subscriptionsHref, subscriptionUrl, updateSubscriptionInbox} from './lib/subscriptionInbox.js';
 import InboxNavLink from './components/InboxNavLink.vue';
+import {importPersonalData, mergePersonalData, normalizePersonalData, readPersonalData} from './lib/personalData.js';
 import NtfySettings from './components/NtfySettings.vue';
 import {normalizeQuickLinks, quickLinksStorageKey, readQuickLinks, serverQuickLinks} from './lib/quickLinks.js';
 import TorrentDialog from './components/TorrentDialog.vue';
@@ -56,6 +57,9 @@ const configurationInput = ref(null);
 const configurationBusy = ref(false);
 const configurationError = ref('');
 const configurationMessage = ref('');
+const configurationPreview = shallowRef(null);
+const migrationFormat = 'gallery-lens.personal-configuration';
+const migrationCategories = {favorites: '收藏', subscriptions: '订阅', entries: '画廊更新', progress: '阅读进度', recent: '最近阅读'};
 const settingsCategory = ref('connection');
 const settingsPanels = ref(null);
 const settingsSections = [
@@ -578,6 +582,7 @@ function onSettingsRequest(event) {
 }
 
 function onSettingsClose() {
+  if (!configurationBusy.value) configurationPreview.value = null;
   stopQuickLinkDrag();
   if (settingsOnly) void nextTick(() => window.dispatchEvent(new Event('gallery-lens:settings-changed')));
 }
@@ -774,15 +779,16 @@ async function exportConfiguration() {
     if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试。');
     await nextTick();
     const config = readConfiguration(localStorage, quickLinks.value, {view: view.value, filters: {...filters}});
-    const url = URL.createObjectURL(new Blob([JSON.stringify({...config, exportedAt: new Date().toISOString()}, null, 2)], {type: 'application/json'}));
+    const backup = {format: migrationFormat, version: 1, configuration: config, personalData: readPersonalData(localStorage), exportedAt: new Date().toISOString()};
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'}));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'system-config.json';
+    anchor.download = 'gallery-lens-personal-configuration.json';
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    configurationMessage.value = '配置已导出。';
+    configurationMessage.value = '个人配置已导出。';
   } catch {
     configurationError.value = '导出失败，请检查快捷导航连接、浏览器存储权限及已保存的配置。';
   } finally {
@@ -797,40 +803,74 @@ async function importConfiguration(event) {
   configurationBusy.value = true;
   configurationError.value = '';
   configurationMessage.value = '';
+  configurationPreview.value = null;
   try {
-    if (file.size > 1024 * 1024) throw new Error('配置文件不能超过 1 MB。');
+    if (file.size > 25 * 1024 * 1024) throw new Error('个人配置文件不能超过 25 MB。');
     let parsed;
     try { parsed = JSON.parse(await file.text()); } catch { throw new Error('配置文件不是有效的 JSON。'); }
-    if (parsed?.preferences && typeof parsed.preferences === 'object' && !Object.hasOwn(parsed.preferences, 'onboardingSeen')) {
-      parsed.preferences.onboardingSeen = preferences.onboardingSeen;
+    const combined = parsed?.format === migrationFormat;
+    if (combined && parsed.version !== 1) throw new Error('不支持此个人配置文件版本。');
+    const dataOnly = parsed?.format === 'gallery-lens.personal-data';
+    const source = combined ? parsed.configuration : parsed;
+    const config = dataOnly ? null : normalizeConfiguration(source?.preferences && !Object.hasOwn(source.preferences, 'onboardingSeen')
+      ? {...source, preferences: {...source.preferences, onboardingSeen: preferences.onboardingSeen}}
+      : source);
+    const personal = combined || dataOnly ? normalizePersonalData(combined ? parsed.personalData : parsed) : null;
+    const {counts, overLimit} = personal ? mergePersonalData(readPersonalData(localStorage), personal) : {};
+    configurationPreview.value = {config, personal, counts, overLimit};
+  } catch (failure) {
+    configurationError.value = failure.message || '无法读取个人配置。';
+  } finally { configurationBusy.value = false; }
+}
+
+async function persistImportedConfiguration(config) {
+  if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试。');
+  const previous = readConfiguration(localStorage, quickLinks.value, {view: view.value, filters: {...filters}});
+  writeConfiguration(localStorage, config);
+  if (serverQuickLinks) {
+    try {
+      const response = await fetch('/api/quick-links', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(config.quickLinks)});
+      if (!response.ok) throw new Error('快捷导航保存失败，配置未导入。');
+    } catch (failure) {
+      writeConfiguration(localStorage, previous);
+      throw failure;
     }
-    const config = normalizeConfiguration(parsed);
-    if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试。');
-    // Validate and persist locally before changing reactive state or shared navigation.
-    const previous = readConfiguration(localStorage, quickLinks.value, {view: view.value, filters: {...filters}});
-    writeConfiguration(localStorage, config);
-    if (serverQuickLinks) {
-      try {
-        const response = await fetch('/api/quick-links', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(config.quickLinks)});
-        if (!response.ok) throw new Error('快捷导航保存失败，配置未导入。');
-      } catch (failure) {
-        writeConfiguration(localStorage, previous);
-        throw failure;
+  }
+}
+
+async function confirmConfigurationImport() {
+  if (!configurationPreview.value || configurationBusy.value || resettingSettings.value) return;
+  const {config, personal, overLimit} = configurationPreview.value;
+  if (overLimit) return;
+  configurationBusy.value = true;
+  configurationError.value = '';
+  try {
+    const persistConfig = config ? () => persistImportedConfiguration(config) : undefined;
+    const counts = personal ? await importPersonalData(localStorage, personal, persistConfig) : null;
+    if (!personal) await persistConfig();
+    if (config) {
+      Object.assign(preferences, config.preferences);
+      quickLinks.value = config.quickLinks;
+      quickLinkDrafts.value = config.quickLinks.map(item => ({...item, dragId: ++quickLinkDraftId}));
+      view.value = config.search.view;
+      Object.assign(filters, config.search.filters);
+      quickLinkError.value = '';
+      quickLinkMessage.value = '';
+    }
+    if (personal) {
+      window.dispatchEvent(new Event(inboxKey));
+      for (const key of [favoritesKey, recentReadingKey, inboxKey]) {
+        window.dispatchEvent(new StorageEvent('storage', {key}));
       }
     }
-    Object.assign(preferences, config.preferences);
-    quickLinks.value = config.quickLinks;
-    quickLinkDrafts.value = config.quickLinks.map(item => ({...item, dragId: ++quickLinkDraftId}));
-    view.value = config.search.view;
-    Object.assign(filters, config.search.filters);
-    quickLinkError.value = '';
-    quickLinkMessage.value = '';
-    configurationMessage.value = '配置已导入，画廊偏好将在下次打开画廊时生效。';
+    const added = counts ? Object.values(counts).reduce((sum, item) => sum + item.added, 0) : 0;
+    configurationMessage.value = personal
+      ? `${config ? '配置已导入，' : ''}新增 ${added} 项个人数据。`
+      : '配置已导入，画廊偏好将在下次打开画廊时生效。';
+    configurationPreview.value = null;
   } catch (failure) {
-    configurationError.value = failure instanceof SyntaxError ? '已保存的配置无法读取。' : failure.message || '导入失败，请检查浏览器存储权限。';
-  } finally {
-    configurationBusy.value = false;
-  }
+    configurationError.value = failure.message || '导入失败，请检查浏览器存储权限。';
+  } finally { configurationBusy.value = false; }
 }
 
 async function saveCookie() {
@@ -1750,10 +1790,27 @@ onUnmounted(() => {
                 </div>
               </section>
               <section v-show="settingsCategory === 'maintenance'" class="settings-category" aria-label="数据维护设置">
-                <div class="settings-preference-group"><h4>配置迁移</h4>
-                  <p class="settings-detail-note">在多台电脑间恢复使用体验，包含配置中心偏好、已保存的快捷导航、搜索显示及画廊分页等设置。不包含 Cookie、缓存和浏览记录；导入将覆盖当前配置。</p>
-                  <div class="configuration-actions"><button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出配置</button><button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入配置' }}</button></div>
-                  <input ref="configurationInput" class="sr-only" tabindex="-1" type="file" accept=".json,application/json" aria-label="选择配置文件" @change="importConfiguration" />
+                <div class="settings-preference-group">
+                  <h4>个人配置迁移</h4>
+                  <p class="settings-detail-note">一个文件备份使用偏好、快捷导航、收藏、订阅、画廊更新和阅读进度。Cookie 和 ntfy 令牌单独配置。</p>
+                  <div class="configuration-actions">
+                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出个人配置</button>
+                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入个人配置' }}</button>
+                  </div>
+                  <input ref="configurationInput" class="sr-only" tabindex="-1" type="file" accept=".json,application/json" aria-label="选择个人配置文件" @change="importConfiguration" />
+                  <section v-if="configurationPreview" class="personal-data-preview" aria-labelledby="personal-data-preview-title">
+                    <h5 id="personal-data-preview-title">导入预览</h5>
+                    <p v-if="configurationPreview.config">浏览偏好和快捷导航会替换为备份中的设置。</p>
+                    <table v-if="configurationPreview.counts">
+                      <thead><tr><th scope="col">数据</th><th scope="col">新增</th><th scope="col">重复或已清理</th></tr></thead>
+                      <tbody><tr v-for="(label, key) in migrationCategories" :key="key"><th scope="row">{{ label }}</th><td>{{ configurationPreview.counts[key].added }}</td><td>{{ configurationPreview.counts[key].duplicate }}</td></tr></tbody>
+                    </table>
+                    <p v-if="configurationPreview.overLimit" class="form-error" role="alert">合并后订阅将超过 {{ subscriptionLimit }} 条，请先整理订阅。</p>
+                    <div class="configuration-actions">
+                      <button class="settings-action-button" type="button" :disabled="configurationBusy" @click="configurationPreview = null">取消导入</button>
+                      <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings || configurationPreview.overLimit" @click="confirmConfigurationImport">确认导入</button>
+                    </div>
+                  </section>
                   <p v-if="configurationError" class="form-error" role="alert">{{ configurationError }}</p><p v-else-if="configurationMessage" class="settings-message" role="status">{{ configurationMessage }}</p>
                 </div>
                 <div class="settings-preference-group settings-tag-maintenance">          <h4>标签数据库</h4>

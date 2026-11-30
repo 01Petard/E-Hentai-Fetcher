@@ -5,7 +5,7 @@
 
 import {recentReadingKey} from './galleryLibrary.js';
 
-const progressPrefix = 'gallery-lens.immersive-progress:';
+export const progressPrefix = 'gallery-lens.immersive-progress:';
 const currentSession = new Map();
 
 function progressKey(source) {

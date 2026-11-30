@@ -2,6 +2,7 @@
 
 > L2 | Parent: [AGENTS.md](../AGENTS.md)
 
+- `personalData.test.js` 验证迁移合并、重复预览和失败回滚。
 - `browser/` 在真实浏览器中验证核心使用流程。
 - `configuration.test.js` 验证偏好、配置兼容与导入导出。
 - `configurationQuickLinks.test.js` 验证服务端快捷导航持久化。

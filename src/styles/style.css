@@ -1,5 +1,5 @@
 /* [INPUT]: 使用主题变量与首页、详情界面的共享类名。
- * [OUTPUT]: 提供搜索、书库、收件箱导航和配置中心样式。
+ * [OUTPUT]: 提供搜索、订阅导航和个人配置迁移样式。
  * [POS]: 首页及共享界面的基础样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
@@ -2775,6 +2775,10 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 .quick-search-list button.quick-search-save:disabled { cursor: default; }
 .quick-search-list button.quick-search-save:hover:not(:disabled) { background: var(--surface-soft); }
 
+.personal-data-preview { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.personal-data-preview h5 { margin: 0 0 6px; font-size: 14px; }
+.personal-data-preview table { width: 100%; margin-bottom: 10px; border-collapse: collapse; font-size: 13px; }
+.personal-data-preview :is(th, td) { padding: 5px; border-bottom: 1px solid var(--border); text-align: start; }
 
 @media (max-width: 560px) {
     .results-heading:has(.results-subscribe) > div:first-child { grid-column: 1 / -1; }

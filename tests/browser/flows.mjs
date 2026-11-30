@@ -3,6 +3,7 @@
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {preview} from 'vite';
@@ -295,7 +296,8 @@ try {
   const legacy = {format: 'gallery-lens.configuration', version: 1, preferences: {...defaultPreferences}, quickLinks: [],
     gallery: {pageSize: 20, columns: 10, commentsCollapsed: false}, search: defaultSearchDisplay};
   delete legacy.preferences.onboardingSeen;
-  await firstRun.page.getByLabel('选择配置文件', {exact: true}).setInputFiles({name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy))});
+  await firstRun.page.getByLabel('选择个人配置文件', {exact: true}).setInputFiles({name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy))});
+  await firstRun.page.getByRole('button', {name: '确认导入'}).click();
   await firstRun.page.getByText('配置已导入，画廊偏好将在下次打开画廊时生效。').waitFor();
   assert.equal(await preference(), true);
   assert.deepEqual(firstRun.state.errors, []);
@@ -379,6 +381,87 @@ try {
   assert.deepEqual(manual.state.errors, []);
   await manual.context.close();
   console.log('PASS manual result append, top quick navigation controls, project link');
+
+  const product = await fixture({viewport: {width: 1250, height: 780}});
+  await product.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(8, 'exhentai.org'))}`);
+  await product.page.getByRole('button', {name: '找相似画廊'}).click();
+  const similar = product.page.getByRole('dialog', {name: '找相似画廊'});
+  await similar.getByLabel('其他 · landscape').check();
+  const query = similar.getByLabel('搜索条件');
+  assert.equal(await query.inputValue(), 'artist:"fixture artist$" other:"landscape$"');
+  const editedQuery = (await query.inputValue()) + ' language:english';
+  await query.fill(editedQuery);
+  await similar.getByRole('button', {name: '搜索相似画廊'}).click();
+  await product.page.waitForFunction(() => document.querySelector('button.results-subscribe')?.disabled === false);
+  assert.equal(product.state.requests.at(-1).hostname, 'exhentai.org');
+  assert.equal(product.state.requests.at(-1).searchParams.get('f_search'), editedQuery);
+  await product.page.getByRole('button', {name: '高级筛选'}).click();
+  await product.page.getByLabel('只显示有种子的图库').check();
+  await product.page.getByRole('button', {name: '开始搜索'}).click();
+  await product.page.getByRole('button', {name: '订阅搜索链接'}).click();
+  await product.page.getByText('已订阅此搜索。', {exact: true}).waitFor();
+  await product.page.getByRole('link', {name: '查看订阅', exact: true}).click();
+  await product.page.getByText('1 条启用').waitFor();
+  const followed = new URL(new URL(product.page.url()).searchParams.get('source'));
+  assert.equal(followed.hostname, 'exhentai.org');
+  assert.equal(followed.searchParams.get('f_search'), editedQuery);
+  assert.equal(followed.searchParams.get('f_sto'), 'on');
+  assert.deepEqual(product.state.errors, []);
+
+  await product.page.evaluate(() => {
+    localStorage.setItem('gallery-lens.favorites', JSON.stringify([{title:'Saved gallery', url:'https://exhentai.org/g/8/abc/'}]));
+    localStorage.setItem('gallery-lens.immersive-progress:/g/8/abc/', '4');
+    localStorage.setItem('gallery-lens.recent-reading', JSON.stringify([{title:'Saved gallery', url:'https://exhentai.org/g/8/abc/',page:4,total:6}]));
+    localStorage.setItem('gallery-lens.ntfy-notifications', 'fixture-secret');
+  });
+  await product.page.getByRole('button', {name: '配置', exact: true}).click();
+  const productSettings = product.page.getByRole('dialog', {name: '配置中心'});
+  await productSettings.getByRole('button', {name: '数据维护'}).click();
+  await product.page.evaluate(() => localStorage.setItem('gallery-lens.quick-links', JSON.stringify([{label:'Migrated shortcut',url:'/?f_search=migration'}])));
+  await product.page.reload();
+  await product.page.getByRole('button', {name: '配置', exact: true}).click();
+  await productSettings.getByRole('button', {name: '数据维护'}).click();
+  const downloadPromise = product.page.waitForEvent('download');
+  await productSettings.getByRole('button', {name: '导出个人配置'}).click();
+  const download = await downloadPromise;
+  const exported = await readFile(await download.path());
+  assert.equal(JSON.parse(exported).personalData.subscriptions[0].url, followed.href);
+  assert.equal(JSON.parse(exported).personalData.progress[0].page, 4);
+  assert.equal(JSON.parse(exported).configuration.quickLinks[0].label, 'Migrated shortcut');
+  assert.equal(exported.includes('fixture-secret'), false);
+
+  const destination = await fixture({viewport: {width: 1250, height: 780}});
+  await destination.page.goto(app);
+  await destination.page.evaluate(() => localStorage.setItem('gallery-lens.favorites', JSON.stringify([{title:'Local title', url:'https://exhentai.org/g/8/abc/'}])));
+  await destination.page.getByRole('button', {name: '配置', exact: true}).click();
+  const destinationSettings = destination.page.getByRole('dialog', {name: '配置中心'});
+  await destinationSettings.getByRole('button', {name: '数据维护'}).click();
+  await destinationSettings.getByLabel('选择个人配置文件').setInputFiles({name: 'personal-data.json', mimeType: 'application/json', buffer: exported});
+  const preview = destinationSettings.getByRole('region', {name: '导入预览'});
+  await preview.waitFor();
+  assert.deepEqual(await preview.getByRole('row').filter({hasText: '收藏'}).getByRole('cell').allTextContents(), ['0', '1']);
+  assert.deepEqual(await preview.getByRole('row').filter({hasText: '订阅'}).getByRole('cell').allTextContents(), ['1', '0']);
+  assert.equal(await destination.page.evaluate(() => localStorage.getItem('gallery-lens.subscription-inbox')), null);
+  await preview.getByRole('button', {name: '确认导入'}).click();
+  await destinationSettings.getByText('配置已导入，新增 3 项个人数据。').waitFor();
+  assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.favorites'))[0].title), 'Local title');
+  assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.quick-links'))[0].label), 'Migrated shortcut');
+  const legacyConfiguration = JSON.parse(exported).configuration;
+  legacyConfiguration.quickLinks[0].label = 'Legacy shortcut';
+  const migrationInput = destinationSettings.getByLabel('选择个人配置文件');
+  await migrationInput.setInputFiles({name: 'system-config.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacyConfiguration))});
+  await preview.getByRole('button', {name: '确认导入'}).click();
+  await destinationSettings.getByText('配置已导入，画廊偏好将在下次打开画廊时生效。').waitFor();
+  assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.quick-links'))[0].label), 'Legacy shortcut');
+  await migrationInput.setInputFiles({name: 'personal-data.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(JSON.parse(exported).personalData))});
+  await preview.getByRole('button', {name: '确认导入'}).click();
+  await destinationSettings.getByText('新增 0 项个人数据。', {exact: true}).waitFor();
+  await destination.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(8, 'exhentai.org'))}`);
+  await destination.page.getByRole('button', {name: '继续阅读 · 第 4 / 6 页'}).waitFor();
+  assert.deepEqual(destination.state.errors, []);
+  await destination.context.close();
+  await product.context.close();
+  console.log('PASS editable similar search, direct subscription and personal data preview, merge and resume');
 
   const monitoring = await fixture({viewport: {width: 1280, height: 800}});
   await monitoring.context.addInitScript(() => {
