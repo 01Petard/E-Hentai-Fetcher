@@ -6,6 +6,7 @@
     "version": 1,
     "preferences": {
       "searchPageSize": 25,
+      "searchColumns": 8,
       "searchAutoLoad": true,
       "translateTags": true,
       "tagDetails": true,
@@ -21,7 +22,8 @@
       "immersiveImageSnap": true,
       "loadingStyle": "progress",
       "theme": "system",
-      "palette": "gray",
+      "palette": "electric-dream",
+      "ambientStrength": 45,
       "useEx": false,
       "privacyMode": false,
       "useLowFidelityPreview": true
@@ -121,6 +123,16 @@
         "label": "自定义",
         "url": "/?f_search=f:%22big+ass%24%22%3Bf:stockings%24%3Bf:%22big+breasts%24%22%3Bf:blowjob%24%3Bo:%22ai+generated%24%E2%80%9D&f_srdd=4&advsearch=1",
         "sortOrder": 19
+      },
+      {
+        "label": "Yeeting",
+        "url": "/?f_search=yeeting",
+        "sortOrder": 20
+      },
+      {
+        "label": "LeeAI巨乳",
+        "url": "/?f_search=LeeAI%E5%B7%A8%E4%B9%B3",
+        "sortOrder": 21
       }
     ],
     "gallery": {
@@ -135,7 +147,16 @@
   "personalData": {
     "format": "gallery-lens.personal-data",
     "version": 1,
-    "favorites": [],
+    "favorites": [
+      {
+        "url": "https://e-hentai.org/g/4370876/08b985fd3c/",
+        "title": "[Hachi Mega] S onna-sama ni muchakucha ni saretai [Korean]"
+      },
+      {
+        "url": "https://e-hentai.org/g/4370877/171847da61/",
+        "title": "[Hachi Mega] Ura Baito wa Sex Dorei (COMIC Kaien VOL. 21) [Korean]"
+      }
+    ],
     "subscriptions": [
       {
         "url": "https://e-hentai.org/?f_search=AHY",
@@ -174,5 +195,5 @@
       }
     ]
   },
-  "exportedAt": "2026-12-01T02:37:53.372Z"
+  "exportedAt": "2026-12-01T09:10:06.526Z"
 }

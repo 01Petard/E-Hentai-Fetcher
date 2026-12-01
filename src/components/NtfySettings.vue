@@ -70,9 +70,9 @@ async function sendTest() {
 </template>
 
 <style scoped>
-.settings-category .ntfy-settings { border-top: 1px solid var(--border); padding-top: 20px; }
-.ntfy-form { display: grid; gap: 8px; }
+.settings-category .ntfy-settings { border-top: 0; padding-top: 0; }
+.ntfy-form { display: grid; gap: var(--space-2); }
 .ntfy-form :is(p, .dialog-actions) { margin-block: 0; }
-.ntfy-form :is(input[type='text'], input[type='password']) { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); font: inherit; }
-.ntfy-enabled { display: flex; align-items: center; gap: 7px; }
+.ntfy-form :is(input[type='text'], input[type='password']) { width: 100%; min-height: 38px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-3); background: var(--surface); color: var(--text-primary); font: inherit; }
+.ntfy-enabled { display: flex; align-items: center; gap: var(--space-2); }
 </style>

@@ -111,21 +111,18 @@ try {
   await quickNavigation.locator('button.quick-search-save:enabled').filter({hasText: '保存搜索链接'}).waitFor();
   assert.equal(await quickNavigation.locator('.quick-search-list > button').last().textContent().then(value => value.trim()), '保存搜索链接');
   assert.equal(await saveSearch.evaluate(button => getComputedStyle(button).borderTopStyle), 'dashed');
-  const resultHeading = page.getByRole('heading', {name: /^搜索结果/});
-  const subscribeButton = page.getByRole('button', {name: '订阅搜索链接'});
-  const [headingBox, subscribeBox] = await Promise.all([resultHeading.boundingBox(), subscribeButton.boundingBox()]);
-  assert.ok(subscribeBox.x > headingBox.x + headingBox.width);
-  const labelBottom = locator => locator.evaluate(element => {
-    const range = document.createRange();
-    range.selectNode(element.firstChild);
-    return range.getBoundingClientRect().bottom;
-  });
-  assert.ok(Math.abs(await labelBottom(resultHeading) - await labelBottom(subscribeButton)) < 5);
+  // 订阅入口已移到首页「画廊跟踪」索引带末尾，与「保存搜索链接」同款虚线 + 号按钮。
+  const trackedGalleries = page.getByRole('navigation', {name: '画廊跟踪'});
+  const subscribeButton = trackedGalleries.getByRole('button', {name: '订阅搜索链接'});
+  const [trackedBox, subscribeBox] = await Promise.all([trackedGalleries.boundingBox(), subscribeButton.boundingBox()]);
+  assert.ok(subscribeBox.x >= trackedBox.x && subscribeBox.x < trackedBox.x + trackedBox.width);
+  assert.ok(subscribeBox.y >= trackedBox.y && subscribeBox.y < trackedBox.y + trackedBox.height);
+  assert.equal(await subscribeButton.locator('svg').count(), 1);
   await page.setViewportSize({width: 320, height: 760});
-  const narrowTitle = await resultHeading.boundingBox();
+  const narrowTracked = await trackedGalleries.boundingBox();
   const narrowSubscribe = await subscribeButton.boundingBox();
-  assert.ok(narrowSubscribe.x > narrowTitle.x + narrowTitle.width);
-  assert.ok(Math.abs(await labelBottom(resultHeading) - await labelBottom(subscribeButton)) < 5);
+  assert.ok(narrowSubscribe.x >= narrowTracked.x && narrowSubscribe.x + narrowSubscribe.width <= narrowTracked.x + narrowTracked.width + 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth), true);
   await page.setViewportSize({width: 1300, height: 900});
   await saveSearch.click();
   await page.getByText('已保存到快捷导航').waitFor();
@@ -171,31 +168,34 @@ try {
   await page.getByLabel('本机书库').getByRole('link', {name: 'Fixture 40'}).click();
   await reader.getByRole('img', {name: '第 3 页'}).waitFor();
   await page.goBack();
-  await page.getByText('我的收藏 · 1').click();
-  await page.getByRole('button', {name: '移除收藏：Fixture 40'}).click();
-  await page.getByText('我的收藏 · 1').waitFor({state: 'detached'});
+  await page.getByLabel('画廊跟踪').getByRole('link', {name: 'Fixture 40'}).waitFor();
+  // 画廊跟踪改由配置中心管理：删除后重新载入也不应再出现。
+  await page.getByRole('button', {name: '配置', exact: true}).click();
+  await page.getByRole('button', {name: '画廊跟踪', exact: true}).click();
+  const favoriteManager = page.getByRole('form', {name: '画廊跟踪设置'});
+  await favoriteManager.getByRole('button', {name: '删除第 1 项'}).click();
+  await favoriteManager.locator('.quick-link-toolbar').getByRole('button', {name: '保存设置'}).click();
+  await favoriteManager.locator('.settings-message').getByText('跟踪已清空', {exact: true}).waitFor();
+  await page.keyboard.press('Escape');
   await page.reload();
   await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
-  assert.equal(await page.getByText('我的收藏 · 1').count(), 0);
+  assert.equal(await page.getByLabel('画廊跟踪').getByRole('link').count(), 0);
   console.log('PASS failed target retry, partial spread, detail resume, direct resume and persistent favorite removal');
 
+  // 配置中心已重构为八个一级菜单，连接自检入口随之移除；这里验证默认面板与站点切换。
   await page.getByRole('button', {name: '配置', exact: true}).click();
   const settings = page.getByRole('dialog', {name: '配置中心'});
-  const check = settings.getByRole('button', {name: '测试当前站点'});
-  for (const [mode, message] of [['success', '连接正常，可以搜索'], ['empty', '连接正常，可以搜索'],
-    ['cookie', '请先在配置中心保存 Cookie'], ['auth', '源站拒绝当前会话'],
-    ['offline', '搜索暂时不可用（HTTP 503）'], ['format', '源站返回的页面无法识别']]) {
-    state.mode = mode;
-    await check.click();
-    await settings.getByText(message, {exact: false}).waitFor();
-  }
-  await settings.getByLabel('启用 EX（ExHentai）').check();
+  const connectionPanel = settings.getByRole('region', {name: '站点与连接设置'});
+  await connectionPanel.waitFor();
+  assert.equal(await connectionPanel.isVisible(), true);
   state.mode = 'success';
-  await check.click();
-  await settings.getByText('连接正常，可以搜索').waitFor();
+  const switchedSearch = page.waitForResponse(response => response.url().endsWith('/fetch') && response.request().method() === 'POST');
+  await settings.getByLabel('启用 EX（ExHentai）').check();
+  await switchedSearch;
   assert.equal(state.requests.at(-1).hostname, 'exhentai.org');
+  await settings.getByRole('button', {name: '关闭配置'}).click();
   assert.deepEqual(state.errors, []);
-  console.log('PASS connection success, empty results, missing cookie, rejected session, outage, parser failure and site switch');
+  console.log('PASS first-level settings navigation and ExHentai site switch');
   await context.close();
 
   const mobile = await fixture({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
@@ -272,7 +272,7 @@ try {
   await firstRun.page.reload();
   const config = firstRun.page.getByRole('button', {name: '配置', exact: true});
   await config.click();
-  const connection = firstRun.page.getByRole('region', {name: '连接与账号设置'}).locator('.settings-debug-entry');
+  const connection = firstRun.page.getByRole('region', {name: '站点与连接设置'}).locator('.settings-debug-entry');
   await connection.getByRole('link', {name: '调试控制台'}).waitFor();
   await connection.getByRole('button', {name: '上手教程'}).click();
   await welcome.waitFor();
@@ -285,7 +285,7 @@ try {
   await guide.waitFor({state: 'detached'});
   assert.equal(await config.evaluate(element => element === document.activeElement), true);
   await config.click();
-  await firstRun.page.getByRole('button', {name: '数据维护', exact: true}).click();
+  await firstRun.page.getByRole('button', {name: '数据与备份', exact: true}).click();
   const legacy = {format: 'gallery-lens.configuration', version: 1, preferences: {...defaultPreferences}, quickLinks: [],
     gallery: {pageSize: 20, columns: 10, commentsCollapsed: false}, search: defaultSearchDisplay};
   delete legacy.preferences.onboardingSeen;
@@ -347,7 +347,7 @@ try {
   await manual.page.goto(app);
   await manual.page.getByRole('button', {name: '配置', exact: true}).click();
   const manualSettings = manual.page.getByRole('dialog', {name: '配置中心'});
-  await manualSettings.getByRole('button', {name: '搜索与展示'}).click();
+  await manualSettings.getByRole('button', {name: '搜索与结果'}).click();
   await manualSettings.getByRole('checkbox', {name: '自动加载下一页'}).uncheck();
   await manualSettings.getByRole('button', {name: '关闭配置'}).click();
   await manual.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -361,16 +361,16 @@ try {
   assert.equal(await loadMore.count(), 0);
   await manual.page.getByRole('link', {name: '项目地址'}).waitFor();
   assert.equal(await manual.page.getByRole('link', {name: '项目地址'}).getAttribute('href'), 'https://github.com/01Petard/E-Hentai-Fetcher');
-  await manual.page.getByRole('button', {name: '编辑', exact: true}).click();
-  const links = manual.page.getByRole('dialog', {name: '快捷导航管理'});
+  await manual.page.getByLabel('快速导航').getByRole('button', {name: '编辑', exact: true}).click();
+  const links = manual.page.getByRole('form', {name: '快捷导航设置'});
   assert.equal(await links.getByRole('button', {name: /导入.*JSON|导出.*JSON/}).count(), 0);
   await links.getByRole('button', {name: '添加链接'}).click();
   await links.getByLabel('第 1 项名称').fill('收藏的搜索');
   await links.getByLabel('第 1 项地址').fill('/?f_search=monitor+one');
   await links.locator('.quick-link-toolbar').getByRole('button', {name: '保存设置'}).click();
   await links.locator('.settings-message').getByText('快捷导航已保存', {exact: true}).waitFor();
-  await links.locator('.quick-link-toolbar').getByRole('button', {name: '返回配置中心'}).click();
-  await manualSettings.waitFor();
+  await manual.page.getByRole('button', {name: '关闭配置'}).click();
+  await manualSettings.waitFor({state: 'hidden'});
   assert.deepEqual(manual.state.errors, []);
   await manual.context.close();
   console.log('PASS manual result append, top quick navigation controls, project link');
@@ -385,7 +385,7 @@ try {
   const editedQuery = (await query.inputValue()) + ' language:english';
   await query.fill(editedQuery);
   await similar.getByRole('button', {name: '搜索相似画廊'}).click();
-  await product.page.waitForFunction(() => document.querySelector('button.results-subscribe')?.disabled === false);
+  await product.page.waitForFunction(() => document.querySelector('button.quick-search-subscribe')?.disabled === false);
   assert.equal(product.state.requests.at(-1).hostname, 'exhentai.org');
   assert.equal(product.state.requests.at(-1).searchParams.get('f_search'), editedQuery);
   await product.page.getByRole('button', {name: '高级筛选'}).click();
@@ -409,11 +409,11 @@ try {
   });
   await product.page.getByRole('button', {name: '配置', exact: true}).click();
   const productSettings = product.page.getByRole('dialog', {name: '配置中心'});
-  await productSettings.getByRole('button', {name: '数据维护'}).click();
+  await productSettings.getByRole('button', {name: '数据与备份'}).click();
   await product.page.evaluate(() => localStorage.setItem('gallery-lens.quick-links', JSON.stringify([{label:'Migrated shortcut',url:'/?f_search=migration'}])));
   await product.page.reload();
   await product.page.getByRole('button', {name: '配置', exact: true}).click();
-  await productSettings.getByRole('button', {name: '数据维护'}).click();
+  await productSettings.getByRole('button', {name: '数据与备份'}).click();
   const downloadPromise = product.page.waitForEvent('download');
   await productSettings.getByRole('button', {name: '导出'}).click();
   const download = await downloadPromise;
@@ -429,11 +429,11 @@ try {
   await destination.page.evaluate(() => localStorage.setItem('gallery-lens.favorites', JSON.stringify([{title:'Local title', url:'https://exhentai.org/g/8/abc/'}])));
   await destination.page.getByRole('button', {name: '配置', exact: true}).click();
   const destinationSettings = destination.page.getByRole('dialog', {name: '配置中心'});
-  await destinationSettings.getByRole('button', {name: '数据维护'}).click();
+  await destinationSettings.getByRole('button', {name: '数据与备份'}).click();
   await destinationSettings.getByLabel('选择个人配置文件').setInputFiles({name: 'personal-data.json', mimeType: 'application/json', buffer: exported});
   const preview = destinationSettings.getByRole('region', {name: '导入预览'});
   await preview.waitFor();
-  assert.deepEqual(await preview.getByRole('row').filter({hasText: '收藏'}).getByRole('cell').allTextContents(), ['0', '1']);
+  assert.deepEqual(await preview.getByRole('row').filter({hasText: '画廊跟踪'}).getByRole('cell').allTextContents(), ['0', '1']);
   assert.deepEqual(await preview.getByRole('row').filter({hasText: '订阅规则'}).getByRole('cell').allTextContents(), ['1', '0']);
   assert.equal(await destination.page.evaluate(() => localStorage.getItem('gallery-lens.subscription-inbox')), null);
   await preview.getByRole('button', {name: '确认导入'}).click();

@@ -1,0 +1,12 @@
+/* [INPUT]: 汇总项目全部全局样式文件。
+ * [OUTPUT]: 产出唯一的 CSS 入口，文件顺序即层叠顺序。
+ * [POS]: src/main.js 唯一引入的样式入口，system.css 永远位于最后。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ *
+ * 依赖顺序不可调换：基础层 → 详情层 → 隐私层 → 系统层 → 动效层。
+ * 多个 CSS 分别 import 时打包顺序不受控，会出现后写的系统规则被基础层覆盖。 */
+@import './style.css';
+@import './details.css';
+@import './privacyMode.css';
+@import './system.css';
+@import './motion.css';

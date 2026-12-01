@@ -3,18 +3,24 @@
 // [POS]: 配置中心与各页面共享的持久化契约。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import {sourceHosts, sourceOrigin} from './sourceSite.js';
-import {paletteOptions} from './palettes.js';
+import {defaultPalette, paletteOptions} from './palettes.js';
 
 export const preferencesKey = 'gallery-lens.preferences';
 export const searchDisplayKey = 'gallery-lens.search-display';
 export const searchPageSizes = [25, 50, 100];
-export const defaultPreferences = { onboardingSeen: false, searchPageSize: 25, searchAutoLoad: true, translateTags: true, tagDetails: true, tagSuggestions: true, relativeTime: true, autoUpdate: true, updateHours: 24, gallerySeamlessBrowse: true, immersivePreload: true, immersivePreloadCount: 20, immersivePreloadBeforeCount: 10, immersiveSaveProgress: false, immersiveImageSnap: false, loadingStyle: 'spinner', theme: 'system', palette: 'emerald', useEx: false, privacyMode: false, useLowFidelityPreview: false };
+export const searchColumnCounts = [5, 6, 7, 8, 9, 10];
+export const themeValues = ['system', 'light', 'dark', 'immersive'];
+export const ambientStrengthRange = {min: 0, max: 100};
+export const defaultPreferences = { onboardingSeen: false, searchPageSize: 25, searchColumns: 5, searchAutoLoad: true, translateTags: true, tagDetails: true, tagSuggestions: true, relativeTime: true, autoUpdate: true, updateHours: 24, gallerySeamlessBrowse: true, immersivePreload: true, immersivePreloadCount: 20, immersivePreloadBeforeCount: 10, immersiveSaveProgress: false, immersiveImageSnap: false, loadingStyle: 'spinner', theme: 'system', palette: defaultPalette, ambientStrength: 70, useEx: false, privacyMode: false, useLowFidelityPreview: false };
 export const defaultSearchDisplay = {view: 'thumbnail', filters: {advanced: false, f_sh: false, f_sto: false, f_spf: '', f_spt: '', f_srdd: '', f_sfl: false, f_sfu: false, f_sft: false}};
 const galleryKeys = {pageSize: 'gallery-lens.gallery-page-size', columns: 'gallery-lens.gallery-columns', commentsCollapsed: 'gallery-lens.comments-collapsed'};
 
 // Initialize only missing configuration; never copy session state, credentials or caches.
 export function initializeConfiguration(storage) {
   const saved = JSON.parse(storage.getItem(preferencesKey) || '{}');
+  // 已下线的第一代配色直接回落到石墨灰，避免旧存档在读取校验时整份失败。
+  if (saved.palette !== undefined && !paletteOptions.some(option => option.value === saved.palette)) saved.palette = defaultPalette;
+  if (saved.theme !== undefined && !themeValues.includes(saved.theme)) saved.theme = 'system';
   storage.setItem(preferencesKey, JSON.stringify({...defaultPreferences, ...saved}));
   const defaults = {'gallery-lens.quick-links': '[]', [searchDisplayKey]: JSON.stringify(defaultSearchDisplay), [galleryKeys.pageSize]: '20', [galleryKeys.columns]: '10', [galleryKeys.commentsCollapsed]: '0'};
   for (const [key, value] of Object.entries(defaults)) if (storage.getItem(key) === null) storage.setItem(key, value);
@@ -24,12 +30,13 @@ export function normalizeConfiguration(input) {
   const invalid = () => { throw new Error('配置文件格式或选项无效，请选择本系统导出的配置文件'); };
   if (input?.format !== 'gallery-lens.configuration' || input.version !== 1) invalid();
   const preferences = {};
-  const options = {searchPageSize: searchPageSizes, updateHours: [6, 24, 168], immersivePreloadCount: [10, 20, 40, 60], immersivePreloadBeforeCount: [0, 5, 10, 20], loadingStyle: ['spinner', 'skeleton', 'progress', 'dots'], theme: ['system', 'light', 'dark'], palette: paletteOptions.map(option => option.value)};
+  const options = {searchPageSize: searchPageSizes, searchColumns: searchColumnCounts, updateHours: [6, 24, 168], immersivePreloadCount: [10, 20, 40, 60], immersivePreloadBeforeCount: [0, 5, 10, 20], loadingStyle: ['spinner', 'skeleton', 'progress', 'dots'], theme: themeValues, palette: paletteOptions.map(option => option.value)};
   for (const [key, fallback] of Object.entries(defaultPreferences)) {
-    const value = ['theme', 'palette', 'searchPageSize', 'searchAutoLoad', 'onboardingSeen', 'gallerySeamlessBrowse'].includes(key) && input.preferences?.[key] === undefined ? fallback : input.preferences?.[key];
+    const value = ['theme', 'palette', 'searchPageSize', 'searchColumns', 'searchAutoLoad', 'onboardingSeen', 'gallerySeamlessBrowse'].includes(key) && input.preferences?.[key] === undefined ? fallback : input.preferences?.[key];
     if (options[key] ? !options[key].includes(value) : typeof value !== typeof fallback) invalid();
     preferences[key] = value;
   }
+  if (!Number.isInteger(preferences.ambientStrength) || preferences.ambientStrength < ambientStrengthRange.min || preferences.ambientStrength > ambientStrengthRange.max) invalid();
   if (!Array.isArray(input.quickLinks) || input.quickLinks.length > 500) invalid();
   const quickLinks = input.quickLinks.map((item, index) => {
     if (typeof item?.label !== 'string' || !item.label.trim() || item.label.length > 200 || typeof item.url !== 'string') invalid();

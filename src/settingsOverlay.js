@@ -4,7 +4,6 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import {createApp} from 'vue';
-import './styles/style.css';
 
 const requestEvent = 'gallery-lens:settings';
 

@@ -158,6 +158,14 @@ function searchSimilarGalleries() {
   } catch (error) { similarError.value = error.message; }
 }
 
+/** 单图页阅读位置：用「当前页 / 总页数」驱动展签下方的细进度条。 */
+const readingProgress = computed(() => {
+  const total = data.value?.total;
+  const number = data.value?.number;
+  return total > 0 && number > 0 ? `${Math.min(100, number / total * 100)}%` : '0%';
+});
+/** 低保真图规格：分辨率来自图片节点，体积来自图信息区，缺失时只显示可得部分。 */
+const previewQuality = computed(() => [data.value?.imageResolution, data.value?.imageSize].filter(Boolean).join(' · '));
 const totalPages = computed(() => data.value?.totalImages ? Math.ceil(data.value.totalImages / pageSize.value) : 1);
 const paginationItems = computed(() => {
   const total = totalPages.value;
@@ -222,7 +230,7 @@ function refreshGalleryLibrary() {
 function toggleFavorite() {
   favoriteError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, data.value); }
-  catch { favoriteError.value = '无法保存收藏，请检查浏览器存储'; }
+  catch { favoriteError.value = '无法保存跟踪项，请检查浏览器存储'; }
 }
 
 function closeReader() {
@@ -574,7 +582,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="detail-shell" :class="{'gallery-page': kind === 'gallery'}">
+  <div class="detail-shell" :class="kind === 'gallery' ? 'gallery-page' : 'image-page'">
     <header class="site-header source-navigation-header"><a class="brand" href="/" aria-label="Gallery Lens，返回主页"><img class="brand-mark" src="/favicon.svg" width="40" height="40" alt="" /><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
       <nav class="header-actions" aria-label="页面导航">
         <a v-if="fromSearch" href="/?return=1"><UiIcon name="previous" :size="15"/> 返回搜索</a>
@@ -603,7 +611,7 @@ onUnmounted(() => {
       <div v-else-if="error" class="detail-state" role="alert"><h1>无法显示详情</h1>
         <p>{{ error }}</p><a href="/">返回搜索页</a></div>
       <template v-else-if="kind === 'gallery'">
-        <section class="detail-overview" :aria-busy="!data">
+        <section class="detail-overview" :class="{ 'is-loaded': data }" :aria-busy="!data">
           <span v-if="!data" class="sr-only" role="status">正在加载画廊信息…</span>
           <div class="detail-overview-heading">
             <template v-if="data">
@@ -667,15 +675,15 @@ onUnmounted(() => {
             </template>
           </div>
         </section>
-        <section class="detail-section detail-catalog" :aria-busy="loading">
+        <section class="detail-section detail-catalog" :class="{ 'is-loaded': data }" :aria-busy="loading">
           <div ref="catalogHeading" class="detail-section-heading">
             <div class="detail-catalog-title">
               <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ catalogRange }}</small></h2>
               <div v-if="data" class="detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
                 <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
-              </select></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
+              </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
                 <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
-              </select></label><label class="detail-seamless-toggle"><input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览</label></div>
+              </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label class="detail-seamless-toggle"><input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览</label></div>
             </div>
             <div v-if="data" class="detail-gallery-controls">
               <nav class="detail-pages" aria-label="图片目录分页">
@@ -747,33 +755,42 @@ onUnmounted(() => {
           <p v-else class="detail-comment-empty">暂无评论</p></details>
       </template>
       <template v-else-if="data">
-        <nav class="detail-breadcrumb" aria-label="当前位置"><a href="/">搜索结果</a><span>/</span><a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">画廊详情</a><span>/</span><span>第 {{
-            data.number
-          }} 页</span></nav>
-        <div class="detail-overview-heading reader-overview-heading">
-          <a v-if="source" class="detail-source-link" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="14"/>原站页面</a>
-          <div class="reader-heading">
-            <div><h1>{{ data.title }}</h1>
-              <p>{{ data.info }}</p></div>
-            <strong>{{ data.number }} <span>/ {{ data.total || '?' }}</span></strong>
+        <article class="image-view">
+          <header class="image-view-head">
+            <div class="image-view-meta">
+              <nav class="detail-breadcrumb" aria-label="当前位置"><a href="/">搜索结果</a><span>/</span><a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">画廊详情</a><span>/</span><span>第 {{
+                  data.number
+                }} 页</span></nav>
+              <a v-if="source" class="detail-source-link" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="14"/>原站页面</a>
+            </div>
+            <div class="image-view-lead">
+              <div class="image-view-title">
+                <h1>{{ data.title }}</h1>
+                <p v-if="data.info">{{ data.info }}</p>
+              </div>
+              <p class="image-view-counter" :aria-label="`第 ${data.number} 页，共 ${data.total || '未知'} 页`">
+                <span class="image-view-count"><strong>{{ data.number }}</strong><span>/ {{ data.total || '?' }}</span></span>
+                <span class="image-view-progress" aria-hidden="true"><i :style="{ width: readingProgress }"></i></span>
+              </p>
+            </div>
+            <div class="image-view-toolbar">
+              <nav class="image-nav" aria-label="图片导航">
+                <button type="button" :disabled="!data.prev" @click="navigate(data.prev)"><UiIcon name="previous" :size="14"/>上一页</button>
+                <a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext"><UiIcon name="image" :size="14"/>图片目录</a>
+                <button type="button" :disabled="!data.next" @click="navigate(data.next)">下一页<UiIcon name="next" :size="14"/></button>
+              </nav>
+              <p class="image-view-hint"><kbd>←</kbd><kbd>→</kbd> 切换页面</p>
+              <div class="image-downloads" aria-label="下载图片">
+                <a class="image-download image-download-quiet" :href="imageDownloadHref(data.image, 'preview')"><UiIcon name="download" :size="14"/>低保真图<small v-if="previewQuality">{{ previewQuality }}</small></a>
+                <a v-if="data.original" class="image-download image-download-main" :href="imageDownloadHref(data.original, 'original')"><UiIcon name="download" :size="14"/>下载原图<small v-if="data.originalResolution || data.originalSize">{{ [data.originalResolution, data.originalSize].filter(Boolean).join(' · ') }}</small></a>
+                <span v-else class="image-download-missing">此页未提供原图下载地址</span>
+              </div>
+            </div>
+          </header>
+          <div class="image-stage">
+            <div class="image-stage-frame"><img :src="data.image" :alt="`${data.title} 第 ${data.number} 页`" referrerpolicy="no-referrer"/></div>
           </div>
-        </div>
-        <nav class="reader-controls" aria-label="图片导航">
-          <button type="button" :disabled="!data.prev" @click="navigate(data.prev)">← 上一页</button>
-          <a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">返回图片目录</a>
-          <button type="button" :disabled="!data.next" @click="navigate(data.next)">下一页 →</button>
-        </nav>
-        <div class="reader-downloads" aria-label="下载图片">
-          <a :href="imageDownloadHref(data.image, 'preview')"><UiIcon name="download" :size="16"/>下载低保真图</a>
-          <a v-if="data.original" :href="imageDownloadHref(data.original, 'original')"><UiIcon name="download" :size="16"/>下载原图<template v-if="data.originalResolution || data.originalSize">（{{ [data.originalResolution, data.originalSize].filter(Boolean).join(' · ') }}）</template></a>
-          <span v-else>此页未提供原图下载地址</span>
-        </div>
-        <div class="reader-image"><img :src="data.image" :alt="`${data.title} 第 ${data.number} 页`" referrerpolicy="no-referrer"/></div>
-        <nav class="reader-controls reader-controls-bottom" aria-label="底部图片导航">
-          <button type="button" :disabled="!data.prev" @click="navigate(data.prev)">← 上一页</button>
-          <a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">返回图片目录</a>
-          <button type="button" :disabled="!data.next" @click="navigate(data.next)">下一页 →</button>
-        </nav>
+        </article>
       </template>
     </main>
     <ImmersiveReader v-if="immersiveOpen && kind === 'gallery' && data" :gallery="data" :fetch-source="fetchSource" @close="closeReader"/>
@@ -784,11 +801,11 @@ onUnmounted(() => {
 
 
 <style scoped>
-.similar-tags-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.similar-tags-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .similar-tags-heading h2 { margin-block: 0; }
 .similar-dialog { width: min(540px, calc(100% - 28px)); }
-.similar-form { display: grid; gap: 10px; padding: 18px; }
-.similar-options { display: flex; flex-wrap: wrap; gap: 8px 14px; max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin: 0; padding: 10px; }
-.similar-form textarea { min-width: 0; padding: 8px; resize: vertical; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.similar-form { display: grid; gap: var(--space-3); padding: var(--space-4); }
+.similar-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-3); margin: 0; padding: var(--space-3); }
+.similar-form textarea { min-width: 0; padding: var(--space-2); resize: vertical; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-3); font: inherit; }
 .similar-form > button { justify-self: end; }
 </style>

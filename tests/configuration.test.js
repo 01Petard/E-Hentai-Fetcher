@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initializeConfiguration, readConfiguration, writeConfiguration, normalizeConfiguration, defaultPreferences, defaultSearchDisplay, preferencesKey} from '../src/lib/configuration.js';
+import {paletteOptions} from '../src/lib/palettes.js';
 
 function storage() {
   const data = new Map();
@@ -56,10 +57,13 @@ test('older search preferences get defaults and invalid pagination options fail 
   const old = snapshot(store);
   delete old.preferences.searchPageSize;
   delete old.preferences.searchAutoLoad;
+  delete old.preferences.searchColumns;
   const restored = writeConfiguration(store, old);
   assert.equal(restored.preferences.searchPageSize, 25);
   assert.equal(restored.preferences.searchAutoLoad, true);
+  assert.equal(restored.preferences.searchColumns, 5);
   assert.throws(() => normalizeConfiguration({...old, preferences: {...old.preferences, searchPageSize: 75}}));
+  assert.throws(() => normalizeConfiguration({...old, preferences: {...old.preferences, searchColumns: 4}}));
   assert.throws(() => normalizeConfiguration({...old, preferences: {...old.preferences, searchAutoLoad: 'false'}}));
 });
 
@@ -134,14 +138,15 @@ test('storage failure rolls back settings rather than leaving a partially restor
   assert.deepEqual(snapshot(store), original);
 });
 
-test('every palette round trips with light, dark and system appearance', () => {
-  for (const palette of ['emerald', 'red', 'orange', 'amber', 'cyan', 'blue', 'purple', 'gray', 'rainbow']) {
-    for (const theme of ['light', 'dark', 'system']) {
+test('every palette round trips with light, dark, immersive and system appearance', () => {
+  for (const palette of paletteOptions.map(option => option.value)) {
+    for (const theme of ['light', 'dark', 'immersive', 'system']) {
       const source = storage();
       initializeConfiguration(source);
-      source.setItem(preferencesKey, JSON.stringify({...defaultPreferences, palette, theme, useEx: true}));
+      source.setItem(preferencesKey, JSON.stringify({...defaultPreferences, palette, theme, ambientStrength: 40, useEx: true}));
       const exported = JSON.parse(JSON.stringify(snapshot(source)));
       assert.equal(exported.preferences.palette, palette);
+      assert.equal(exported.preferences.ambientStrength, 40);
       const target = storage();
       writeConfiguration(target, exported);
       assert.deepEqual(snapshot(target), exported);
@@ -149,7 +154,7 @@ test('every palette round trips with light, dark and system appearance', () => {
   }
 });
 
-test('older configuration files restore emerald without resetting other preferences', () => {
+test('older configuration files restore the graphite default without resetting other preferences', () => {
   const store = storage();
   initializeConfiguration(store);
   const old = snapshot(store);
@@ -157,7 +162,8 @@ test('older configuration files restore emerald without resetting other preferen
   old.preferences.theme = 'dark';
   old.preferences.useEx = true;
   const restored = writeConfiguration(store, old);
-  assert.equal(restored.preferences.palette, 'emerald');
+  assert.equal(restored.preferences.palette, 'graphite');
+  assert.equal(restored.preferences.ambientStrength, defaultPreferences.ambientStrength);
   assert.equal(restored.preferences.theme, 'dark');
   assert.equal(restored.preferences.useEx, true);
 });

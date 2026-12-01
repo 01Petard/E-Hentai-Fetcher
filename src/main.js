@@ -12,9 +12,8 @@ import DetailPage from './components/DetailPage.vue';
 import SubscriptionInbox from './components/SubscriptionInbox.vue';
 import {subscriptionsHref, subscriptionsPath} from './lib/subscriptionInbox.js';
 import {mountSettingsOverlay} from './settingsOverlay.js';
-import './styles/style.css';
-import './styles/details.css';
-import './styles/privacyMode.css';
+import {dismissBootScreen, startImageReveal} from './lib/pageMotion.js';
+import './styles/index.css';
 
 try { initializeConfiguration(localStorage); } catch { /* Browsing remains available when local storage is unavailable. */ }
 
@@ -29,4 +28,10 @@ const pages = {'/gallery': DetailPage, '/image': DetailPage, [subscriptionsPath]
 const page = pages[legacySubscription ? subscriptionsPath : url.pathname] ?? App;
 if (legacySubscription) history.replaceState(history.state, '', subscriptionsHref(url.searchParams.get('view')) + url.hash);
 if (page !== App) mountSettingsOverlay();
-createApp(page).mount('#app');
+startImageReveal();
+try {
+  createApp(page).mount('#app');
+} finally {
+  // 挂载异常时也要撤下遮罩，否则整页只有一层底色。
+  dismissBootScreen();
+}

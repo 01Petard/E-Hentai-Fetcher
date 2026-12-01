@@ -1,14 +1,28 @@
-import {preferencesKey} from './configuration.js';
-import {normalizePalette, paletteOptions} from './palettes.js';
+// [INPUT]: 读取本地偏好与系统深浅色偏好。
+// [OUTPUT]: 把配色皮肤、外观模式（浅色/深色/沉浸）与氛围强度写进根元素数据集。
+// [POS]: 运行时主题控制器，与 public/theme-init.js 的预渲染逻辑保持一致。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+import {ambientStrengthRange, preferencesKey} from './configuration.js';
+import {defaultPalette, paletteOptions} from './palettes.js';
 
 export const themeOptions = [
   {value: 'system', label: '跟随系统'},
   {value: 'light', label: '浅色'},
   {value: 'dark', label: '深色'},
+  {value: 'immersive', label: '沉浸'},
 ];
+
+export {ambientStrengthRange};
+export const defaultAmbientStrength = 70;
 
 export function normalizeTheme(value) {
   return themeOptions.some(option => option.value === value) ? value : 'system';
+}
+
+export function normalizeAmbientStrength(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return defaultAmbientStrength;
+  return Math.min(ambientStrengthRange.max, Math.max(ambientStrengthRange.min, Math.round(number)));
 }
 
 export function readTheme(environment = globalThis) {
@@ -17,13 +31,27 @@ export function readTheme(environment = globalThis) {
 }
 
 export function readPalette(environment = globalThis) {
-  try { return normalizePalette(JSON.parse(environment.localStorage.getItem(preferencesKey))?.palette); }
-  catch { return 'emerald'; }
+  try {
+    const saved = JSON.parse(environment.localStorage.getItem(preferencesKey))?.palette;
+    return paletteOptions.some(option => option.value === saved) ? saved : defaultPalette;
+  } catch { return defaultPalette; }
 }
 
+export function readAmbientStrength(environment = globalThis) {
+  try { return normalizeAmbientStrength(JSON.parse(environment.localStorage.getItem(preferencesKey))?.ambientStrength); }
+  catch { return defaultAmbientStrength; }
+}
+
+// 沉浸模式不另建第三套语义色：明暗基准跟随系统，只额外挂载渐变装饰层。
 export function resolveTheme(preference, systemDark) {
   const value = normalizeTheme(preference);
-  return value === 'system' ? (systemDark ? 'dark' : 'light') : value;
+  if (value === 'immersive' || value === 'system') return systemDark ? 'dark' : 'light';
+  return value;
+}
+
+export function resolveAppearance(preference, systemDark) {
+  const value = normalizeTheme(preference);
+  return value === 'immersive' ? 'immersive' : resolveTheme(value, systemDark);
 }
 
 export function createThemeController(environment) {
@@ -31,14 +59,22 @@ export function createThemeController(environment) {
   const subscribers = new Set();
   let preference = readTheme(environment);
   let palette = readPalette(environment);
+  let ambientStrength = readAmbientStrength(environment);
 
   function apply() {
+    const appearance = resolveAppearance(preference, media?.matches);
     const theme = resolveTheme(preference, media?.matches);
     const root = environment.document.documentElement;
     root.dataset.theme = theme;
+    root.dataset.appearance = appearance;
     root.dataset.palette = palette;
     root.style.colorScheme = theme;
+    root.style.setProperty('--ambient-alpha', String(ambientStrength / 100));
     environment.document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paletteOptions.find(option => option.value === palette)[theme]);
+  }
+
+  function notify() {
+    for (const listener of subscribers) listener(preference, palette, ambientStrength);
   }
 
   function setPreference(value) {
@@ -46,21 +82,31 @@ export function createThemeController(environment) {
     if (next === preference) return;
     preference = next;
     apply();
-    for (const notify of subscribers) notify(preference, palette);
+    notify();
   }
 
   function setPalette(value) {
-    const next = normalizePalette(value);
+    const next = paletteOptions.some(option => option.value === value) ? value : defaultPalette;
     if (next === palette) return;
     palette = next;
     apply();
-    for (const notify of subscribers) notify(preference, palette);
+    notify();
+  }
+
+  function setAmbientStrength(value) {
+    const next = normalizeAmbientStrength(value);
+    if (next === ambientStrength) return;
+    ambientStrength = next;
+    apply();
+    notify();
   }
 
   function onSystemChange() { if (preference === 'system') apply(); }
   function onStorage(event) {
     if (event.key !== preferencesKey && event.key !== null) return;
     try { if (event.storageArea && event.storageArea !== environment.localStorage) return; } catch { return; }
+    const nextStrength = readAmbientStrength(environment);
+    if (nextStrength !== ambientStrength) { ambientStrength = nextStrength; apply(); }
     setPreference(readTheme(environment));
     setPalette(readPalette(environment));
   }
@@ -71,9 +117,12 @@ export function createThemeController(environment) {
   return {
     get preference() { return preference; },
     get palette() { return palette; },
+    get ambientStrength() { return ambientStrength; },
+    get appearance() { return resolveAppearance(preference, media?.matches); },
     setPreference,
     setPalette,
-    subscribe(notify) { subscribers.add(notify); return () => subscribers.delete(notify); },
+    setAmbientStrength,
+    subscribe(listener) { subscribers.add(listener); return () => subscribers.delete(listener); },
     dispose() {
       media?.removeEventListener('change', onSystemChange);
       environment.removeEventListener('storage', onStorage);

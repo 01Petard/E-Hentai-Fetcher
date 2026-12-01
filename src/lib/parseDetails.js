@@ -130,6 +130,8 @@ export function parseImageDetail(html, requestUrl = sourceOrigin(readExEnabled()
     const originalDimensions = /([\d,]+)\s*x\s*([\d,]+)/i.exec(originalText) || /([\d,]+)\s*x\s*([\d,]+)/i.exec(imageInfo);
     const originalSize = /[\d,.]+\s*(?:[KMGT]i?B|B)\b/i.exec(originalText)?.[0] ||
         /[\d,.]+\s*(?:[KMGT]i?B|B)\b/i.exec(imageInfo)?.[0] || '';
+    // 低保真图自身的体积：只取图信息区，避免与「Download original」行混用。
+    const imageSize = /[\d,.]+\s*(?:[KMGT]i?B|B)\b/i.exec(imageInfo)?.[0] || '';
     const counter = doc.querySelector('#i2 .sn > div')?.textContent || '';
     const numbers = [...counter.matchAll(/\d+/g)].map(match => Number(match[0]));
     const dimensions = /([\d,]+)\s*x\s*([\d,]+)/i.exec(imageInfo);
@@ -140,6 +142,7 @@ export function parseImageDetail(html, requestUrl = sourceOrigin(readExEnabled()
         info: doc.querySelector('#i2 > div:last-child')?.textContent.trim() || '',
         image, original,
         originalResolution: originalDimensions ? `${originalDimensions[1]} × ${originalDimensions[2]}` : '', originalSize,
+        imageResolution: width && height ? `${width} × ${height}` : '', imageSize,
         width, height, number: numbers[0] || 1, total: numbers[1] || 0,
         prev: numbers[0] > 1 ? imageLink(doc.querySelector('#i2 #prev')?.getAttribute('href'), requestUrl) : '',
         next: numbers[1] && numbers[0] >= numbers[1] ? '' : imageLink(doc.querySelector('#i2 #next')?.getAttribute('href'), requestUrl),

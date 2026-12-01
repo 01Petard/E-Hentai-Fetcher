@@ -9,8 +9,68 @@
     <meta name="description" content="更便捷的 E-Hentai 搜索与浏览体验" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Gallery Lens - E-Hentai 图库搜索与浏览</title>
+    <!-- 首屏遮罩：样式表尚未加载，关键样式必须内联；底色由 theme-init 写入 --boot-bg。 -->
+    <style>
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 400;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 16px;
+        background: var(--boot-bg, #fafbfc);
+        pointer-events: none;
+        transition: opacity 460ms cubic-bezier(.22, .82, .2, 1), filter 460ms cubic-bezier(.22, .82, .2, 1);
+      }
+      #boot-screen.is-done { opacity: 0; filter: blur(18px); }
+      #boot-screen .boot-title {
+        margin: 0;
+        color: #59626e;
+        font: 600 12px/1 -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+        letter-spacing: .38em;
+        text-indent: .38em;
+        opacity: 0;
+        animation: boot-appear 420ms 160ms cubic-bezier(.22, .82, .2, 1) both;
+      }
+      #boot-screen .boot-track {
+        position: relative;
+        width: 148px;
+        height: 1px;
+        overflow: hidden;
+        background: #dce0e6;
+        opacity: 0;
+        animation: boot-appear 420ms 160ms cubic-bezier(.22, .82, .2, 1) both;
+      }
+      #boot-screen .boot-track::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: #1b2127;
+        transform: scaleX(0);
+        transform-origin: 0 50%;
+        animation: boot-run 1.15s cubic-bezier(.45, .05, .25, 1) 160ms infinite;
+      }
+      html[data-theme="dark"] #boot-screen .boot-title { color: #9aa3af; }
+      html[data-theme="dark"] #boot-screen .boot-track { background: #2a2f38; }
+      html[data-theme="dark"] #boot-screen .boot-track::after { background: #c3cad4; }
+      @keyframes boot-appear { to { opacity: 1 } }
+      @keyframes boot-run {
+        0% { transform: scaleX(0) translateX(0); opacity: 1 }
+        55% { transform: scaleX(.62) translateX(28%); opacity: 1 }
+        100% { transform: scaleX(.36) translateX(260%); opacity: .2 }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-screen, #boot-screen .boot-title, #boot-screen .boot-track { transition: none; animation: none; opacity: 1 }
+        #boot-screen .boot-track::after { animation: none; transform: scaleX(1) }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-screen" aria-hidden="true">
+      <p class="boot-title">GALLERY LENS</p>
+      <span class="boot-track"></span>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

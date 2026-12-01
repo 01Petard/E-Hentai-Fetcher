@@ -1,0 +1,317 @@
+/* [INPUT]: 页面根容器、首屏文字、结果网格、图片与弹层的出现时机。
+ * [OUTPUT]: 渐入渐出、模糊渐晰、错峰入场与减弱动效的降级规则。
+ * [POS]: index.css 最后一个样式层，用更晚的顺序覆盖基础层的入场动画。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ *
+ * 原则：模糊只出现在「内容刚出现」的那一层，避免父子同时失焦；
+ * 动画结束值统一写 none，不留长期 filter/transform，避免影响 fixed 后代与层叠上下文。 */
+
+:root {
+    --ease-enter: cubic-bezier(.22, .82, .2, 1);
+    --motion-page: 680ms;
+    --motion-block: 560ms;
+    --motion-item: 480ms;
+    --motion-focus: 620ms;
+    --blur-page: 14px;
+    --blur-block: 10px;
+    --blur-image: 12px;
+    --blur-dialog: 10px;
+}
+
+/* ===== 1. 关键帧 ===== */
+
+/* 整页用缩放而不是位移动画：位移会让短暂出现的元素把文档撑长，触发滚动条闪动。 */
+@keyframes page-enter {
+    from { opacity: 0; filter: blur(var(--blur-page)); transform: scale(.994); }
+    to { opacity: 1; filter: none; transform: none; }
+}
+
+@keyframes block-enter {
+    from { opacity: 0; filter: blur(var(--blur-block)); transform: translate3d(0, 12px, 0); }
+    to { opacity: 1; filter: none; transform: none; }
+}
+
+/* 用于已被 !important 固定 transform 的元素（如搜索表单）。 */
+@keyframes fade-blur {
+    from { opacity: 0; filter: blur(var(--blur-block)); }
+    to { opacity: 1; filter: none; }
+}
+
+@keyframes text-enter {
+    from { opacity: 0; filter: blur(6px); transform: translate3d(0, 10px, 0); }
+    to { opacity: 1; filter: none; transform: none; }
+}
+
+@keyframes header-enter {
+    from { opacity: 0; transform: translate3d(0, -10px, 0); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes grid-enter {
+    from { opacity: 0; filter: blur(8px); transform: translate3d(0, 10px, 0); }
+    to { opacity: 1; filter: none; transform: none; }
+}
+
+@keyframes item-enter {
+    from { opacity: 0; transform: translate3d(0, 12px, 0); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes backdrop-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes reader-enter {
+    from { opacity: 0; filter: blur(12px); transform: scale(.986); }
+    to { opacity: 1; filter: none; transform: none; }
+}
+
+/* ===== 2. 页面入场：整页模糊渐晰 ===== */
+
+.app-shell,
+.detail-shell,
+.subscription-inbox {
+    animation: page-enter var(--motion-page) var(--ease-enter) backwards;
+}
+
+.site-header {
+    animation: header-enter 540ms var(--ease-enter) 60ms backwards;
+}
+
+/* ===== 3. 首屏与区块错峰入场 ===== */
+
+.hero-eyebrow {
+    animation: text-enter 520ms var(--ease-enter) 100ms backwards;
+}
+
+.hero-statement {
+    animation: text-enter 640ms var(--ease-enter) 150ms backwards;
+}
+
+.hero-subtitle {
+    animation: text-enter 560ms var(--ease-enter) 220ms backwards;
+}
+
+.hero-artwork {
+    animation: block-enter 680ms var(--ease-enter) 180ms backwards;
+}
+
+.search-hero .search-form {
+    animation: fade-blur 560ms var(--ease-enter) 280ms backwards;
+}
+
+.quick-searches {
+    animation: block-enter var(--motion-block) var(--ease-enter) 340ms backwards;
+}
+
+/* 结果区位于页面底部，用纯淡入避免把文档高度撑出临时滚动条。 */
+.results-section {
+    animation: fade-blur var(--motion-block) var(--ease-enter) 400ms backwards;
+}
+
+.detail-overview {
+    animation: block-enter var(--motion-block) var(--ease-enter) backwards;
+}
+
+.detail-catalog {
+    animation: block-enter 620ms var(--ease-enter) 120ms backwards;
+}
+
+.detail-comments {
+    animation: block-enter var(--motion-block) var(--ease-enter) 200ms backwards;
+}
+
+.inbox-intro {
+    animation: block-enter 560ms var(--ease-enter) 100ms backwards;
+}
+
+.inbox-layout {
+    animation: block-enter 620ms var(--ease-enter) 180ms backwards;
+}
+
+/* ===== 4. 搜索结果：网格与卡片错峰 ===== */
+
+.gallery {
+    animation: grid-enter var(--motion-block) var(--ease-enter) backwards;
+}
+
+.gallery-item {
+    animation: item-enter var(--motion-item) var(--ease-enter) backwards;
+}
+
+.gallery-item:nth-child(1) { animation-delay: 40ms; }
+.gallery-item:nth-child(2) { animation-delay: 70ms; }
+.gallery-item:nth-child(3) { animation-delay: 100ms; }
+.gallery-item:nth-child(4) { animation-delay: 130ms; }
+.gallery-item:nth-child(5) { animation-delay: 160ms; }
+.gallery-item:nth-child(6) { animation-delay: 190ms; }
+.gallery-item:nth-child(7) { animation-delay: 220ms; }
+.gallery-item:nth-child(8) { animation-delay: 250ms; }
+.gallery-item:nth-child(9) { animation-delay: 280ms; }
+.gallery-item:nth-child(10) { animation-delay: 310ms; }
+
+/* 新的一页内容替换旧内容时，卡片从下方轻轻浮起，避免整块硬切。 */
+.minimal-header {
+    animation: fade-blur 420ms var(--ease-enter) backwards;
+}
+
+/* ===== 5. 图片模糊渐晰 =====
+ * 只有确认加载完成（data-loaded）才解除模糊；隐私模式自带模糊规则，这里整体让位。 */
+
+:root:not(.privacy-mode) img {
+    transition: filter var(--motion-focus) var(--ease-enter);
+}
+
+:root:not(.privacy-mode) img:not([data-loaded]) {
+    filter: blur(var(--blur-image));
+}
+
+/* 封面悬停缩放依赖 transform 过渡，需要显式保留。 */
+:root:not(.privacy-mode) .item-image img {
+    transition: filter var(--motion-focus) var(--ease-enter), transform var(--dur-2) var(--ease-out);
+}
+
+/* ===== 6. 弹层：模糊聚焦入场，关闭时原路淡出 ===== */
+
+dialog.settings-dialog,
+dialog.torrent-dialog,
+dialog.gallery-download-dialog {
+    animation: none;
+    transition: opacity 240ms var(--ease-enter), transform 320ms var(--ease-enter), filter 320ms var(--ease-enter), display 320ms allow-discrete;
+}
+
+/* 打开方向用动画实现模糊聚焦，关闭方向复用上面的过渡逐级淡出；
+   动画不填满结束态，避免长期占据 filter/transform 而挡住关闭过渡。 */
+dialog.settings-dialog[open],
+dialog.torrent-dialog[open],
+dialog.gallery-download-dialog[open] {
+    animation: dialog-enter 400ms var(--ease-enter);
+}
+
+@keyframes dialog-enter {
+    from { opacity: 0; transform: translate3d(0, 12px, 0) scale(.986); filter: blur(var(--blur-dialog)); }
+    to { opacity: 1; transform: none; filter: none; }
+}
+
+dialog.settings-dialog::backdrop,
+dialog.torrent-dialog::backdrop,
+dialog.gallery-download-dialog::backdrop {
+    animation: backdrop-enter 260ms var(--ease-out) backwards;
+}
+
+@starting-style {
+    dialog.settings-dialog[open],
+    dialog.torrent-dialog[open],
+    dialog.gallery-download-dialog[open] {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0) scale(.986);
+        filter: blur(var(--blur-dialog));
+    }
+}
+
+dialog.settings-dialog:not([open]),
+dialog.torrent-dialog:not([open]),
+dialog.gallery-download-dialog:not([open]) {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(.986);
+    filter: blur(var(--blur-dialog));
+}
+
+.immersive-backdrop {
+    animation: backdrop-enter 260ms var(--ease-out) backwards;
+}
+
+.immersive-reader {
+    animation: reader-enter 460ms var(--ease-enter) backwards;
+}
+
+/* ===== 8. 画廊详情页：载入中骨架流光 + 数据到位后错峰浮现 =====
+ * 原来的 block-enter 只作用在容器上，网络返回前就播完了，内容其实是硬切出现。
+ * 现在骨架自带流光，data 到位后新插入的子元素各自浮起，容器让位避免父子同时失焦。 */
+
+@keyframes detail-sheen {
+    from { background-position: -180% 0; }
+    to { background-position: 180% 0; }
+}
+
+.detail-placeholder,
+.detail-image-placeholder {
+    background-image: linear-gradient(100deg, transparent 16%, rgb(255 255 255 / .42) 50%, transparent 84%);
+    background-size: 220% 100%;
+    animation: detail-sheen 1.7s linear infinite;
+}
+
+:root[data-theme="dark"] .detail-placeholder,
+:root[data-theme="dark"] .detail-image-placeholder {
+    background-image: linear-gradient(100deg, transparent 16%, rgb(255 255 255 / .09) 50%, transparent 84%);
+}
+
+.detail-overview.is-loaded,
+.detail-catalog.is-loaded {
+    animation: none;
+}
+
+.detail-overview.is-loaded .detail-overview-heading > *,
+.detail-overview.is-loaded .detail-overview-body > * {
+    animation: text-enter 520ms var(--ease-enter) backwards;
+}
+
+.detail-overview.is-loaded .detail-overview-heading > :nth-child(1) { animation-delay: 40ms; }
+.detail-overview.is-loaded .detail-overview-heading > :nth-child(2) { animation-delay: 90ms; }
+.detail-overview.is-loaded .detail-overview-heading > :nth-child(3) { animation-delay: 140ms; }
+.detail-overview.is-loaded .detail-overview-heading > :nth-child(4) { animation-delay: 190ms; }
+.detail-overview.is-loaded .detail-overview-body > :nth-child(1) { animation-delay: 120ms; }
+.detail-overview.is-loaded .detail-overview-body > :nth-child(2) { animation-delay: 180ms; }
+.detail-overview.is-loaded .detail-overview-body > :nth-child(3) { animation-delay: 240ms; }
+
+/* 目录容器只用淡入，位移交给卡片，避免父子两层同时位移。 */
+.detail-catalog.is-loaded .detail-section-heading {
+    animation: text-enter 500ms var(--ease-enter) 60ms backwards;
+}
+
+.detail-catalog.is-loaded .detail-image-grid {
+    animation: backdrop-enter 400ms var(--ease-enter) 100ms backwards;
+}
+
+.detail-catalog.is-loaded .detail-image-card {
+    animation: fade-blur 420ms var(--ease-enter) 180ms backwards;
+}
+
+.detail-catalog.is-loaded .detail-image-card:nth-child(1) { animation-delay: 140ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(2) { animation-delay: 165ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(3) { animation-delay: 190ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(4) { animation-delay: 215ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(5) { animation-delay: 240ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(6) { animation-delay: 265ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(7) { animation-delay: 290ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(8) { animation-delay: 315ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(9) { animation-delay: 340ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(10) { animation-delay: 365ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(11) { animation-delay: 390ms; }
+.detail-catalog.is-loaded .detail-image-card:nth-child(12) { animation-delay: 415ms; }
+
+/* ===== 7. 减弱动效 =====
+ * 基础层已把时长压到 0.01ms，这里补上被动画写入的不透明度、模糊与位移，
+ * 保证系统偏好减弱动效时页面立即处于最终状态。 */
+
+@media (prefers-reduced-motion: reduce) {
+    .app-shell, .detail-shell, .subscription-inbox, .site-header,
+    .hero-eyebrow, .hero-statement, .hero-subtitle, .hero-artwork, .search-hero .search-form,
+    .quick-searches, .results-section, .detail-overview, .detail-catalog, .detail-comments,
+    .inbox-intro, .inbox-layout, .gallery, .gallery-item, .minimal-header,
+    .immersive-backdrop, .immersive-reader,
+    .detail-placeholder, .detail-image-placeholder,
+    .detail-overview.is-loaded .detail-overview-heading > *,
+    .detail-overview.is-loaded .detail-overview-body > *,
+    .detail-catalog.is-loaded .detail-section-heading,
+    .detail-catalog.is-loaded .detail-image-grid,
+    .detail-catalog.is-loaded .detail-image-card {
+        animation: none !important;
+        opacity: 1 !important;
+        filter: none !important;
+        transform: none !important;
+    }
+    :root:not(.privacy-mode) img:not([data-loaded]) { filter: none !important; }
+    .detail-placeholder, .detail-image-placeholder { background-image: none !important; }
+}

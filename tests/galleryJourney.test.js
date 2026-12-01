@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {favoritesKey, readGalleryLibrary, recentReadingKey, recordRecentReading, toggleGalleryFavorite} from '../src/lib/galleryLibrary.js';
+import {favoritesKey, readGalleryLibrary, recentReadingKey, recordRecentReading, saveGalleryFavorites, toggleGalleryFavorite} from '../src/lib/galleryLibrary.js';
 import {readSearchReturn, saveSearchReturn} from '../src/lib/searchReturn.js';
 
 function memoryStorage() {
@@ -27,6 +27,23 @@ test('favorites normalize catalog pages and preserve the originating site', () =
   assert.deepEqual(readGalleryLibrary(storage, favoritesKey), [{url: exUrl, title: 'B'}, {url, title: 'A'}]);
   toggleGalleryFavorite(storage, {source: url.replace(/\/$/, '')});
   assert.deepEqual(readGalleryLibrary(storage, favoritesKey), [{url: exUrl, title: 'B'}]);
+});
+
+test('manual favorites save keeps order and rejects half-valid input', () => {
+  const storage = memoryStorage();
+  const entries = saveGalleryFavorites(storage, [
+    {title: ' 首个 ', url: 'https://e-hentai.org/g/7/aaa/'},
+    {title: '第二个', url: 'https://exhentai.org/g/8/bbb/?p=2'},
+  ]);
+  assert.deepEqual(entries, [{url: 'https://e-hentai.org/g/7/aaa/', title: '首个'}, {url: 'https://exhentai.org/g/8/bbb/', title: '第二个'}]);
+  assert.deepEqual(JSON.parse(storage.getItem(favoritesKey)), entries);
+  const before = storage.getItem(favoritesKey);
+  assert.throws(() => saveGalleryFavorites(storage, [{title: '', url: 'https://e-hentai.org/g/7/aaa/'}]), /需要填写标题/);
+  assert.throws(() => saveGalleryFavorites(storage, [{title: '无效', url: 'https://e-hentai.org/g/7/zzz/'}]), /画廊地址无效/);
+  assert.throws(() => saveGalleryFavorites(storage, [{title: '重复', url: 'https://e-hentai.org/g/7/aaa/'}, {title: '重复2', url: 'https://e-hentai.org/g/7/aaa/'}]), /地址重复/);
+  assert.equal(storage.getItem(favoritesKey), before);
+  assert.deepEqual(saveGalleryFavorites(storage, []), []);
+  assert.equal(storage.getItem(favoritesKey), '[]');
 });
 
 test('recent reading updates in place, bounds history, and ignores invalid positions', () => {

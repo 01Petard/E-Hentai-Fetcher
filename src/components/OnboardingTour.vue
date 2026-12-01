@@ -9,11 +9,11 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
 const emit = defineEmits(['close']);
 const steps = [
-  {anchor: 'connection', title: '先连接源站', description: '在电脑上登录要使用的源站，打开开发者工具的「网络」并刷新，复制该站请求头里的 Cookie 值。在「配置 → 连接与账号」选择对应站点，粘贴并保存，再点「测试当前站点」。'},
+  {anchor: 'connection', title: '先连接源站', description: '在电脑上登录要使用的源站，打开开发者工具的「网络」并刷新，复制该站请求头里的 Cookie 值。在「配置 → 站点与连接」选择对应站点，粘贴并保存即可开始搜索。'},
   {anchor: 'search', title: '搜索你感兴趣的画廊', description: '输入作品名、作者或标签，点击「开始搜索」。输入标签时可以直接点选搜索建议。'},
   {anchor: 'filters', title: '用筛选缩小范围', description: '打开「高级筛选」，可以设定页数、最低评分，或只查看有种子的画廊。设置后再次点击「开始搜索」。'},
   {anchor: 'results', title: '打开并阅读画廊', description: '切换缩略图或列表视图，点击结果标题打开详情。进入「沉浸式浏览」后，电脑用方向键翻页，手机轻点画面两侧。'},
-  {anchor: 'shortcuts', title: '下次接着看', description: '点击快速导航末尾的「保存搜索链接」，下次可从这里的快捷导航重开。在结果或详情里点击收藏图标，首页就能找到收藏。开启「保存浏览进度」后，也能从首页继续阅读。'},
+  {anchor: 'shortcuts', title: '下次接着看', description: '点击快速导航末尾的「保存搜索链接」，下次可从这里的快捷导航重开。在结果或详情里点击收藏图标，首页「画廊跟踪」里就能找到。开启「保存浏览进度」后，也能从首页继续阅读。'},
 ];
 const stepIndex = ref(-1);
 const step = computed(() => steps[stepIndex.value]);
@@ -153,7 +153,8 @@ html:has(.onboarding-dialog[open]) { overflow: hidden; }
   overflow: hidden;
   border: 0;
   background: transparent;
-  color: var(--text-primary, #192532);
+  color: var(--ink-900);
+  font-family: var(--font-sans);
 }
 
 .onboarding-dialog::backdrop { background: transparent; }
@@ -161,14 +162,14 @@ html:has(.onboarding-dialog[open]) { overflow: hidden; }
 .onboarding-dim {
   position: absolute;
   inset: 0;
-  background: rgb(0 0 0 / 72%);
+  background: var(--gallery-scrim);
 }
 
 .onboarding-spotlight {
   position: absolute;
-  border: 2px solid var(--focus, #7ec6a1);
-  border-radius: 12px;
-  box-shadow: 0 0 0 150vmax rgb(0 0 0 / 72%);
+  border: 2px solid var(--focus);
+  border-radius: var(--radius-3);
+  box-shadow: 0 0 0 150vmax var(--gallery-scrim);
   pointer-events: none;
 }
 
@@ -180,35 +181,35 @@ html:has(.onboarding-dialog[open]) { overflow: hidden; }
   max-height: calc(100% - 24px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 18px;
-  border: 1px solid var(--border, #a9c5ad);
-  border-radius: 12px;
-  background: var(--surface, #fff);
-  box-shadow: 0 12px 36px rgb(0 0 0 / 24%);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  background: var(--paper-0);
+  box-shadow:  var(--elevation-3);
 }
 
-.onboarding-progress { margin: 0 0 6px; color: var(--text-accent, #315e43); font-size: 13px; font-weight: 700; }
-.onboarding-panel h2 { margin: 0; font-size: 20px; }
+.onboarding-progress { margin: 0 0 var(--space-2); color: var(--curated-accent-text); font-family: var(--font-mono); font-size: var(--fs-caption); font-weight: 500; }
+.onboarding-panel h2 { margin: 0; font-family: var(--font-sans); font-size: var(--fs-lead); font-weight: 600; letter-spacing: -.01em; }
 .onboarding-panel h2:focus { outline: none; }
-#onboarding-description { margin: 8px 0 16px; font-size: 14px; line-height: 1.65; }
-.onboarding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#onboarding-description { margin: var(--space-2) 0 var(--space-4); color: var(--ink-700); font-size: var(--fs-body); line-height: 1.65; }
+.onboarding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .onboarding-actions button { min-height: 44px; }
-.onboarding-actions .primary-button { padding: 8px 14px; font-size: 14px; }
+.onboarding-actions .primary-button { padding: var(--space-2) var(--space-4); font-size: var(--fs-body); }
 
 .onboarding-skip {
   margin-inline-end: auto;
-  padding: 6px 2px;
+  padding: var(--space-2) 2px;
   border: 0;
   background: transparent;
-  color: var(--text-secondary, #526658);
+  color: var(--ink-700);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-small);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.onboarding-actions button:focus-visible { outline: 2px solid var(--focus, #4d9f78); outline-offset: 2px; }
+.onboarding-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .onboarding-panel--centered {
   top: 50%;
@@ -218,24 +219,24 @@ html:has(.onboarding-dialog[open]) { overflow: hidden; }
 
 .onboarding-panel--welcome {
   width: min(414px, calc(100% - 24px));
-  padding: clamp(20px, 6vw, 32px);
+  padding: clamp(var(--space-5), 6vw, var(--space-6));
   text-align: center;
-  background: radial-gradient(ellipse at top, var(--surface-soft, #edf7f2), var(--surface, #fff) 75%);
+  background: var(--paper-0);
 }
 
 .onboarding-welcome-mark {
   display: block;
   width: 64px;
   height: 64px;
-  margin: 0 auto 18px;
-  border-radius: 16px;
-  background: center / contain no-repeat url('/favicon.svg');
-  box-shadow: 0 8px 22px var(--shadow, #16312c1a);
+  margin: 0 auto var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+  background: center / contain no-repeat url('/favicon.svg'), var(--paper-1);
 }
 
 .onboarding-panel--welcome h2 { font-size: clamp(21px, 6vw, 28px); }
-.onboarding-panel--welcome #onboarding-description { color: var(--text-secondary, #526658); }
-.onboarding-panel--welcome .onboarding-actions { display: grid; justify-items: center; gap: 4px; }
+.onboarding-panel--welcome #onboarding-description { color: var(--ink-700); }
+.onboarding-panel--welcome .onboarding-actions { display: grid; justify-items: center; gap: var(--space-1); }
 .onboarding-panel--welcome .primary-button { width: 100%; justify-content: center; }
 .onboarding-panel--welcome .onboarding-skip { margin-inline-end: 0; }
 

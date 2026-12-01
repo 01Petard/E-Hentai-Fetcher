@@ -7,7 +7,7 @@
     justify-content: center;
     width: 180px;
     min-height: 24px;
-    margin: 0 auto 16px
+    margin: 0 auto var(--space-4)
 }
 
 .loading-indicator[hidden] { display: none }
@@ -26,14 +26,14 @@
     margin: 0;
     border: 3px solid var(--loading-base);
     border-top-color: var(--loading-accent);
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     animation: loading-spin .8s linear infinite
 }
 
-.loading-indicator--skeleton { width: 200px; gap: 10px }
-.loading-skeleton-cover { flex: none; width: 48px; height: 48px; border-radius: 5px }
-.loading-skeleton-lines { display: grid; flex: 1; gap: 6px }
-.loading-skeleton-lines span { display: block; height: 8px; border-radius: 4px }
+.loading-indicator--skeleton { width: 200px; gap: var(--space-3) }
+.loading-skeleton-cover { flex: none; width: 48px; height: 48px; border-radius: var(--radius-2) }
+.loading-skeleton-lines { display: grid; flex: 1; gap: var(--space-2) }
+.loading-skeleton-lines span { display: block; height: 8px; border-radius: 0 }
 .loading-skeleton-lines span:last-child { width: 66% }
 .loading-skeleton-cover, .loading-skeleton-lines span {
     background: linear-gradient(90deg, var(--loading-base) 20%, var(--loading-highlight) 50%, var(--loading-base) 80%);
@@ -41,12 +41,12 @@
     animation: loading-shimmer 1.4s ease-in-out infinite
 }
 
-.loading-progress-track { display: block; width: 100%; height: 7px; overflow: hidden; border-radius: 99px; background: var(--loading-base) }
+.loading-progress-track { display: block; width: 100%; height: 7px; overflow: hidden; border-radius: var(--radius-pill); background: var(--loading-base) }
 .loading-progress-track span { display: block; width: 32%; height: 100%; border-radius: inherit; background: var(--loading-accent); animation: loading-slide 1.3s ease-in-out infinite }
 
 .loading-indicator--dots { width: 60px }
-.loading-dots { display: flex; gap: 7px }
-.loading-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--loading-accent); animation: loading-pulse 1s ease-in-out infinite }
+.loading-dots { display: flex; gap: var(--space-2) }
+.loading-dots span { width: var(--space-3); height: 10px; border-radius: var(--radius-round); background: var(--loading-accent); animation: loading-pulse 1s ease-in-out infinite }
 .loading-dots span:nth-child(2) { animation-delay: .15s }
 .loading-dots span:nth-child(3) { animation-delay: .3s }
 

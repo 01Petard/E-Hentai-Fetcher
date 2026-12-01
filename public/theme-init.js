@@ -1,24 +1,35 @@
-// Apply the saved appearance before CSS and Vue load, including standalone pages.
+// Apply the saved skin, appearance and ambience before CSS and Vue load, including standalone pages.
 (() => {
   let preference = 'system';
-  let palette = 'emerald';
+  let palette = 'graphite';
+  let strength = 70;
   try {
     const saved = JSON.parse(localStorage.getItem('gallery-lens.preferences'));
     preference = saved?.theme;
     palette = saved?.palette;
-  } catch { /* Use the system appearance and default palette. */ }
-  if (!['light', 'dark', 'system'].includes(preference)) preference = 'system';
+    strength = saved?.ambientStrength;
+  } catch { /* Use the system appearance and default skin. */ }
+  if (!['system', 'light', 'dark', 'immersive'].includes(preference)) preference = 'system';
   const backgrounds = {
-    emerald: ['#f5f8f7', '#111a18'], red: ['#fff6f7', '#1c1218'],
-    orange: ['#fff8f3', '#1e1712'], amber: ['#fffbef', '#1b1810'],
-    cyan: ['#f2fafb', '#101b20'], blue: ['#f4f7fd', '#111a2b'],
-    purple: ['#f8f5fd', '#1a1425'], gray: ['#f6f7f9', '#15181d'],
-    rainbow: ['#f7f8fa', '#171c22'],
+    graphite: ['#FAFBFC', '#101216'], 'midnight-bloom': ['#FCFAFB', '#0E0E18'],
+    'cotton-candy': ['#FAFCFC', '#180E13'], watermelon: ['#FCFAFA', '#180E0E'],
+    peacock: ['#FAFCFC', '#0E1815'], 'electric-dream': ['#FAFCFC', '#0E1817'],
+    'tropical-punch': ['#FCFCFA', '#18160E'], 'coral-reef': ['#FCFBFA', '#18110E'],
+    'lilac-haze': ['#FBFAFC', '#120E18'], 'neon-citrus': ['#FCFCFA', '#17180E'],
+    'aurora-night': ['#FAFCFB', '#0E0F18'],
   };
-  if (!Object.hasOwn(backgrounds, palette)) palette = 'emerald';
-  const theme = preference === 'system' ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : preference;
+  if (!Object.hasOwn(backgrounds, palette)) palette = 'graphite';
+  if (!Number.isFinite(strength)) strength = 70;
+  strength = Math.min(100, Math.max(0, Math.round(strength)));
+  const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  const theme = preference === 'light' ? 'light' : preference === 'dark' ? 'dark' : (systemDark ? 'dark' : 'light');
+  const appearance = preference === 'immersive' ? 'immersive' : theme;
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.appearance = appearance;
   document.documentElement.dataset.palette = palette;
   document.documentElement.style.colorScheme = theme;
+  document.documentElement.style.setProperty('--ambient-alpha', String(strength / 100));
+  // 首屏遮罩在样式表加载前就要正确取色，因此把页面底色再写成一个内联变量。
+  document.documentElement.style.setProperty('--boot-bg', backgrounds[palette][theme === 'dark' ? 1 : 0]);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', backgrounds[palette][theme === 'dark' ? 1 : 0]);
 })();

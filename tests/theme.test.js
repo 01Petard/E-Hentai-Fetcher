@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {createThemeController, normalizeTheme, readTheme, resolveTheme} from '../src/lib/theme.js';
+import {paletteOptions} from '../src/lib/palettes.js';
 import {preferencesKey} from '../src/lib/configuration.js';
 
 function browser({theme, palette, dark = false, blocked = false} = {}) {
@@ -12,7 +13,7 @@ function browser({theme, palette, dark = false, blocked = false} = {}) {
   const values = new Map(theme === undefined && palette === undefined ? [] : [[preferencesKey, JSON.stringify({theme, palette, useEx: true})]]);
   const meta = {content: '', setAttribute(name, value) { this[name] = value; }};
   const environment = {
-    document: {documentElement: {dataset: {}, style: {}}, querySelector: () => meta},
+    document: {documentElement: {dataset: {}, style: {setProperty(name, value) { this[name] = value; }}}, querySelector: () => meta},
     matchMedia: () => media,
     localStorage: {getItem: key => values.get(key) ?? null},
     addEventListener: events.addEventListener.bind(events),
@@ -29,6 +30,8 @@ function browser({theme, palette, dark = false, blocked = false} = {}) {
     },
     get theme() { return environment.document.documentElement.dataset.theme; },
     get palette() { return environment.document.documentElement.dataset.palette; },
+    get appearance() { return environment.document.documentElement.dataset.appearance; },
+    get ambient() { return environment.document.documentElement.style['--ambient-alpha']; },
   };
 }
 
@@ -45,26 +48,26 @@ test('theme preferences default safely for old, malformed and inaccessible stora
 });
 
 test('palette selection persists through system appearance changes and synchronizes across tabs', () => {
-  const state = browser({palette: 'blue'});
+  const state = browser({palette: 'peacock'});
   const controller = createThemeController(state.environment);
-  assert.equal(state.palette, 'blue');
+  assert.equal(state.palette, 'peacock');
   state.systemDark(true);
   assert.equal(state.theme, 'dark');
-  assert.equal(state.palette, 'blue');
-  controller.setPalette('purple');
-  assert.equal(state.palette, 'purple');
+  assert.equal(state.palette, 'peacock');
+  controller.setPalette('lilac-haze');
+  assert.equal(state.palette, 'lilac-haze');
   const changes = [];
-  controller.subscribe((theme, palette) => changes.push([theme, palette]));
-  const saved = JSON.stringify({theme: 'light', palette: 'gray', useEx: true, translateTags: false});
+  controller.subscribe((theme, palette, strength) => changes.push([theme, palette, strength]));
+  const saved = JSON.stringify({theme: 'light', palette: 'peacock', useEx: true, translateTags: false});
   state.values.set(preferencesKey, saved);
   state.storageChange(preferencesKey);
   assert.equal(state.theme, 'light');
-  assert.equal(state.palette, 'gray');
+  assert.equal(state.palette, 'peacock');
   assert.equal(state.values.get(preferencesKey), saved);
-  assert.deepEqual(changes.at(-1), ['light', 'gray']);
+  assert.deepEqual(changes.at(-1), ['light', 'peacock', 70]);
   state.values.delete(preferencesKey);
   state.storageChange(null);
-  assert.equal(state.palette, 'emerald');
+  assert.equal(state.palette, 'graphite');
   assert.equal(state.theme, 'dark');
   controller.dispose();
 });
@@ -73,29 +76,29 @@ test('invalid and inaccessible palette storage falls back while in-memory switch
   for (const palette of [undefined, 'invalid', null, true, {}]) {
     const state = browser({palette});
     const controller = createThemeController(state.environment);
-    assert.equal(state.palette, 'emerald');
+    assert.equal(state.palette, 'graphite');
     controller.dispose();
   }
   const state = browser({blocked: true});
   const controller = createThemeController(state.environment);
-  controller.setPalette('rainbow');
-  assert.equal(state.palette, 'rainbow');
+  controller.setPalette('aurora-night');
+  assert.equal(state.palette, 'aurora-night');
   controller.setPalette('invalid');
-  assert.equal(state.palette, 'emerald');
+  assert.equal(state.palette, 'graphite');
   controller.dispose();
 });
 
 test('the pre-paint bootstrap agrees with the runtime for every palette and appearance', () => {
   const source = readFileSync(new URL('../public/theme-init.js', import.meta.url), 'utf8');
-  for (const palette of ['emerald', 'red', 'orange', 'amber', 'cyan', 'blue', 'purple', 'gray', 'rainbow', 'invalid']) {
-    for (const theme of ['system', 'light', 'dark']) {
+  for (const palette of [...paletteOptions.map(option => option.value), 'invalid']) {
+    for (const theme of ['system', 'light', 'dark', 'immersive']) {
       for (const dark of [false, true]) {
         const state = browser({theme, palette, dark});
         runInNewContext(source, {...state.environment, window: state.environment});
-        const initial = {theme: state.theme, palette: state.palette, color: state.meta.content};
+        const initial = {theme: state.theme, palette: state.palette, appearance: state.appearance, ambient: state.ambient, color: state.meta.content};
         const controller = createThemeController(state.environment);
-        assert.deepEqual({theme: state.theme, palette: state.palette, color: state.meta.content}, initial);
-        assert.equal(state.palette, palette === 'invalid' ? 'emerald' : palette);
+        assert.deepEqual({theme: state.theme, palette: state.palette, appearance: state.appearance, ambient: state.ambient, color: state.meta.content}, initial);
+        assert.equal(state.palette, palette === 'invalid' ? 'graphite' : palette);
         controller.dispose();
       }
     }
@@ -108,7 +111,7 @@ test('system theme updates live; manual choices take precedence until switched b
   assert.equal(state.theme, 'light');
   state.systemDark(true);
   assert.equal(state.theme, 'dark');
-  assert.equal(state.meta.content, '#111a18');
+  assert.equal(state.meta.content, '#101216');
   assert.equal(state.environment.document.documentElement.style.colorScheme, 'dark');
   controller.setPreference('light');
   state.systemDark(false);
@@ -119,7 +122,7 @@ test('system theme updates live; manual choices take precedence until switched b
   assert.equal(state.theme, 'dark');
   controller.setPreference('system');
   assert.equal(state.theme, 'light');
-  assert.equal(state.meta.content, '#f5f8f7');
+  assert.equal(state.meta.content, '#FAFBFC');
   controller.dispose();
 });
 
@@ -166,12 +169,12 @@ test('appearance still switches in memory when storage or system detection is un
 
 test('the synchronous bootstrap matches runtime resolution on every HTML entry', () => {
   const source = readFileSync(new URL('../public/theme-init.js', import.meta.url), 'utf8');
-  for (const theme of [undefined, 'system', 'light', 'dark', 'invalid']) {
+  for (const theme of [undefined, 'system', 'light', 'dark', 'immersive', 'invalid']) {
     for (const dark of [false, true]) {
       const state = browser({theme, dark});
       runInNewContext(source, {...state.environment, window: state.environment});
       assert.equal(state.theme, resolveTheme(theme, dark));
-      assert.equal(state.meta.content, state.theme === 'dark' ? '#111a18' : '#f5f8f7');
+      assert.equal(state.meta.content, state.theme === 'dark' ? '#101216' : '#FAFBFC');
     }
   }
   const blocked = browser({blocked: true, dark: true});

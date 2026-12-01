@@ -28,13 +28,13 @@ import {normalizeQuickLinks, quickLinksStorageKey, readQuickLinks, serverQuickLi
 import TorrentDialog from './components/TorrentDialog.vue';
 import {clearImmersiveCache, getImmersiveCacheStats, subscribeImmersiveCache} from './lib/immersiveCache.js';
 import {clearImmersiveProgress} from './lib/immersiveProgress.js';
-import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, recentReadingKey, toggleGalleryFavorite} from './lib/galleryLibrary.js';
+import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, recentReadingKey, saveGalleryFavorites, toggleGalleryFavorite} from './lib/galleryLibrary.js';
 import {loadingStyleOptions, normalizeLoadingStyle} from './lib/loadingStyle.js';
 import {displayImageUrl, sourceHosts, sourceOrigin, sourceUrl} from './lib/sourceSite.js';
 import {privacyMode} from './lib/privacyMode.js';
-import {initializeTheme, themeOptions} from './lib/theme.js';
+import {ambientStrengthRange, initializeTheme, themeOptions} from './lib/theme.js';
 import {paletteOptions} from './lib/palettes.js';
-import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchDisplayKey, searchPageSizes, normalizeConfiguration, readConfiguration, writeConfiguration} from './lib/configuration.js';
+import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchColumnCounts, searchDisplayKey, searchPageSizes, normalizeConfiguration, readConfiguration, writeConfiguration} from './lib/configuration.js';
 
 const {settingsOnly} = defineProps({settingsOnly: Boolean});
 
@@ -45,29 +45,83 @@ const quickLinks = ref([]);
 const quickLinkDrafts = ref([]);
 const quickLinkError = ref('');
 const quickLinkMessage = ref('');
+const favoriteDrafts = ref([]);
+const favoriteError = ref('');
+const favoriteMessage = ref('');
 const savingSearch = ref(false);
-const settingsView = ref('settings');
-const quickLinkManageButton = ref(null);
 const configurationInput = ref(null);
 const configurationBusy = ref(false);
 const configurationError = ref('');
 const configurationMessage = ref('');
 const configurationPreview = shallowRef(null);
 const migrationFormat = 'gallery-lens.personal-configuration';
-const migrationCategories = {favorites: '收藏', subscriptions: '订阅规则'};
+const migrationCategories = {favorites: '画廊跟踪', subscriptions: '订阅规则'};
 const settingsCategory = ref('connection');
+const settingsQuery = ref('');
 const settingsPanels = ref(null);
+/* 一级导航即全部入口：每个菜单对应一个使用场景，菜单内不再分层。
+   「快捷导航」「画廊跟踪」原先需要再进一层管理器，现在直接作为一级菜单。 */
 const settingsSections = [
-  { key: 'connection', label: '连接与账号', scope: '全站', icon: 'lock', description: '确认访问站点和 Cookie，开始浏览前先完成连接配置。' },
-  { key: 'search', label: '搜索与展示', scope: '首页搜索', icon: 'search', description: '管理搜索分页、标签显示和常用快捷导航。' },
-  { key: 'gallery', label: '画廊浏览', scope: '详情与阅读窗', icon: 'image', description: '设置目录无缝浏览、悬浮预览、阅读操作、浏览进度和图片预载入。' },
-  { key: 'general', label: '系统设置', scope: '所有页面', icon: 'settings', description: '调整界面主题、隐私保护和加载反馈。' },
-  { key: 'maintenance', label: '数据维护', scope: '本机配置', icon: 'reset', description: '迁移使用偏好、管理标签数据库，或恢复默认配置。' },
+  { key: 'connection', label: '站点与连接', scope: '全站', icon: 'lock', description: '选择源站并保存 Cookie；首次使用从这里开始。' },
+  { key: 'appearance', label: '外观与主题', scope: '所有页面', icon: 'image', description: '明暗外观、氛围强度、配色皮肤与加载动画，以及图片隐私模糊。' },
+  { key: 'search', label: '搜索与结果', scope: '搜索页', icon: 'search', description: '结果网格、分页方式，以及标签汉化、标签详情与搜索联想。' },
+  { key: 'reading', label: '阅读与预载入', scope: '画廊与阅读窗', icon: 'book', description: '目录无缝浏览、悬浮预览来源、阅读进度保护与图片预载入。' },
+  { key: 'quick-links', label: '快捷导航', scope: '首页', icon: 'list', description: '编辑首页快速导航的链接与顺序，保存后立即生效。' },
+  { key: 'favorites', label: '画廊跟踪', scope: '首页', icon: 'bookmark', description: '编辑跟踪的画廊与顺序，跟踪项显示在首页快速导航下方。' },
+  { key: 'notify', label: '订阅通知', scope: '订阅', icon: 'bell', description: '配置 ntfy 推送主题与访问令牌；订阅规则在订阅页管理。' },
+  { key: 'data', label: '数据与备份', scope: '本机配置', icon: 'reset', description: '导出或导入个人配置、更新标签数据库，或恢复默认设置。' },
 ];
-const activeSettingsSection = computed(() => settingsSections.find(section => section.key === settingsCategory.value));
+const activeSettingsSection = computed(() => settingsSections.find(section => section.key === settingsCategory.value) ?? settingsSections[0]);
+const activeSectionNumber = computed(() => String(settingsSections.findIndex(section => section.key === settingsCategory.value) + 1).padStart(2, '0'));
+/* 设置项索引：只负责「这个名字在哪」，点击后跳到对应菜单并高亮所在分组。 */
+const settingsSearchIndex = [
+  { label: '访问站点', section: 'connection', anchor: 'site', keywords: 'ex exhentai e-hentai 站点 源站 域名 切换' },
+  { label: 'Cookie', section: 'connection', anchor: 'cookie', keywords: 'cookie cf_clearance ipb_member_id 登录 凭据 会话' },
+  { label: '上手教程', section: 'connection', anchor: 'tools', keywords: '教程 引导 新手 上手 帮助 步骤' },
+  { label: '调试控制台', section: 'connection', anchor: 'tools', keywords: '调试 debug 日志 控制台 排查' },
+  { label: '外观模式', section: 'appearance', anchor: 'theme', keywords: '主题 浅色 深色 沉浸 暗色 夜间 明暗' },
+  { label: '氛围强度', section: 'appearance', anchor: 'theme', keywords: '氛围 强度 渐变 背景 装饰' },
+  { label: '配色皮肤', section: 'appearance', anchor: 'palette', keywords: '配色 皮肤 颜色 主题色 调色 色板' },
+  { label: '加载动画', section: 'appearance', anchor: 'loading', keywords: '加载 动画 loading 骨架 进度 反馈' },
+  { label: '隐私模式', section: 'appearance', anchor: 'privacy', keywords: '隐私 模糊 打码 隐藏 敏感' },
+  { label: '每行展示数量', section: 'search', anchor: 'columns', keywords: '网格 列数 每行 排版 结果 缩略图' },
+  { label: '每次搜索数量', section: 'search', anchor: 'paging', keywords: '分页 每页 数量 页大小 条数' },
+  { label: '自动加载下一页', section: 'search', anchor: 'paging', keywords: '滚动 加载更多 自动 追加 分页' },
+  { label: '标签汉化', section: 'search', anchor: 'tags', keywords: '标签 中文 翻译 汉化' },
+  { label: '标签详情', section: 'search', anchor: 'tags', keywords: '标签 介绍 说明 悬浮 释义' },
+  { label: '搜索联想', section: 'search', anchor: 'tags', keywords: '联想 补全 建议 输入 提示' },
+  { label: '相对时间', section: 'search', anchor: 'tags', keywords: '时间 相对 几天前 日期 发布' },
+  { label: '无缝浏览', section: 'reading', anchor: 'catalog', keywords: '目录 无缝 滚动 缩略图 连续 加载' },
+  { label: '预览图来源', section: 'reading', anchor: 'preview', keywords: '预览 悬浮 缩略图 低保真 清晰度' },
+  { label: '保存浏览进度', section: 'reading', anchor: 'reader', keywords: '进度 续读 继续阅读 记录 书签' },
+  { label: '图片吸附', section: 'reading', anchor: 'reader', keywords: '吸附 双页 缝隙 间距 贴合' },
+  { label: '图片预载入', section: 'reading', anchor: 'reader', keywords: '预载 预加载 缓存 提前 张数' },
+  { label: '清理图片缓存', section: 'reading', anchor: 'reader', keywords: '缓存 清理 释放 内存' },
+  { label: '快捷导航', section: 'quick-links', anchor: 'quick-links', keywords: '快捷 导航 链接 常用 搜索链接 编辑' },
+  { label: '画廊跟踪', section: 'favorites', anchor: 'favorites', keywords: '画廊跟踪 跟踪 收藏 书签 画廊 保存 管理' },
+  { label: 'ntfy 通知', section: 'notify', anchor: 'ntfy', keywords: '通知 推送 摘要 ntfy 订阅 提醒 令牌' },
+  { label: '个人配置迁移', section: 'data', anchor: 'migration', keywords: '导出 导入 备份 迁移 恢复 配置文件 json' },
+  { label: '标签数据库', section: 'data', anchor: 'tagdb', keywords: '标签 数据库 更新 译名 版本 检查' },
+  { label: '恢复默认配置', section: 'data', anchor: 'reset', keywords: '重置 恢复 默认 清空 出厂 危险' },
+];
+const settingsMatches = computed(() => {
+  const query = settingsQuery.value.trim().toLowerCase();
+  if (!query) return [];
+  const matches = settingsSearchIndex.filter(entry => `${entry.label} ${entry.keywords} ${settingsSectionLabel(entry.section)}`.toLowerCase().includes(query));
+  let previous = '';
+  /* 连续命中同一个菜单时只标一次所属菜单，避免每行重复同一行小字。 */
+  return matches.map(entry => {
+    const showSection = entry.section !== previous;
+    previous = entry.section;
+    return {...entry, showSection};
+  });
+});
+const settingsSectionLabel = key => settingsSections.find(section => section.key === key)?.label ?? '';
+let settingsHighlightTimer = 0;
 const draggingQuickLink = ref(null);
 let quickLinksLoaded = Promise.resolve(true);
 let quickLinkDraftId = 0;
+let favoriteDraftId = 0;
 let quickLinkDragPreview = null;
 let quickLinkDragStartY = 0;
 let quickLinkDragGrabY = 0;
@@ -93,7 +147,7 @@ let tagTextCache = new Map();
 const tagPopover = ref(null);
 const tagUpdate = reactive({ sha: '', checkedAt: 0, updatedAt: 0, busy: false, message: '', error: '' });
 const themeController = initializeTheme();
-const preferences = reactive({...defaultPreferences, privacyMode: privacyMode.value, theme: themeController.preference, palette: themeController.palette});
+const preferences = reactive({...defaultPreferences, privacyMode: privacyMode.value, theme: themeController.preference, palette: themeController.palette, ambientStrength: themeController.ambientStrength});
 const favorites = ref([]);
 const recentReading = ref([]);
 const libraryError = ref('');
@@ -137,14 +191,15 @@ async function subscribeCurrentSearch() {
 
 const isSearchSaved = computed(() => quickLinks.value.some(item => item.url === currentSavedSearch.value?.url));
 let externalThemeSnapshot = null;
-const unsubscribeTheme = themeController.subscribe((theme, palette) => {
-  if (preferences.theme === theme && preferences.palette === palette) return;
+const unsubscribeTheme = themeController.subscribe((theme, palette, ambientStrength) => {
+  if (preferences.theme === theme && preferences.palette === palette && preferences.ambientStrength === ambientStrength) return;
   // A theme received from another tab must not overwrite its other preferences.
-  externalThemeSnapshot = JSON.stringify({...preferences, theme, palette});
-  Object.assign(preferences, {theme, palette});
+  externalThemeSnapshot = JSON.stringify({...preferences, theme, palette, ambientStrength});
+  Object.assign(preferences, {theme, palette, ambientStrength});
 });
 watch(() => preferences.theme, value => themeController.setPreference(value), {flush: 'sync'});
 watch(() => preferences.palette, value => themeController.setPalette(value), {flush: 'sync'});
+watch(() => preferences.ambientStrength, value => themeController.setAmbientStrength(value), {flush: 'sync'});
 watch(() => preferences.privacyMode, value => { privacyMode.value = value; }, {flush: 'sync'});
 const immersiveCacheStats = ref(getImmersiveCacheStats());
 let unsubscribeImmersiveCache;
@@ -177,8 +232,6 @@ const cookieConfigured = ref(false);
 const cookieDraft = ref('');
 const configError = ref('');
 const configMessage = ref('');
-const connectionCheck = ref(null);
-let connectionController;
 const savingCookie = ref(false);
 const clearingCookie = ref(false);
 const resettingSettings = ref(false);
@@ -196,6 +249,9 @@ let pendingHandoffMessage = false;
 const fromSubscription = ['subscriptions', 'inbox'].includes(new URLSearchParams(location.search).get('from'));
 const previewSourceOptions = [{value: false, label: '缩略图'}, {value: true, label: '低保真图'}];
 const searchPageSizeOptions = searchPageSizes.map(value => ({value, label: `${value} 条`}));
+const searchColumnOptions = searchColumnCounts.map(value => ({value, label: `${value} 个`}));
+// 色卡横向排布五节点，与正文背景使用的 180deg 渐变同色但方向便于对照。
+const paletteGradient = option => `linear-gradient(90deg, ${option.stops.join(', ')})`;
 const resultsHeading = ref(null);
 const searchInput = ref(null);
 const torrentDialog = ref(null);
@@ -213,6 +269,14 @@ const paginationOptions = [
 ];
 const activeFilterCount = computed(() => [filters.f_sh, filters.f_sto, filters.f_sfl, filters.f_sfu, filters.f_sft,
   filters.f_spf.trim(), filters.f_spt.trim(), filters.f_srdd].filter(Boolean).length);
+/** 最低评分：与原站的 f_srdd 取值一一对应，空字符串表示不限。 */
+const ratingOptions = [
+  { value: '', label: '不限' },
+  { value: '2', label: '2★' },
+  { value: '3', label: '3★' },
+  { value: '4', label: '4★' },
+  { value: '5', label: '5★' },
+];
 const totalPages = computed(() => !searchHandoff.value && result.value?.total
   ? Math.max((pageIndex.value ?? 0) + 1, Math.ceil(result.value.total / preferences.searchPageSize)) : null);
 const visiblePages = computed(() => {
@@ -519,7 +583,7 @@ function onLibraryStorage(event) {
 function toggleFavorite(item) {
   libraryError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, item); }
-  catch { libraryError.value = '无法保存收藏，请检查浏览器存储'; }
+  catch { libraryError.value = '无法保存跟踪项，请检查浏览器存储'; }
 }
 
 watch([filters, view], () => {
@@ -541,15 +605,21 @@ async function loadConfig() {
   }
 }
 
-function openSettings(view = 'settings') {
-  settingsCategory.value = view === 'quick-links' ? 'search' : settingsSections[0].key;
-  settingsView.value = view === 'quick-links' ? 'quick-links' : 'settings';
+/** 打开配置中心，target 为 settingsSections 的 key；快捷导航需要先等数据加载完。 */
+async function openSettings(target = 'connection') {
+  const known = settingsSections.some(section => section.key === target);
+  settingsCategory.value = known ? target : 'connection';
+  settingsQuery.value = '';
   configError.value = '';
   configMessage.value = '';
   cookieDraft.value = '';
   quickLinkError.value = '';
   quickLinkMessage.value = '';
+  if (settingsCategory.value === 'quick-links') await quickLinksLoaded;
   quickLinkDrafts.value = quickLinks.value.map(item => ({ ...item, dragId: ++quickLinkDraftId }));
+  favoriteError.value = '';
+  favoriteMessage.value = '';
+  favoriteDrafts.value = favorites.value.map(item => ({ ...item, dragId: ++favoriteDraftId }));
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
     if (typeof saved?.immersivePreload === 'boolean') preferences.immersivePreload = saved.immersivePreload;
@@ -560,16 +630,37 @@ function openSettings(view = 'settings') {
   if (!settingsDialog.value.open) settingsDialog.value.showModal();
 }
 
-function openSettingsSection(section) {
-  openSettings();
+function selectSettingsSection(key) {
+  stopItemDrag();
+  settingsCategory.value = key;
+  settingsQuery.value = '';
+  if (settingsPanels.value) settingsPanels.value.scrollTop = 0;
+}
+
+/** 从检索结果跳到设置项所在菜单，并短暂高亮该分组。 */
+function jumpToSetting(entry) {
+  selectSettingsSection(entry.section);
   void nextTick(() => {
-    if (settingsPanels.value) settingsPanels.value.scrollTop = 0;
-    if (section === 'ntfy') {
-      const title = document.getElementById('ntfy-settings-title');
-      title?.scrollIntoView({block: 'start'});
-      title?.closest('section')?.querySelector('input')?.focus({preventScroll: true});
-    }
+    const target = settingsPanels.value?.querySelector(`[data-setting="${entry.anchor}"]`);
+    if (!target) return;
+    target.scrollIntoView({block: 'center'});
+    target.classList.remove('is-highlight');
+    void target.offsetWidth;
+    target.classList.add('is-highlight');
+    clearTimeout(settingsHighlightTimer);
+    settingsHighlightTimer = window.setTimeout(() => target.classList.remove('is-highlight'), 1600);
   });
+}
+
+async function openSettingsSection(section) {
+  await openSettings(section === 'ntfy' ? 'notify' : 'connection');
+  await nextTick();
+  if (settingsPanels.value) settingsPanels.value.scrollTop = 0;
+  if (section === 'ntfy') {
+    const title = document.getElementById('ntfy-settings-title');
+    title?.scrollIntoView({block: 'start'});
+    title?.closest('section')?.querySelector('input')?.focus({preventScroll: true});
+  }
 }
 
 function onSettingsRequest(event) {
@@ -578,7 +669,7 @@ function onSettingsRequest(event) {
 
 function onSettingsClose() {
   if (!configurationBusy.value) configurationPreview.value = null;
-  stopQuickLinkDrag();
+  stopItemDrag();
   if (settingsOnly) void nextTick(() => window.dispatchEvent(new Event('gallery-lens:settings-changed')));
 }
 
@@ -596,42 +687,9 @@ function finishOnboarding() {
   onboardingOpen.value = false;
 }
 
-async function testConnection() {
-  connectionController?.abort();
-  const controller = new AbortController();
-  connectionController = controller;
-  connectionCheck.value = {kind: 'pending', message: '正在检查当前站点…'};
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  try {
-    await requestSearchPage(siteHomeUrl.value, {signal: controller.signal});
-    if (connectionController === controller) connectionCheck.value = {kind: 'success', message: '连接正常，可以搜索'};
-  } catch (failure) {
-    if (connectionController === controller) connectionCheck.value = {kind: failure.kind, message: failure.message};
-  } finally { clearTimeout(timeout); }
-}
-
-function resetConnectionCheck() {
-  connectionController?.abort();
-  connectionController = null;
-  connectionCheck.value = null;
-}
-
-watch([() => preferences.useEx, cookieConfigured], resetConnectionCheck);
-
-async function openQuickLinksManagement() {
-  await quickLinksLoaded;
-  if (!settingsDialog.value.open) return;
-  quickLinkError.value = '';
-  quickLinkMessage.value = '';
-  settingsView.value = 'quick-links';
-}
-
-async function returnToSettings() {
-  stopQuickLinkDrag();
-  settingsView.value = 'settings';
-  await nextTick();
-  quickLinkManageButton.value?.focus();
-}
+/** 画廊跟踪与快捷导航共用同一套编辑器，当前编辑哪一份由 settingsCategory 决定。 */
+const managingFavorites = computed(() => settingsCategory.value === 'favorites');
+const activeDrafts = computed(() => managingFavorites.value ? favoriteDrafts.value : quickLinkDrafts.value);
 
 function closeSettingsOnBackdrop(event) {
   if (event.target !== settingsDialog.value) return;
@@ -642,20 +700,22 @@ function closeSettingsOnBackdrop(event) {
   }
 }
 
-function moveQuickLink(from, to) {
-  if (from === to || from < 0 || to < 0 || to >= quickLinkDrafts.value.length) return;
-  quickLinkDrafts.value.splice(to, 0, quickLinkDrafts.value.splice(from, 1)[0]);
+function moveItem(from, to) {
+  if (from === to || from < 0 || to < 0 || to >= activeDrafts.value.length) return;
+  activeDrafts.value.splice(to, 0, activeDrafts.value.splice(from, 1)[0]);
 }
 
-async function addQuickLink() {
-  quickLinkDrafts.value.push({ label: '', url: '', dragId: ++quickLinkDraftId });
+async function addManagerItem() {
+  activeDrafts.value.push(managingFavorites.value
+    ? { title: '', url: '', dragId: ++favoriteDraftId }
+    : { label: '', url: '', dragId: ++quickLinkDraftId });
   await nextTick();
   settingsDialog.value.querySelector('.quick-link-editor:last-child .quick-link-name')?.focus();
 }
 
-function startQuickLinkDrag(event, index) {
+function startItemDrag(event, index) {
   if (event.button !== 0) return;
-  draggingQuickLink.value = quickLinkDrafts.value[index];
+  draggingQuickLink.value = activeDrafts.value[index];
   quickLinkDragPointerId = event.pointerId;
   quickLinkDragStartY = event.clientY;
   const row = event.currentTarget.closest('.quick-link-editor');
@@ -672,25 +732,37 @@ function startQuickLinkDrag(event, index) {
   settingsDialog.value.setPointerCapture(event.pointerId);
 }
 
-function dragQuickLink(event) {
+function dragItem(event) {
   if (!draggingQuickLink.value || event.pointerId !== quickLinkDragPointerId) return;
   quickLinkDragPreview.style.transform = `translateY(${event.clientY - quickLinkDragStartY}px)`;
   const container = settingsDialog.value.querySelector('.quick-link-items');
-  const currentIndex = quickLinkDrafts.value.indexOf(draggingQuickLink.value);
+  const currentIndex = activeDrafts.value.indexOf(draggingQuickLink.value);
   const dragCenterY = event.clientY - quickLinkDragGrabY + quickLinkDragHeight / 2 - container.getBoundingClientRect().top;
   let targetIndex = 0;
   for (const row of container.children) {
     if (Number(row.dataset.index) !== currentIndex && dragCenterY > row.offsetTop + row.offsetHeight / 2) targetIndex++;
   }
-  moveQuickLink(currentIndex, targetIndex);
+  moveItem(currentIndex, targetIndex);
 }
 
-function stopQuickLinkDrag(event) {
+function stopItemDrag(event) {
   if (event?.pointerId !== undefined && event.pointerId !== quickLinkDragPointerId) return;
   quickLinkDragPreview?.remove();
   quickLinkDragPreview = null;
   draggingQuickLink.value = null;
   quickLinkDragPointerId = null;
+}
+
+function saveFavorites() {
+  favoriteError.value = '';
+  favoriteMessage.value = '';
+  try {
+    favorites.value = saveGalleryFavorites(localStorage, favoriteDrafts.value);
+    favoriteDrafts.value = favorites.value.map(item => ({ ...item, dragId: ++favoriteDraftId }));
+    favoriteMessage.value = favorites.value.length ? `已保存 ${favorites.value.length} 个跟踪项` : '跟踪已清空';
+  } catch (error) {
+    favoriteError.value = error.message;
+  }
 }
 
 async function saveQuickLinks() {
@@ -745,7 +817,7 @@ async function exportConfiguration() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'}));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'gallery-lens-personal-configuration.json';
+    anchor.download = 'app-config.json';
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -1203,7 +1275,7 @@ onMounted(async () => {
   quickLinksLoaded = readQuickLinks().then(links => {
     if (!disposed) {
       quickLinks.value = links;
-      if (settingsDialog.value?.open && settingsView.value === 'settings') {
+      if (settingsDialog.value?.open && settingsCategory.value === 'quick-links') {
         quickLinkDrafts.value = links.map(item => ({...item, dragId: ++quickLinkDraftId}));
       }
     }
@@ -1216,6 +1288,7 @@ onMounted(async () => {
         if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
       }
       if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
+      if (searchColumnCounts.includes(saved.searchColumns)) preferences.searchColumns = saved.searchColumns;
       if ([6, 24, 168].includes(Number(saved.updateHours))) preferences.updateHours = Number(saved.updateHours);
       if ([10, 20, 40, 60].includes(Number(saved.immersivePreloadCount))) preferences.immersivePreloadCount = Number(saved.immersivePreloadCount);
       if ([0, 5, 10, 20].includes(Number(saved.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
@@ -1407,6 +1480,7 @@ onUnmounted(() => {
           <img v-if="heroImage" :key="heroImage" :src="heroImage" alt="" decoding="async" @error="failedHeroImages.push($event.currentTarget.getAttribute('src'))" />
         </div>
         <div class="hero-heading">
+          <span class="hero-eyebrow" aria-hidden="true">GALLERY / ARCHIVE</span>
           <h1 id="search-title" class="hero-statement"><span class="hero-product">探索你感兴趣的图库</span></h1>
           <p class="hero-subtitle">更便捷的 E-Hentai 搜索与浏览体验</p>
         </div>
@@ -1429,56 +1503,74 @@ onUnmounted(() => {
         </form>
         <p v-if="inputError" id="search-validation" class="search-validation" role="alert"><UiIcon name="alert" :size="15" />{{ inputError }}</p>
         <p v-if="handoffError" class="search-validation" role="alert">{{ handoffError }}</p>
-        <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
-          <div class="quick-search-heading">
-            <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
-            <button class="quick-search-edit" type="button" @click="openSettings('quick-links')">编辑</button>
-          </div>
-          <div class="quick-search-list">
-            <button v-for="(item, index) in quickLinks" :key="`${item.url}-${index}`" type="button" :disabled="loading" :title="sourceUrl(item.url, preferences.useEx)" :aria-pressed="activeQuickLink === item.label" @click="openQuickLink(item)">{{ item.label }}<UiIcon name="arrow-right" :size="12" /></button>
-            <button type="button" class="quick-search-save" :disabled="!currentSavedSearch || isSearchSaved || savingSearch" @click="saveCurrentSearch"><UiIcon name="plus" :size="13" /> 保存搜索链接</button>
-          </div>
-        </nav>
         <div v-show="filters.advanced" id="advanced-panel" class="advanced-panel">
-          <div class="filter-group">
-            <h2>内容条件</h2>
-            <label class="check-row"><input v-model="filters.f_sh" type="checkbox" /> 只显示已删除图库</label>
-            <label class="check-row"><input v-model="filters.f_sto" type="checkbox" /> 只显示有种子的图库</label>
+          <div class="filter-bar">
+            <span class="filter-bar-title">筛选条件</span>
+            <span class="filter-bar-state" :class="{ active: activeFilterCount }" aria-live="polite">{{ activeFilterCount ? `已启用 ${activeFilterCount} 项` : '未启用' }}</span>
+            <button class="filter-reset" type="button" :disabled="!activeFilterCount" @click="resetFilters"><UiIcon name="reset" :size="13" />清空</button>
           </div>
-          <div class="filter-group">
-            <h2>页数与评分</h2>
-            <div class="field-row">
-              <label>最少页数 <input v-model="filters.f_spf" type="text" inputmode="numeric" maxlength="4" placeholder="不限" /></label>
-              <span class="range-divider">—</span>
-              <label>最多页数 <input v-model="filters.f_spt" type="text" inputmode="numeric" maxlength="4" placeholder="不限" /></label>
-            </div>
-            <p class="filter-hint">同时填写时，需相差至少 20 页，最小值不超过最大值的 80%。</p>
-            <label class="rating-field">最低评分 <select v-model="filters.f_srdd"><option value="">无限制</option><option value="2">2 星</option><option value="3">3 星</option><option value="4">4 星</option><option value="5">5 星</option></select></label>
+          <div class="filter-grid">
+            <section class="filter-group">
+              <h2><em>01</em>内容条件</h2>
+              <label class="check-row"><input v-model="filters.f_sh" type="checkbox" /><span>只显示已删除图库</span></label>
+              <label class="check-row"><input v-model="filters.f_sto" type="checkbox" /><span>只显示有种子的图库</span></label>
+            </section>
+            <section class="filter-group">
+              <h2><em>02</em>页数范围</h2>
+              <div class="range-field">
+                <label><span>最少</span><input v-model="filters.f_spf" type="text" inputmode="numeric" maxlength="4" placeholder="不限" aria-label="最少页数" /></label>
+                <span class="range-divider" aria-hidden="true">—</span>
+                <label><span>最多</span><input v-model="filters.f_spt" type="text" inputmode="numeric" maxlength="4" placeholder="不限" aria-label="最多页数" /></label>
+              </div>
+              <p class="filter-hint">同时填写时需相差至少 20 页，最小值不超过最大值的 80%。</p>
+            </section>
+            <section class="filter-group">
+              <h2><em>03</em>最低评分</h2>
+              <div class="rating-seg" role="group" aria-label="最低评分">
+                <button v-for="option in ratingOptions" :key="option.value" type="button" :aria-pressed="filters.f_srdd === option.value" @click="filters.f_srdd = option.value">{{ option.label }}</button>
+              </div>
+            </section>
+            <section class="filter-group">
+              <h2><em>04</em>禁用自定义过滤器</h2>
+              <label class="check-row"><input v-model="filters.f_sfl" type="checkbox" /><span>语言</span></label>
+              <label class="check-row"><input v-model="filters.f_sfu" type="checkbox" /><span>上传者</span></label>
+              <label class="check-row"><input v-model="filters.f_sft" type="checkbox" /><span>标签</span></label>
+            </section>
           </div>
-          <div class="filter-group">
-            <h2>禁用自定义过滤器</h2>
-            <label class="check-row"><input v-model="filters.f_sfl" type="checkbox" /> 语言</label>
-            <label class="check-row"><input v-model="filters.f_sfu" type="checkbox" /> 上传者</label>
-            <label class="check-row"><input v-model="filters.f_sft" type="checkbox" /> 标签</label>
-          </div>
-          <div class="filter-actions"><span>{{ activeFilterCount ? `已选 ${activeFilterCount} 项筛选` : '尚未设置额外筛选' }}</span><button type="button" :disabled="!activeFilterCount" @click="resetFilters"><UiIcon name="reset" :size="14" /> 清空筛选</button></div>
         </div>
       </section>
 
-      <section v-if="visibleRecentReading.length || visibleFavorites.length || libraryError" class="results-section personal-library" aria-label="本机书库">
+      <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
+        <div class="quick-search-heading">
+          <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
+          <button class="quick-search-edit" type="button" @click="openSettings('quick-links')">编辑</button>
+        </div>
+        <div class="quick-search-list">
+          <button v-for="(item, index) in quickLinks" :key="`${item.url}-${index}`" type="button" :disabled="loading" :title="sourceUrl(item.url, preferences.useEx)" :aria-pressed="activeQuickLink === item.label" @click="openQuickLink(item)">{{ item.label }}<UiIcon name="arrow-right" :size="12" /></button>
+          <button type="button" class="quick-search-save" :disabled="!currentSavedSearch || isSearchSaved || savingSearch" @click="saveCurrentSearch"><UiIcon name="plus" :size="13" /> 保存搜索链接</button>
+        </div>
+      </nav>
+
+      <nav class="quick-searches favorite-galleries" aria-label="画廊跟踪">
+        <div class="quick-search-heading">
+          <span class="quick-search-label"><UiIcon name="book" :size="15" /> 画廊跟踪<span v-if="visibleFavorites.length" class="quick-search-count" aria-hidden="true">{{ visibleFavorites.length }}</span></span>
+          <button class="quick-search-edit" type="button" @click="openSettings('favorites')">编辑</button>
+        </div>
+        <div class="quick-search-list">
+          <a v-for="item in visibleFavorites" :key="item.url" class="favorite-link" :href="localGalleryUrl(item.url)" :title="item.title"><span class="favorite-title">{{ item.title }}</span><UiIcon name="arrow-right" :size="12" /></a>
+          <a v-if="currentSubscription && subscribedSource" class="favorite-link" :href="subscriptionsHref('all', subscribedSource)"><UiIcon name="bell" :size="13" /> 查看订阅</a>
+          <button v-else type="button" class="quick-search-save quick-search-subscribe" :disabled="!currentSubscription || subscribing" @click="subscribeCurrentSearch"><UiIcon name="plus" :size="13" /> 订阅搜索链接</button>
+          <span v-if="!visibleFavorites.length" class="favorite-empty">{{ favorites.length ? `当前站点没有跟踪项，另有 ${favorites.length} 个跟踪项在另一个站点` : '还没有跟踪的画廊，在搜索结果或画廊详情点收藏图标即可加入' }}</span>
+        </div>
+      </nav>
+
+      <section v-if="visibleRecentReading.length || libraryError" class="results-section personal-library" aria-label="本机书库">
         <div v-if="visibleRecentReading.length">
           <h2>继续阅读</h2>
           <ul><li v-for="item in visibleRecentReading" :key="item.url">
             <a :href="`${localGalleryUrl(item.url)}&read=1`">{{ item.title }}</a><small>第 {{ item.page }} / {{ item.total }} 页</small>
           </li></ul>
         </div>
-        <details v-if="visibleFavorites.length">
-          <summary>我的收藏 · {{ visibleFavorites.length }}</summary>
-          <ul><li v-for="item in visibleFavorites" :key="item.url">
-            <a :href="localGalleryUrl(item.url)">{{ item.title }}</a>
-            <button type="button" class="settings-action-button" :aria-label="`移除收藏：${item.title}`" @click="toggleFavorite(item)">移除</button>
-          </li></ul>
-        </details>
         <p v-if="libraryError" role="alert">{{ libraryError }}</p>
       </section>
 
@@ -1487,8 +1579,6 @@ onUnmounted(() => {
           <div>
             <div class="results-title-line">
               <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
-              <a v-if="currentSubscription && subscribedSource" class="settings-action-button results-subscribe" :href="subscriptionsHref('all', subscribedSource)">查看订阅</a>
-              <button v-else type="button" class="settings-action-button results-subscribe" :disabled="!currentSubscription || subscribing" @click="subscribeCurrentSearch">订阅搜索链接</button>
             </div>
             <small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
           </div>
@@ -1510,11 +1600,11 @@ onUnmounted(() => {
         </div>
 
         <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="searchErrorKind === 'auth'" type="button" @click="openSettings()"><UiIcon name="settings" :size="16" /> 打开配置</button><button v-else type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a v-if="searchErrorKind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
-        <SearchSkeleton v-if="loading && !result" :view="view"/>
+        <SearchSkeleton v-if="loading && !result" :view="view" :style="{ '--thumb-columns': preferences.searchColumns }"/>
         <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里</p></div>
         <template v-else-if="result">
           <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试</p></div>
-          <div v-else ref="resultsList" class="gallery" :class="view">
+          <div v-else ref="resultsList" class="gallery" :class="view" :style="view === 'thumbnail' ? { '--thumb-columns': preferences.searchColumns } : undefined">
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
             <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :data-gallery="item.url">
               <template v-if="view === 'minimal'">
@@ -1542,6 +1632,7 @@ onUnmounted(() => {
               </template>
               <template v-else>
                 <a class="item-image" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="leaveSearchResult($event, item)">
+                <img v-if="view === 'thumbnail' && item.image" class="item-image-matte" :src="displayImageUrl(item.image)" alt="" aria-hidden="true" loading="lazy" decoding="async" />
                 <img v-if="item.image" :src="displayImageUrl(item.image)" :alt="item.title" loading="lazy" decoding="async" />
                 <span v-else class="missing-image"><UiIcon name="image" :size="24" /> 无封面</span>
               </a>
@@ -1552,12 +1643,12 @@ onUnmounted(() => {
                     <UiIcon :size="14" name="calendar"/>
                     {{ view === 'extended' ? (item.published || '时间未知') : relativePublished(item.published) }}
                   </time>
-                  <span :title="item.pages"><UiIcon :size="14" name="book"/>{{ view === 'thumbnail' ? `${item.pages.match(/^\d+/)?.[0] || '?'}页` : item.pages || '页数未知' }}</span>
-                  <button v-if="item.torrentUrl" class="torrent-link" type="button" @click="torrentDialog.open(item)">
+                  <span :title="item.pages" class="item-pages"><UiIcon :size="14" name="book"/>{{ view === 'thumbnail' ? `${item.pages.match(/^\d+/)?.[0] || '?'}页` : item.pages || '页数未知' }}</span>
+                  <button v-if="item.torrentUrl" class="torrent-link item-torrent" type="button" title="打开种子" @click="torrentDialog.open(item)">
                     <UiIcon :size="14" name="download"/>
                     种子
                   </button>
-                  <span v-else class="no-torrent"><UiIcon :size="14" name="download"/>暂无种子</span></div>
+                  <span v-else class="no-torrent item-torrent"><UiIcon :size="14" name="download"/>暂无种子</span></div>
               <div class="item-extra"><a v-if="item.uploaderUrl" :href="item.uploaderUrl" target="_blank" rel="noopener noreferrer">上传者：{{ item.uploader }}</a><div v-for="group in item.tagGroups" :key="group.label" class="tag-group"><span>{{ group.label }}</span><div><template v-for="tag in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag tag-detail-trigger" :title="tag.key" @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else class="tag" :title="tag.key || tag.original">{{ tagText(tag) }}</span></template></div></div></div>
               </template>
             </article>
@@ -1589,7 +1680,7 @@ onUnmounted(() => {
       <span>Gallery Lens <span class="footer-dot">·</span> E-Hentai 图库搜索与浏览</span>
       <nav class="footer-links" aria-label="页脚导航">
         <a href="https://github.com/01Petard/E-Hentai-Fetcher" target="_blank" rel="noopener noreferrer">
-          <UiIcon name="blog" :size="13" style="margin-right:4px"/> 项目地址
+          <UiIcon name="blog" :size="13" style="margin-right:var(--space-1)"/> 项目地址
         </a>
       </nav>
     </footer>
@@ -1600,63 +1691,88 @@ onUnmounted(() => {
     <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" />
   </div>
 
-    <dialog ref="settingsDialog" class="settings-dialog" :class="{ 'quick-links-dialog': settingsView === 'quick-links' }" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragQuickLink" @pointerup="stopQuickLinkDrag" @pointercancel="stopQuickLinkDrag" @close="onSettingsClose">
-      <div class="dialog-content"><div class="dialog-heading"><div><h2 id="settings-title">{{ settingsView === 'quick-links' ? '快捷导航管理' : '配置中心' }}</h2><p class="settings-heading-description">{{ settingsView === 'quick-links' ? '编辑常用链接及顺序，保存后生效' : '站点连接、页面偏好与数据维护' }}</p></div><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
-          <div v-show="settingsView === 'settings'" class="settings-layout">
+    <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragItem" @pointerup="stopItemDrag" @pointercancel="stopItemDrag" @close="onSettingsClose">
+      <div class="dialog-content"><div class="dialog-heading"><div><p class="settings-eyebrow" aria-hidden="true">CONFIGURATION</p><h2 id="settings-title">配置中心</h2><p class="settings-heading-description">八个按用途划分的菜单，左侧直接切换；记不清在哪时，用搜索框找设置项。</p></div><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
+          <div class="settings-layout">
             <nav class="settings-navigation" aria-label="配置分类">
-              <button v-for="section in settingsSections" :key="section.key" type="button" :aria-pressed="settingsCategory === section.key" @click="stopQuickLinkDrag(); settingsCategory = section.key; if (settingsPanels) settingsPanels.scrollTop = 0">
-                <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span>
-              </button>
+              <div class="settings-nav-search">
+                <UiIcon name="search" :size="15" />
+                <input v-model="settingsQuery" type="search" aria-label="搜索设置项" placeholder="搜索设置项" autocomplete="off" spellcheck="false" />
+                <button v-if="settingsQuery" type="button" aria-label="清空设置搜索" @click="settingsQuery = ''"><UiIcon name="x" :size="13" /></button>
+              </div>
+              <div v-if="settingsQuery.trim()" class="settings-search-results">
+                <p v-if="!settingsMatches.length" class="settings-search-empty">没有匹配的设置项，可以试试「Cookie」「外观」「预载」。</p>
+                <template v-for="entry in settingsMatches" :key="`${entry.section}-${entry.anchor}-${entry.label}`">
+                  <p v-if="entry.showSection" class="settings-search-group">{{ settingsSectionLabel(entry.section) }}</p>
+                  <button type="button" :aria-label="`${entry.label} · ${settingsSectionLabel(entry.section)}`" @click="jumpToSetting(entry)">{{ entry.label }}</button>
+                </template>
+              </div>
+              <div v-else class="settings-nav-list">
+                <button v-for="(section, index) in settingsSections" :key="section.key" type="button" :aria-pressed="settingsCategory === section.key" @click="selectSettingsSection(section.key)">
+                  <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span><em aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</em>
+                </button>
+              </div>
             </nav>
             <div ref="settingsPanels" class="settings-panels">
-              <div class="settings-section-heading"><div><h3>{{ activeSettingsSection.label }}</h3><span class="settings-scope">{{ activeSettingsSection.scope }}</span></div><p>{{ activeSettingsSection.description }}</p></div>
-              <section v-show="settingsCategory === 'connection'" class="settings-category" aria-label="连接与账号设置">
-                <div class="settings-debug-entry">
+              <div class="settings-section-heading"><p class="settings-section-eyebrow"><span aria-hidden="true">{{ activeSectionNumber }}</span>{{ activeSettingsSection.scope }}</p><h3>{{ activeSettingsSection.label }}</h3><p class="settings-section-description">{{ activeSettingsSection.description }}</p></div>
+              <section v-show="settingsCategory === 'connection'" class="settings-category" aria-label="站点与连接设置">
+                <div class="settings-site-row" data-setting="site"><div><h4>访问站点</h4><p>关闭时使用 E-Hentai，开启后使用 ExHentai。</p></div><label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label></div>
+                        <section class="cookie-settings" data-setting="cookie" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
+        <p>Cookie 保存在当前浏览器中，仅供此浏览器的请求使用。未配置时，本地服务可从 <code>.env.local</code> 读取备用值。页面不会显示已保存的值。</p>
+        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后不会在输入框中回显；再次填写会覆盖旧值。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
+
+        </section>
+                <div class="settings-debug-entry" data-setting="tools">
                   <a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a>
                   <button type="button" class="settings-action-button" @click="startOnboarding"><UiIcon name="book" :size="15" /> 上手教程</button>
                 </div>
-                <div class="settings-site-row"><div><h4>访问站点</h4><p>关闭时使用 E-Hentai，开启后使用 ExHentai。</p></div><label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label></div>
-                <div class="connection-check">
-                  <button type="button" class="settings-action-button" :disabled="connectionCheck?.kind === 'pending' || savingCookie || clearingCookie" @click="testConnection">{{ connectionCheck?.kind === 'pending' ? '检查中…' : '测试当前站点' }}</button>
-                  <p v-if="connectionCheck" :role="['pending', 'success'].includes(connectionCheck.kind) ? 'status' : 'alert'">
-                    {{ connectionCheck.message }}
-                    <button v-if="connectionCheck.kind === 'auth'" type="button" class="settings-action-button" @click="$refs.cookieInput.focus()">填写 Cookie</button>
-                    <a v-if="connectionCheck.kind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a>
-                  </p>
-                </div>
-                        <section class="cookie-settings" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
-        <p>Cookie 保存在当前浏览器中，仅供此浏览器的请求使用。未配置时，本地服务可从 <code>.env.local</code> 读取备用值。页面不会显示已保存的值。</p>
-        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后不会在输入框中回显；再次填写会覆盖旧值。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
-
-        </section>
-                <NtfySettings />
               </section>
-              <section v-show="settingsCategory === 'general'" class="settings-category" aria-label="系统设置">
-                <div class="settings-preference-group"><h4>界面主题</h4>
+              <section v-show="settingsCategory === 'appearance'" class="settings-category" aria-label="外观与主题设置">
+                <div class="settings-preference-group" data-setting="theme"><h4>外观模式</h4>
                   <div class="loading-style-setting">
-                    <label id="theme-label" for="theme">主题</label>
-                    <SettingsSelect v-if="settingsCategory === 'general'" id="theme" v-model="preferences.theme" :options="themeOptions" />
+                    <label id="theme-label" for="theme">外观</label>
+                    <SettingsSelect v-if="settingsCategory === 'appearance'" id="theme" v-model="preferences.theme" :options="themeOptions" />
                   </div>
-                  <p class="settings-detail-note">跟随系统时自动匹配设备外观；选择浅色或深色后固定使用该主题。</p>
-                  <div class="loading-style-setting">
-                    <label id="palette-label" for="palette">配色方案</label>
-                    <SettingsSelect v-if="settingsCategory === 'general'" id="palette" class="palette-select" v-model="preferences.palette" :options="paletteOptions" />
+                  <p class="settings-detail-note">浅色、深色与沉浸模式都会跟随系统自动切换；沉浸模式在明暗基准之上叠加主题渐变氛围。</p>
+                  <div class="ambient-strength-setting">
+                    <label id="ambient-strength-label" for="ambient-strength">氛围强度</label>
+                    <input id="ambient-strength" v-model.number="preferences.ambientStrength" type="range" :min="ambientStrengthRange.min" :max="ambientStrengthRange.max" step="5" :disabled="preferences.theme !== 'immersive'" :aria-valuetext="`${preferences.ambientStrength}%`" />
+                    <output for="ambient-strength">{{ preferences.ambientStrength }}%</output>
                   </div>
-                  <p class="settings-detail-note">配色立即生效并自动保存，每套配色均支持浅色和深色，也会随配置一同导出。</p>
+                  <p class="settings-detail-note">强度只作用于背景渐变装饰层；表格、正文与弹窗始终使用稳定的不透明表面。</p>
                 </div>
-                <div class="settings-preference-group"><h4>隐私保护</h4>            <div class="feature-switch-setting">
+                <div class="settings-preference-group" data-setting="palette"><h4>配色皮肤</h4>
+                  <div class="palette-picker" role="radiogroup" aria-label="配色皮肤">
+                    <button v-for="option in paletteOptions" :key="option.value" type="button" class="palette-card" :class="{'is-selected': preferences.palette === option.value}" role="radio" :aria-checked="preferences.palette === option.value" @click="preferences.palette = option.value">
+                      <span class="palette-strip" :style="{backgroundImage: paletteGradient(option)}" aria-hidden="true"></span>
+                      <span class="palette-card-name">{{ option.label }}</span>
+                      <span class="palette-card-tone">{{ option.tone }}</span>
+                      <UiIcon v-if="preferences.palette === option.value" class="palette-card-check" name="check" :size="14" />
+                    </button>
+                  </div>
+                  <p class="settings-detail-note">石墨灰为默认中性皮肤；其余十套使用 0/25/50/75/100 五节点渐变，切换立即生效并随配置一同导出。</p>
+                </div>
+                <div class="settings-preference-group" data-setting="loading"><h4>加载反馈</h4>          <div class="loading-style-setting">
+            <label id="loading-style-label" for="loading-style">加载动画</label>
+            <SettingsSelect v-if="settingsCategory === 'appearance'" id="loading-style" v-model="preferences.loadingStyle" :options="loadingStyleOptions" />
+          </div>
+</div>
+                <div class="settings-preference-group" data-setting="privacy"><h4>隐私保护</h4>            <div class="feature-switch-setting">
               <label><input v-model="preferences.privacyMode" type="checkbox" /> 隐私模式</label>
               <span class="setting-hint"><button type="button" aria-label="隐私模式说明" aria-describedby="privacy-mode-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="privacy-mode-hint" class="setting-hint-tooltip" role="tooltip">隐私模式下所有图片默认模糊，悬停 500ms 后显示清晰图片，移开后恢复模糊；悬浮预览额外等待 500ms。</span></span>
             </div>
 </div>
-                <div class="settings-preference-group"><h4>加载反馈</h4>          <div class="loading-style-setting">
-            <label id="loading-style-label" for="loading-style">加载动画</label>
-            <SettingsSelect v-if="settingsCategory === 'general'" id="loading-style" v-model="preferences.loadingStyle" :options="loadingStyleOptions" />
-          </div>
-</div>
               </section>
-              <section v-show="settingsCategory === 'search'" class="settings-category" aria-label="搜索与展示设置">
-                <div class="settings-preference-group">
+              <section v-show="settingsCategory === 'search'" class="settings-category" aria-label="搜索与结果设置">
+                <div class="settings-preference-group" data-setting="columns">
+                  <h4>网格排版</h4>
+                  <div class="loading-style-setting">
+                    <label id="search-columns-label" for="search-columns">每行展示数量</label>
+                    <SettingsSelect v-if="settingsCategory === 'search'" id="search-columns" v-model="preferences.searchColumns" :options="searchColumnOptions" />
+                  </div>
+                  <p class="settings-detail-note">缩略图模式每行显示 5–10 个结果，列数会在窄屏自动减少。</p>
+                </div>
+                <div class="settings-preference-group" data-setting="paging">
                   <h4>结果分页</h4>
                   <div class="loading-style-setting">
                     <label id="search-page-size-label" for="search-page-size">每次搜索数量</label>
@@ -1667,7 +1783,7 @@ onUnmounted(() => {
                   </div>
                   <p id="search-auto-load-hint" class="settings-detail-note">在结果底部继续向下滚动时，将下一页追加到当前结果。</p>
                 </div>
-                <div class="settings-preference-group">
+                <div class="settings-preference-group" data-setting="tags">
                   <h4>标签与结果显示</h4>
                   <div class="feature-switches">
                     <div class="feature-switch-setting">
@@ -1688,29 +1804,25 @@ onUnmounted(() => {
                     </div>
                   </div>
                 </div>
-                <section class="quick-link-settings" aria-label="快捷导航设置">
-                  <div class="quick-link-settings-summary"><div><h4>快捷导航</h4><p class="settings-detail-note">已保存 {{ quickLinks.length }} 项，管理常用的搜索与画廊链接。</p></div><button ref="quickLinkManageButton" class="settings-action-button" type="button" @click="openQuickLinksManagement">管理</button></div>
-                </section>
-
               </section>
-              <section v-show="settingsCategory === 'gallery'" class="settings-category" aria-label="画廊浏览设置">
-                <div class="settings-preference-group">
+              <section v-show="settingsCategory === 'reading'" class="settings-category" aria-label="阅读与预载入设置">
+                <div class="settings-preference-group" data-setting="catalog">
                   <h4>图片目录</h4>
                   <div class="feature-switch-setting"><label><input v-model="preferences.gallerySeamlessBrowse" type="checkbox" aria-describedby="gallery-seamless-hint" /> 无缝浏览</label></div>
                   <p id="gallery-seamless-hint" class="settings-detail-note">滚动接近目录末尾时，自动把后续缩略图接到当前网格。</p>
                 </div>
-                <div class="settings-preference-group">
+                <div class="settings-preference-group" data-setting="preview">
                   <h4>悬浮预览</h4>
                   <div class="loading-style-setting">
                     <div class="feature-switch-setting preview-source-setting">
                       <label id="preview-source-label" for="preview-source">预览图来源</label>
                       <span class="setting-hint"><button type="button" aria-label="预览图来源说明" aria-describedby="preview-source-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="preview-source-hint" class="setting-hint-tooltip" role="tooltip">使用缩略图加载较快，使用低保真图清晰度较高</span></span>
                     </div>
-                    <SettingsSelect v-if="settingsCategory === 'gallery'" id="preview-source" v-model="preferences.useLowFidelityPreview" :options="previewSourceOptions" />
+                    <SettingsSelect v-if="settingsCategory === 'reading'" id="preview-source" v-model="preferences.useLowFidelityPreview" :options="previewSourceOptions" />
                   </div>
                   <p class="settings-detail-note">缩略图直接放大页面上已加载的图片；低保真图需从单图页面加载。</p>
                 </div>
-                <div class="settings-preference-group">
+                <div class="settings-preference-group" data-setting="reader">
                   <h4>阅读与预载入</h4>
                   <div class="immersive-cache-settings">
                     <div class="feature-switch-setting">
@@ -1746,10 +1858,10 @@ onUnmounted(() => {
                   <p class="settings-detail-note">只缓存图片详情页预览图；关闭阅读窗时自动清空。</p>
                 </div>
               </section>
-              <section v-show="settingsCategory === 'maintenance'" class="settings-category" aria-label="数据维护设置">
-                <div class="settings-preference-group">
+              <section v-show="settingsCategory === 'data'" class="settings-category" aria-label="数据与备份设置">
+                <div class="settings-preference-group" data-setting="migration">
                   <h4>个人配置迁移</h4>
-                  <p class="settings-detail-note">备份使用偏好、快捷导航、收藏和订阅规则。阅读进度、最近阅读、订阅更新和教程状态留在本机。</p>
+                  <p class="settings-detail-note">备份使用偏好、快捷导航、画廊跟踪和订阅规则。阅读进度、最近阅读、订阅更新和教程状态留在本机。</p>
                   <div class="configuration-actions">
                     <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出</button>
                     <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入' }}</button>
@@ -1770,7 +1882,7 @@ onUnmounted(() => {
                   </section>
                   <p v-if="configurationError" class="form-error" role="alert">{{ configurationError }}</p><p v-else-if="configurationMessage" class="settings-message" role="status">{{ configurationMessage }}</p>
                 </div>
-                <div class="settings-preference-group settings-tag-maintenance">          <h4>标签数据库</h4>
+                <div class="settings-preference-group settings-tag-maintenance" data-setting="tagdb">          <h4>标签数据库</h4>
           <p>本机缓存标签译名与介绍；自动更新在页面打开期间按设置的间隔检查。</p>
           <div class="tag-update-controls"><label><input v-model="preferences.autoUpdate" type="checkbox" /> 自动更新</label><label for="tag-update-interval">检查间隔</label><select id="tag-update-interval" v-model.number="preferences.updateHours" :disabled="!preferences.autoUpdate"><option :value="6">6 小时</option><option :value="24">24 小时</option><option :value="168">7 天</option></select></div>
           <div class="tag-update-status">
@@ -1781,25 +1893,31 @@ onUnmounted(() => {
           </div>
           <p v-if="tagUpdate.error" class="form-error" role="alert">{{ tagUpdate.error }}{{ tagUpdate.sha ? '；已缓存的标签仍可使用' : '；请稍后重试' }}</p><p v-else-if="tagUpdate.message" class="tag-update-message" role="status">{{ tagUpdate.message }}</p>
 </div>
-                <div class="settings-preference-group settings-danger-zone"><h4>恢复默认配置</h4>        <div class="settings-reset"><button class="settings-action-button" type="button" :disabled="resettingSettings || clearingCookie || savingCookie || configurationBusy" @click="requestSettingsReset">{{ resettingSettings ? '恢复中…' : '恢复默认配置' }}</button><span>同时清除浏览器 Cookie、快捷链接及已保存的画廊进度</span></div><p v-if="resetMessage" class="settings-message" role="status">{{ resetMessage }}</p></div>
+                <div class="settings-preference-group settings-danger-zone" data-setting="reset"><h4>恢复默认配置</h4>        <div class="settings-reset"><button class="settings-action-button" type="button" :disabled="resettingSettings || clearingCookie || savingCookie || configurationBusy" @click="requestSettingsReset">{{ resettingSettings ? '恢复中…' : '恢复默认配置' }}</button><span>同时清除浏览器 Cookie、快捷链接及已保存的画廊进度</span></div><p v-if="resetMessage" class="settings-message" role="status">{{ resetMessage }}</p></div>
               </section>
-            </div>
-          </div>
-          <form v-if="settingsView === 'quick-links'" id="quick-link-manager" class="quick-link-manager" @submit.prevent="saveQuickLinks">
+              <section v-show="settingsCategory === 'notify'" class="settings-category" aria-label="订阅通知设置">
+                <div data-setting="ntfy"><NtfySettings /></div>
+                <div class="settings-preference-group">
+                  <h4>订阅规则</h4>
+                  <p class="settings-detail-note">订阅的画廊地址、检查频率与新增记录都在订阅页管理，这里只负责推送方式。</p>
+                  <a class="settings-action-button" :href="subscriptionsHref('all')">打开订阅页<UiIcon name="arrow-right" :size="14" /></a>
+                </div>
+              </section>
+          <form v-show="settingsCategory === 'quick-links'" id="quick-link-manager" class="quick-link-manager settings-category" data-setting="quick-links" aria-label="快捷导航设置" @submit.prevent="saveQuickLinks">
             <div class="quick-link-toolbar">
               <div>
-                <button class="settings-action-button" type="button" @click="returnToSettings"><UiIcon name="previous" :size="15" /> 返回配置中心</button>
-                <button class="settings-action-button" type="button" @click="addQuickLink">添加链接</button>
-                <button class="settings-action-button" type="submit">保存设置</button>
+                <button class="settings-action-button" type="button" @click="addManagerItem">添加链接</button>
+                <button class="settings-action-button is-primary" type="submit">保存设置</button>
               </div>
+              <span class="quick-link-count">{{ quickLinkDrafts.length }} 项</span>
             </div>
             <p v-if="quickLinkError" class="form-error" role="alert">{{ quickLinkError }}</p><p v-else-if="quickLinkMessage" class="settings-message" role="status">{{ quickLinkMessage }}</p>
-            <p class="quick-link-manager-note">填写路径和查询参数，完整链接会自动去掉域名。访问时跟随 EX 模式切换站点。</p>
+            <p class="quick-link-manager-note">填写路径和查询参数，完整链接会自动去掉域名。访问时跟随 EX 模式切换站点；修改后需保存生效。</p>
             <div class="quick-link-scroll">
               <TransitionGroup name="quick-link" tag="div" class="quick-link-items">
                 <div v-for="(item, index) in quickLinkDrafts" :key="item.dragId" class="quick-link-editor" :class="{ 'is-dragging': draggingQuickLink === item }" :data-index="index">
                   <div class="quick-link-row">
-                    <button class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" title="按住拖动调整顺序" @pointerdown.prevent="startQuickLinkDrag($event, index)" @keydown.up.prevent="moveQuickLink(index, index - 1)" @keydown.down.prevent="moveQuickLink(index, index + 1)"><UiIcon name="list" :size="16" /></button>
+                    <button class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" title="按住拖动调整顺序" @pointerdown.prevent="startItemDrag($event, index)" @keydown.up.prevent="moveItem(index, index - 1)" @keydown.down.prevent="moveItem(index, index + 1)"><UiIcon name="list" :size="16" /></button>
                     <input v-model="item.label" class="quick-link-name" type="text" :aria-label="`第 ${index + 1} 项名称`" :title="item.label" placeholder="名称" />
                     <div class="quick-link-url"><span class="quick-link-base">{{ sourceOrigin(preferences.useEx) }}</span><input v-model="item.url" class="quick-link-address" type="text" :aria-label="`第 ${index + 1} 项地址`" :title="item.url" placeholder="/?f_search=AHY" /></div>
                     <button class="quick-link-delete" type="button" :aria-label="`删除第 ${index + 1} 项`" @click="quickLinkDrafts.splice(index, 1)"><UiIcon name="x" :size="16" /></button>
@@ -1807,11 +1925,37 @@ onUnmounted(() => {
 
                 </div>
               </TransitionGroup>
-              <p v-if="!quickLinkDrafts.length" class="quick-link-empty">暂无快捷导航，可以添加链接，或在数据维护中导入系统配置</p>
+              <p v-if="!quickLinkDrafts.length" class="quick-link-empty">暂无快捷导航，可以添加链接，或在「数据与备份」中导入个人配置。</p>
             </div>
-            <p class="quick-link-manager-note">{{ quickLinkDrafts.length }} 项 · 修改后需保存生效</p>
           </form>
-          <div v-show="settingsView === 'settings'" class="settings-save-note"><UiIcon name="check" :size="15" /><span>偏好设置自动保存，Cookie 与快捷导航需单独保存。</span></div>
+          <form v-show="settingsCategory === 'favorites'" id="favorite-manager" class="quick-link-manager settings-category" data-setting="favorites" aria-label="画廊跟踪设置" @submit.prevent="saveFavorites">
+            <div class="quick-link-toolbar">
+              <div>
+                <button class="settings-action-button" type="button" @click="addManagerItem">添加跟踪</button>
+                <button class="settings-action-button is-primary" type="submit">保存设置</button>
+              </div>
+              <span class="quick-link-count">{{ favoriteDrafts.length }} 项</span>
+            </div>
+            <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p><p v-else-if="favoriteMessage" class="settings-message" role="status">{{ favoriteMessage }}</p>
+            <p class="quick-link-manager-note">跟踪项需要标题和完整的画廊地址（形如 <code>/g/123456/abcdef/</code>）。顺序决定首页「画廊跟踪」的排列，修改后需保存生效。</p>
+            <div class="quick-link-scroll">
+              <TransitionGroup name="quick-link" tag="div" class="quick-link-items">
+                <div v-for="(item, index) in favoriteDrafts" :key="item.dragId" class="quick-link-editor" :class="{ 'is-dragging': draggingQuickLink === item }" :data-index="index">
+                  <div class="quick-link-row">
+                    <button class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" title="按住拖动调整顺序" @pointerdown.prevent="startItemDrag($event, index)" @keydown.up.prevent="moveItem(index, index - 1)" @keydown.down.prevent="moveItem(index, index + 1)"><UiIcon name="list" :size="16" /></button>
+                    <input v-model="item.title" class="quick-link-name" type="text" :aria-label="`第 ${index + 1} 项标题`" :title="item.title" placeholder="标题" />
+                    <div class="quick-link-url"><input v-model="item.url" class="quick-link-address" type="text" :aria-label="`第 ${index + 1} 项地址`" :title="item.url" placeholder="https://e-hentai.org/g/123456/abcdef/" /></div>
+                    <button class="quick-link-delete" type="button" :aria-label="`删除第 ${index + 1} 项`" @click="favoriteDrafts.splice(index, 1)"><UiIcon name="x" :size="16" /></button>
+                  </div>
+
+                </div>
+              </TransitionGroup>
+              <p v-if="!favoriteDrafts.length" class="quick-link-empty">暂无跟踪项，可以添加画廊链接，或在搜索结果、画廊详情点收藏图标</p>
+            </div>
+          </form>
+            </div>
+          </div>
+          <div class="settings-save-note"><UiIcon name="check" :size="15" /><span>偏好设置自动保存；Cookie、快捷导航、画廊跟踪与通知设置需单独保存。</span></div>
 
       </div>
     </dialog>
