@@ -111,14 +111,14 @@ async function importQuickLink() {
   try {
     await updateInbox(current => addSubscriptions(current, [link]));
     quickLink.value = '';
-    messages.value.show('import', `已导入「${link.label}」。`);
+    messages.value.show('import', `已导入「${link.label}」`);
   } catch (failure) { quickLinkError.value = failure.message; }
 }
 
 async function addLinks() {
   inputError.value = '';
   const urls = urlInput.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  if (!urls.length) { inputError.value = '请输入至少一个结果页链接。'; return; }
+  if (!urls.length) { inputError.value = '请输入至少一个结果页链接'; return; }
   try {
     await updateInbox(current => addSubscriptions(current, urls));
     urlInput.value = '';
@@ -132,7 +132,7 @@ async function changeSubscription(subscription, remove = false) {
       : current.subscriptions.map(item => item.url === subscription.url ? {...item, paused: !item.paused} : item)}));
     pendingRemoval.value = '';
     if (remove && selectedSource.value === subscription.url) selectSource('');
-  } catch { messages.value.show('action', '无法保存订阅变更，请检查浏览器存储。', 'error'); }
+  } catch { messages.value.show('action', '无法保存订阅变更，请检查浏览器存储', 'error'); }
 }
 
 async function changeEntries(id, action) {
@@ -140,7 +140,7 @@ async function changeEntries(id, action) {
     const source = activeSource.value?.url;
     await updateInbox(current => ({...current, entries: current.entries.map(item => (id !== null ? item.id !== id : source && !item.sources.includes(source)) ? item :
       action === 'later' ? {...item, later: !item.later} : {...item, read: true})}));
-  } catch { messages.value.show('action', '无法保存画廊查看状态，请检查浏览器存储。', 'error'); }
+  } catch { messages.value.show('action', '无法保存画廊查看状态，请检查浏览器存储', 'error'); }
 }
 
 async function removeEntries(id = null) {
@@ -157,18 +157,18 @@ async function removeEntries(id = null) {
     if (id === null) {
       clearDialog.value.close();
       messages.value.clear('undo');
-      messages.value.show('action', '已清空画廊更新。');
+      messages.value.show('action', '已清空画廊更新');
     } else if (removed) {
-      messages.value.show('undo', '已删除画廊更新。', 'success', 5000, {label: '撤销', run: async () => {
+      messages.value.show('undo', '已删除画廊更新', 'success', 5000, {label: '撤销', run: async () => {
         try {
           await updateInbox(current => restoreSubscriptionEntry(current, removed, index));
-          messages.value.show('action', '已恢复画廊更新。');
-        } catch { messages.value.show('action', '无法恢复画廊更新，请检查浏览器存储。', 'error'); }
+          messages.value.show('action', '已恢复画廊更新');
+        } catch { messages.value.show('action', '无法恢复画廊更新，请检查浏览器存储', 'error'); }
       }});
     }
   } catch {
     if (id === null) clearDialog.value.close();
-    messages.value.show('action', '无法删除画廊更新，请检查浏览器存储。', 'error');
+    messages.value.show('action', '无法删除画廊更新，请检查浏览器存储', 'error');
   }
 }
 
@@ -187,24 +187,24 @@ async function refreshAll(url = '') {
       try {
         scans.set(subscription.url, await scanSubscription(subscription.url, target => requestSearchPage(target, {signal: AbortSignal.timeout(12000)})));
       } catch (failure) { scanErrors.value[subscription.url] = failure.message; }
-      if (scope !== localStorage.getItem(galleryCacheScopeKey)) throw new Error('源站会话已变更，请重新刷新。');
+      if (scope !== localStorage.getItem(galleryCacheScopeKey)) throw new Error('源站会话已变更，请重新刷新');
     }
     let added = 0;
     if (scans.size) {
       await updateInbox(current => {
-        if (scope !== localStorage.getItem(galleryCacheScopeKey)) throw new Error('源站会话已变更，请重新刷新。');
+        if (scope !== localStorage.getItem(galleryCacheScopeKey)) throw new Error('源站会话已变更，请重新刷新');
         const merged = applySubscriptionScans(current, scans, Date.now());
         added = merged.added;
         return merged.inbox;
       });
     }
-    messages.value.show('refresh', `${scans.size} 条检查成功，${subscriptions.length - scans.size} 条失败，新增 ${added} 个画廊。`, scans.size === subscriptions.length ? 'success' : 'info');
+    messages.value.show('refresh', `${scans.size} 条检查成功，${subscriptions.length - scans.size} 条失败，新增 ${added} 个画廊`, scans.size === subscriptions.length ? 'success' : 'info');
     if (added && readNtfySettings(localStorage).enabled) {
       pendingNotifications.value += added;
       await sendNotification();
     }
   } catch (failure) {
-    messages.value.show('refresh', failure.message || '无法完成刷新。', 'error');
+    messages.value.show('refresh', failure.message || '无法完成刷新', 'error');
   } finally { refreshing.value = false; }
 }
 
@@ -215,10 +215,10 @@ async function sendNotification() {
   const count = pendingNotifications.value;
   try {
     const settings = readNtfySettings(localStorage);
-    if (!settings.enabled) throw new Error('请在配置中心启用 ntfy 摘要后重试。');
+    if (!settings.enabled) throw new Error('请在配置中心启用 ntfy 摘要后重试');
     await publishNtfy(settings, {count, click: new URL(subscriptionsPath, location.origin).href});
     pendingNotifications.value -= count;
-    messages.value.show('notification', '新增摘要已发送。');
+    messages.value.show('notification', '新增摘要已发送');
   } catch (failure) {
     notificationError.value = failure.message;
     messages.value.show('notification', failure.message, 'error');
@@ -237,7 +237,7 @@ async function loadQuickLinks() {
     }
     quickLinks.value = [...unique.values()];
     if (!quickLinksAvailable.value.some(item => item.url === quickLink.value)) quickLink.value = '';
-  } catch { quickLinkError.value = '无法读取快速导航，请刷新页面后重试。'; }
+  } catch { quickLinkError.value = '无法读取快速导航，请刷新页面后重试'; }
 }
 onMounted(() => {
   document.title = '订阅 · Gallery Lens';
@@ -359,8 +359,8 @@ onUnmounted(() => {
             <span class="inbox-empty-icon"><UiIcon :name="view === 'later' ? 'bookmark' : 'image'" :size="22" /></span>
             <div>
               <h3>{{ view === 'unseen' ? '暂无未查看的画廊' : view === 'later' ? '暂无稍后看的画廊' : '暂无新增画廊' }}</h3>
-              <p v-if="view === 'later'">在画廊更新中选择「稍后看」。</p>
-              <p v-else-if="view === 'all'">{{ inbox.subscriptions.length ? '刷新订阅后，新发现的画廊会出现在这里。' : '新建一条订阅，开始跟踪画廊更新。' }}</p>
+              <p v-if="view === 'later'">在画廊更新中选择「稍后看」</p>
+              <p v-else-if="view === 'all'">{{ inbox.subscriptions.length ? '刷新订阅后，新发现的画廊会出现在这里' : '新建一条订阅，开始跟踪画廊更新' }}</p>
             </div>
           </div>
         </section>
@@ -374,7 +374,7 @@ onUnmounted(() => {
             <li v-for="subscription in inbox.subscriptions" :key="subscription.url">
               <button type="button" class="inbox-source-title" :aria-pressed="activeSource?.url === subscription.url" title="查看此订阅的更新" @click="selectSource(subscription.url)">{{ subscription.label }} <UiIcon name="arrow-right" :size="13" /></button>
               <small class="inbox-source-meta"><span class="inbox-source-dot" :class="{'is-paused': subscription.paused}" aria-hidden="true"></span>{{ subscriptionSite(subscription.url) }} · {{ subscription.paused ? '已暂停' : subscription.checkedAt === null ? '尚未刷新' : `最近检查 ${dateFormat.format(subscription.checkedAt)}` }}</small>
-              <small v-if="subscription.limited">上次检查覆盖前 {{ monitorPageLimit }} 页。</small>
+              <small v-if="subscription.limited">上次检查覆盖前 {{ monitorPageLimit }} 页</small>
               <p v-if="scanErrors[subscription.url]" class="form-error" role="alert">{{ scanErrors[subscription.url] }}</p>
               <div class="inbox-source-actions">
                 <a :href="searchHref(subscription)" class="inbox-text-button" :aria-label="`打开搜索：${subscription.label}`">打开搜索</a>
@@ -391,7 +391,7 @@ onUnmounted(() => {
           <div v-else class="inbox-no-sources"><UiIcon name="list" :size="16" /> 暂无订阅</div>
           <p v-if="!inbox.subscriptions.length || inbox.subscriptions.every(item => item.checkedAt === null)" class="inbox-baseline">
             <UiIcon name="info-circle" :size="16" />
-            <span>首次刷新会记录已有结果，之后只收录新增画廊。</span>
+            <span>首次刷新会记录已有结果，之后只收录新增画廊</span>
           </p>
           <button class="inbox-notification-link" type="button" @click="openPageSettings('ntfy')">
             <UiIcon name="settings" :size="16" /> 通知设置 <UiIcon name="arrow-right" :size="15" />

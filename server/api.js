@@ -428,7 +428,7 @@ async function route(request, response) {
       return;
     }
     const body = JSON.stringify({topic: payload.topic, title: 'Gallery Lens',
-      message: payload.count ? `订阅发现 ${payload.count} 个新画廊。` : '订阅测试通知。',
+      message: payload.count ? `订阅发现 ${payload.count} 个新画廊` : '订阅测试通知',
       click: new URL('/subscriptions', origin).href});
     const upstream = await fetchHtml('https://ntfy.sh/', {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: authorization}, body);
     const status = upstream.status >= 200 && upstream.status < 300 ? 200 : [401, 403, 429].includes(upstream.status) ? upstream.status : 502;

@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收短时反馈、消息类型、时长与可选操作。
-  [OUTPUT]: 在页面上方展示可自动消失的浮动消息。
+  [OUTPUT]: 去掉文案结尾句号，在页面上方展示可自动消失的浮动消息。
   [POS]: 页面操作反馈组件。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,7 +19,7 @@ function clear(key) {
 
 function show(key, text, type = 'success', duration = 3000, action) {
   clear(key);
-  messages.value = [...messages.value, {key, text, type, action}];
+  messages.value = [...messages.value, {key, text: String(text ?? '').replace(/。+$/, ''), type, action}];
   if (duration) timers.set(key, setTimeout(() => clear(key), duration));
 }
 

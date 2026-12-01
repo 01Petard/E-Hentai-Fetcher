@@ -94,7 +94,7 @@ try {
   const lens = await transfer(search.href, '/');
   await lens.getByRole('heading', {name: 'Fixture 26', exact: true}).waitFor();
   assert.equal(await lens.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
-  await lens.getByRole('status').getByText('已从 ExHentai 打开搜索结果。').waitFor();
+  await lens.getByRole('status').getByText('已从 ExHentai 打开搜索结果').waitFor();
   assert.equal(await lens.getByLabel('只显示有种子的图库').isChecked(), true);
   assert.equal(await lens.getByLabel('最低评分').inputValue(), '4');
   assert.equal(await lens.getByRole('dialog', {name: '上手教程'}).count(), 0);
@@ -128,9 +128,9 @@ try {
   await tag.getByRole('heading', {name: 'Fixture 1', exact: true}).waitFor();
   assert.equal(await tag.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
   assert.equal(requests.at(-1).href, 'https://e-hentai.org/tag/other:ai+generated');
-  const message = tag.getByRole('status').getByText('已从 E-Hentai 打开搜索结果。');
+  const message = tag.getByRole('status').getByText('已从 E-Hentai 打开搜索结果');
   await message.waitFor();
-  assert.equal(await tag.locator('.filter-hint').getByText('已从 E-Hentai 打开搜索结果。').count(), 0);
+  assert.equal(await tag.locator('.filter-hint').getByText('已从 E-Hentai 打开搜索结果').count(), 0);
   await message.waitFor({state: 'hidden'});
   assert.equal(await tag.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
   await tag.close();

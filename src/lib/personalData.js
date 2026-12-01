@@ -10,17 +10,17 @@ const format = 'gallery-lens.personal-data';
 
 export function normalizePersonalData(value) {
   if (value?.format !== format || value.version !== 1 || !Array.isArray(value.favorites) || !Array.isArray(value.subscriptions)) {
-    throw new Error('个人数据文件格式无效。');
+    throw new Error('个人数据文件格式无效');
   }
   const favorites = value.favorites.map(item => {
     const url = typeof item?.url === 'string' && libraryGalleryUrl(item.url);
-    if (!url || typeof item.title !== 'string') throw new Error('收藏数据格式无效。');
+    if (!url || typeof item.title !== 'string') throw new Error('收藏数据格式无效');
     return {url, title: item.title};
   });
   const subscriptions = value.subscriptions.map(item => {
     const url = typeof item?.url === 'string' && subscriptionUrl(item.url);
     if (!url || typeof item.label !== 'string' || !item.label.trim() || typeof item.paused !== 'boolean') {
-      throw new Error('订阅规则格式无效。');
+      throw new Error('订阅规则格式无效');
     }
     return {url, label: item.label, paused: item.paused};
   });
@@ -55,7 +55,7 @@ export function mergePersonalData(current, incoming) {
 export function importPersonalData(storage, incoming, persistConfiguration) {
   const save = async () => {
     const {merged, counts, overLimit} = mergePersonalData(readPersonalData(storage), incoming);
-    if (overLimit) throw new Error(`合并后订阅将超过 ${subscriptionLimit} 条，请先整理订阅。`);
+    if (overLimit) throw new Error(`合并后订阅将超过 ${subscriptionLimit} 条，请先整理订阅`);
     const inbox = readSubscriptionInbox(storage);
     const existingSources = new Map(inbox.subscriptions.map(item => [subscriptionUrl(item.url), item]));
     const subscriptions = merged.subscriptions.map(item => existingSources.get(item.url) ??

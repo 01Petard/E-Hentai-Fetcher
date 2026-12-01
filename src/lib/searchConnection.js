@@ -18,20 +18,20 @@ export async function requestSearchPage(target, {signal} = {}) {
     });
     data = await response.json();
   } catch {
-    throw connectionError('network', '无法访问搜索代理，请检查网络或实例服务后重试。');
+    throw connectionError('network', '无法访问搜索代理，请检查网络或实例服务后重试');
   }
   const html = typeof data?.body === 'string' ? data.body : '';
-  if (data?.code === 'COOKIE_REQUIRED') throw connectionError('auth', '请先在配置中心保存 Cookie。');
+  if (data?.code === 'COOKIE_REQUIRED') throw connectionError('auth', '请先在配置中心保存 Cookie');
   if (data?.code === 'EX_SESSION_REJECTED' || [401, 403].includes(data?.status)) {
-    throw connectionError('auth', '源站拒绝当前会话。请在源站确认能正常访问，重新登录后更新 Cookie。', html);
+    throw connectionError('auth', '源站拒绝当前会话，请在源站确认能正常访问，重新登录后更新 Cookie', html);
   }
   if (!response.ok || data?.status !== 200) {
     const status = data?.status || response.status;
-    throw connectionError('network', `搜索暂时不可用（HTTP ${status}），请稍后重试。`, html);
+    throw connectionError('network', `搜索暂时不可用（HTTP ${status}），请稍后重试`, html);
   }
   const parsed = parseGallery(html, target);
   if (!parsed.hasTable && !parsed.noResults) {
-    throw connectionError('format', '源站返回的页面无法识别。请检查源站是否能正常打开搜索页及其 Extended 展示模式。', html);
+    throw connectionError('format', '源站返回的页面无法识别，请检查源站是否能正常打开搜索页及其 Extended 展示模式', html);
   }
   return parsed;
 }

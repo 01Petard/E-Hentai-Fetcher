@@ -70,9 +70,9 @@ export function addSubscriptions(inbox, values) {
   const subscriptions = [...inbox.subscriptions];
   for (const [index, value] of values.entries()) {
     const url = subscriptionUrl(typeof value === 'string' ? value : value.url);
-    if (!url) throw new Error(`第 ${index + 1} 个链接无效，请使用源站的图库搜索、标签或上传者结果页。`);
+    if (!url) throw new Error(`第 ${index + 1} 个链接无效，请使用源站的图库搜索、标签或上传者结果页`);
     if (urls.has(url)) continue;
-    if (subscriptions.length >= subscriptionLimit) throw new Error(`最多添加 ${subscriptionLimit} 条订阅。`);
+    if (subscriptions.length >= subscriptionLimit) throw new Error(`最多添加 ${subscriptionLimit} 条订阅`);
     urls.add(url);
     subscriptions.push({url, label: typeof value === 'string' ? subscriptionLabel(url) : value.label || subscriptionLabel(url), paused: false, known: [], checkedAt: null});
   }
@@ -85,7 +85,7 @@ export async function scanSubscription(url, requestPage, limit = monitorPageLimi
   const criteria = subscriptionUrl(url);
   let next = criteria || url;
   while (next && visited.size < limit) {
-    if (visited.has(next)) throw new Error('源站返回了重复的分页地址。');
+    if (visited.has(next)) throw new Error('源站返回了重复的分页地址');
     visited.add(next);
     const page = await requestPage(next);
     for (const item of page.items) {
@@ -95,7 +95,7 @@ export async function scanSubscription(url, requestPage, limit = monitorPageLimi
       if (!galleries.has(path)) galleries.set(path, {id: path, title: item.title, url: source});
     }
     next = page.pages.next;
-    if (next && subscriptionUrl(next) !== criteria) throw new Error('源站分页地址改变了订阅条件。');
+    if (next && subscriptionUrl(next) !== criteria) throw new Error('源站分页地址改变了订阅条件');
   }
   return {galleries: [...galleries.values()], limited: Boolean(next)};
 }

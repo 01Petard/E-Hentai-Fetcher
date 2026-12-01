@@ -45,12 +45,7 @@ const quickLinks = ref([]);
 const quickLinkDrafts = ref([]);
 const quickLinkError = ref('');
 const quickLinkMessage = ref('');
-const savedSearchMessage = ref('');
-const savedSearchError = ref('');
 const savingSearch = ref(false);
-const checkingUpdates = ref(false);
-const searchUpdates = ref([]);
-const searchUpdatesKey = 'gallery-lens.search-updates';
 const settingsView = ref('settings');
 const quickLinkManageButton = ref(null);
 const configurationInput = ref(null);
@@ -134,9 +129,9 @@ async function subscribeCurrentSearch() {
       return existing ? null : addSubscriptions(current, [url]);
     });
     refreshSubscriptions();
-    searchMessages.value.show('subscribe', existing ? '此搜索已订阅。' : '已订阅此搜索。');
+    searchMessages.value.show('subscribe', existing ? '此搜索已订阅' : '已订阅此搜索');
   } catch (failure) {
-    searchMessages.value.show('subscribe', failure.message || '无法添加订阅。', 'error');
+    searchMessages.value.show('subscribe', failure.message || '无法添加订阅', 'error');
   } finally { subscribing.value = false; }
 }
 
@@ -524,7 +519,7 @@ function onLibraryStorage(event) {
 function toggleFavorite(item) {
   libraryError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, item); }
-  catch { libraryError.value = '无法保存收藏，请检查浏览器存储。'; }
+  catch { libraryError.value = '无法保存收藏，请检查浏览器存储'; }
 }
 
 watch([filters, view], () => {
@@ -609,7 +604,7 @@ async function testConnection() {
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
     await requestSearchPage(siteHomeUrl.value, {signal: controller.signal});
-    if (connectionController === controller) connectionCheck.value = {kind: 'success', message: '连接正常，可以搜索。'};
+    if (connectionController === controller) connectionCheck.value = {kind: 'success', message: '连接正常，可以搜索'};
   } catch (failure) {
     if (connectionController === controller) connectionCheck.value = {kind: failure.kind, message: failure.message};
   } finally { clearTimeout(timeout); }
@@ -622,11 +617,6 @@ function resetConnectionCheck() {
 }
 
 watch([() => preferences.useEx, cookieConfigured], resetConnectionCheck);
-watch(() => currentSavedSearch.value?.url, () => {
-  savedSearchMessage.value = '';
-  savedSearchError.value = '';
-  searchUpdates.value = [];
-});
 
 async function openQuickLinksManagement() {
   await quickLinksLoaded;
@@ -707,12 +697,12 @@ async function saveQuickLinks() {
   quickLinkError.value = '';
   quickLinkMessage.value = '';
   try {
-    if (!(await quickLinksLoaded)) throw new Error('快捷导航未能加载，请刷新后重试。');
+    if (!(await quickLinksLoaded)) throw new Error('快捷导航未能加载，请刷新后重试');
     const links = normalizeQuickLinks(quickLinkDrafts.value);
     await persistQuickLinks(links);
-    quickLinkMessage.value = '快捷导航已保存。';
+    quickLinkMessage.value = '快捷导航已保存';
   } catch (failure) {
-    quickLinkError.value = failure.message || '保存快捷链接失败';
+    quickLinkError.value = failure.message || '保存设置失败';
   }
 }
 
@@ -721,7 +711,7 @@ async function persistQuickLinks(links) {
     const response = await fetch('/api/quick-links', {
       method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(links),
     });
-    if (!response.ok) throw new Error((await response.json()).error || '保存快捷链接失败');
+    if (!response.ok) throw new Error((await response.json()).error || '保存设置失败');
   } else localStorage.setItem(quickLinksStorageKey, JSON.stringify(links));
   quickLinks.value = links;
 }
@@ -730,44 +720,14 @@ async function saveCurrentSearch() {
   const search = currentSavedSearch.value;
   if (!search || isSearchSaved.value || savingSearch.value) return;
   savingSearch.value = true;
-  savedSearchError.value = '';
   try {
-    if (!(await quickLinksLoaded)) throw new Error('快捷导航加载失败，请刷新后重试。');
+    if (!(await quickLinksLoaded)) throw new Error('快捷导航加载失败，请刷新后重试');
     if (!quickLinks.value.some(item => item.url === search.url)) {
       await persistQuickLinks(normalizeQuickLinks([...quickLinks.value, search]));
     }
-    searchMessages.value.show('save-search', '已保存到快捷导航。');
-  } catch (failure) { searchMessages.value.show('save-search', failure.message || '无法保存搜索。', 'error'); }
+    searchMessages.value.show('save-search', '已保存到快捷导航');
+  } catch (failure) { searchMessages.value.show('save-search', failure.message || '无法保存搜索', 'error'); }
   finally { savingSearch.value = false; }
-}
-
-async function checkSavedSearch() {
-  if (!isSearchSaved.value || checkingUpdates.value) return;
-  const target = sourceUrl(currentSavedSearch.value.url, preferences.useEx);
-  const version = searchVersion;
-  checkingUpdates.value = true;
-  savedSearchMessage.value = '';
-  savedSearchError.value = '';
-  searchUpdates.value = [];
-  try {
-    const scope = localStorage.getItem(galleryCacheScopeKey);
-    const page = await requestSearchPage(target, {signal: AbortSignal.timeout(12000)});
-    if (version !== searchVersion || disposed) return;
-    const stored = JSON.parse(localStorage.getItem(searchUpdatesKey)) || {};
-    const baselines = stored.scope === scope ? new Map(stored.searches) : new Map();
-    const previous = baselines.get(target);
-    const items = page.items.filter(item => item.url);
-    const ids = items.map(item => item.url);
-    baselines.delete(target);
-    baselines.set(target, [...new Set([...ids, ...(previous || [])])].slice(0, 200));
-    localStorage.setItem(searchUpdatesKey, JSON.stringify({scope, searches: [...baselines].slice(-50)}));
-    const known = new Set(previous);
-    if (previous) searchUpdates.value = items.filter(item => !known.has(item.url));
-    savedSearchMessage.value = !previous ? '已记录首屏结果，供下次检查使用。'
-      : searchUpdates.value.length ? `首屏发现 ${searchUpdates.value.length} 条新结果。` : '首屏暂无新结果。';
-  } catch (failure) {
-    if (version === searchVersion && !disposed) savedSearchError.value = failure.message || '检查更新失败。';
-  } finally { checkingUpdates.value = false; }
 }
 
 async function exportConfiguration() {
@@ -776,7 +736,7 @@ async function exportConfiguration() {
   configurationError.value = '';
   configurationMessage.value = '';
   try {
-    if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试。');
+    if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试');
     await nextTick();
     const config = readConfiguration(localStorage, quickLinks.value, {view: view.value, filters: {...filters}});
     delete config.preferences.onboardingSeen;
@@ -790,9 +750,9 @@ async function exportConfiguration() {
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    configurationMessage.value = '个人配置已导出。';
+    configurationMessage.value = '个人配置已导出';
   } catch {
-    configurationError.value = '导出失败，请检查快捷导航连接、浏览器存储权限及已保存的配置。';
+    configurationError.value = '导出失败，请检查快捷导航连接、浏览器存储权限及已保存的配置';
   } finally {
     configurationBusy.value = false;
   }
@@ -807,11 +767,11 @@ async function importConfiguration(event) {
   configurationMessage.value = '';
   configurationPreview.value = null;
   try {
-    if (file.size > 25 * 1024 * 1024) throw new Error('个人配置文件不能超过 25 MB。');
+    if (file.size > 25 * 1024 * 1024) throw new Error('个人配置文件不能超过 25 MB');
     let parsed;
-    try { parsed = JSON.parse(await file.text()); } catch { throw new Error('配置文件不是有效的 JSON。'); }
+    try { parsed = JSON.parse(await file.text()); } catch { throw new Error('配置文件不是有效的 JSON'); }
     const combined = parsed?.format === migrationFormat;
-    if (combined && parsed.version !== 1) throw new Error('不支持此个人配置文件版本。');
+    if (combined && parsed.version !== 1) throw new Error('不支持此个人配置文件版本');
     const dataOnly = parsed?.format === 'gallery-lens.personal-data';
     const source = combined ? parsed.configuration : parsed;
     const config = dataOnly ? null : normalizeConfiguration(source?.preferences && source.search
@@ -822,18 +782,18 @@ async function importConfiguration(event) {
     const {counts, overLimit} = personal ? mergePersonalData(readPersonalData(localStorage), personal) : {};
     configurationPreview.value = {config, personal, counts, overLimit};
   } catch (failure) {
-    configurationError.value = failure.message || '无法读取个人配置。';
+    configurationError.value = failure.message || '无法读取个人配置';
   } finally { configurationBusy.value = false; }
 }
 
 async function persistImportedConfiguration(config) {
-  if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试。');
+  if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试');
   const previous = readConfiguration(localStorage, quickLinks.value, {view: view.value, filters: {...filters}});
   writeConfiguration(localStorage, config);
   if (serverQuickLinks) {
     try {
       const response = await fetch('/api/quick-links', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(config.quickLinks)});
-      if (!response.ok) throw new Error('快捷导航保存失败，配置未导入。');
+      if (!response.ok) throw new Error('快捷导航保存失败，配置未导入');
     } catch (failure) {
       writeConfiguration(localStorage, previous);
       throw failure;
@@ -868,11 +828,11 @@ async function confirmConfigurationImport() {
     }
     const added = counts ? Object.values(counts).reduce((sum, item) => sum + item.added, 0) : 0;
     configurationMessage.value = personal
-      ? `${config ? '配置已导入，' : ''}新增 ${added} 项个人数据。`
-      : '配置已导入，画廊偏好将在下次打开画廊时生效。';
+      ? `${config ? '配置已导入，' : ''}新增 ${added} 项个人数据`
+      : '配置已导入，画廊偏好将在下次打开画廊时生效';
     configurationPreview.value = null;
   } catch (failure) {
-    configurationError.value = failure.message || '导入失败，请检查浏览器存储权限。';
+    configurationError.value = failure.message || '导入失败，请检查浏览器存储权限';
   } finally { configurationBusy.value = false; }
 }
 
@@ -892,7 +852,7 @@ async function saveCookie() {
     });
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
-      throw new Error(`Cookie 保存接口返回了非 JSON 响应（HTTP ${response.status}）。请检查线上 /api/config/cookie 是否转发到 Node 服务。`);
+      throw new Error(`Cookie 保存接口返回了非 JSON 响应（HTTP ${response.status}），请检查线上 /api/config/cookie 是否转发到 Node 服务`);
     }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '保存失败');
@@ -918,7 +878,7 @@ async function clearCookie() {
   try {
     const response = await fetch('/api/config/cookie', { method: 'DELETE' });
     if (!response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error(`Cookie 清理接口返回了非 JSON 响应（HTTP ${response.status}）。`);
+      throw new Error(`Cookie 清理接口返回了非 JSON 响应（HTTP ${response.status}）`);
     }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '清理失败');
@@ -934,7 +894,7 @@ async function clearCookie() {
     result.value = null;
     rawResponse.value = '';
     clearImmersiveCache();
-    configMessage.value = data.configured ? '浏览器 Cookie 已清理，当前使用本地备用配置。' : '浏览器 Cookie 已清理。';
+    configMessage.value = data.configured ? '浏览器 Cookie 已清理，当前使用本地备用配置' : '浏览器 Cookie 已清理';
     return true;
   } catch (failure) {
     configError.value = failure.message || '清理失败';
@@ -1002,10 +962,10 @@ async function resetSettings() {
   clearImmersiveCache();
   await nextTick();
   try {
-    for (const key of [preferencesKey, quickLinksStorageKey, searchUpdatesKey, 'gallery-lens.gallery-page-size', 'gallery-lens.gallery-columns', 'gallery-lens.comments-collapsed', searchDisplayKey]) localStorage.removeItem(key);
+    for (const key of [preferencesKey, quickLinksStorageKey, 'gallery-lens.search-updates', 'gallery-lens.gallery-page-size', 'gallery-lens.gallery-columns', 'gallery-lens.comments-collapsed', searchDisplayKey]) localStorage.removeItem(key);
   } catch { /* The current page still uses the default settings. */ }
   preferencesReady = true;
-  configMessage.value = '已恢复默认配置，并清除浏览器 Cookie 和已保存的浏览进度。';
+  configMessage.value = '已恢复默认配置，并清除浏览器 Cookie 和已保存的浏览进度';
   resettingSettings.value = false;
   return true;
 }
@@ -1037,7 +997,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
     visitedSearchPages = [];
     if (!target || !cookieConfigured.value) {
       loading.value = false;
-      error.value = target ? '请先在配置菜单中保存 Cookie。' : '请求地址无效';
+      error.value = target ? '请先在配置菜单中保存 Cookie' : '请求地址无效';
       if (target) searchErrorKind.value = 'auth';
       return;
     }
@@ -1062,7 +1022,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
       if (pendingHandoffMessage) {
         pendingHandoffMessage = false;
         const site = handoff.hostname === 'exhentai.org' ? 'ExHentai' : 'E-Hentai';
-        handoffMessage.value = `已从 ${site} 打开搜索结果。`;
+        handoffMessage.value = `已从 ${site} 打开搜索结果`;
         handoffMessageTimer = window.setTimeout(() => { handoffMessage.value = ''; }, 3000);
       }
     }
@@ -1347,7 +1307,7 @@ onMounted(async () => {
     pageIndex.value = linkedSearch.pageIndex;
     pageDirection.value = linkedSearch.direction;
   } else if (linkedSource && !linkedSearch) {
-    handoffError.value = '此源站地址不能作为搜索结果页打开。';
+    handoffError.value = '此源站地址不能作为搜索结果页打开';
     searchHandoff.value = null;
     searchText.value = '';
     Object.assign(filters, defaultSearchDisplay.filters);
@@ -1437,7 +1397,7 @@ onUnmounted(() => {
         <a :href="`${sourceOrigin(preferences.useEx)}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15" /> 个人设置</a>
         <a :href="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
         <InboxNavLink :back="fromSubscription" />
-        <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置 <span class="settings-dot" :class="{ active: cookieConfigured }"></span></button>
+        <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置</button>
       </nav>
     </header>
 
@@ -1453,7 +1413,7 @@ onUnmounted(() => {
         <form class="search-form" data-onboarding="search" @submit.prevent="submitSearch">
           <label class="sr-only" for="search-input">搜索内容</label>
           <UiIcon class="search-icon" name="search" :size="20" />
-          <input id="search-input" ref="searchInput" v-model="searchText" role="combobox" aria-autocomplete="list" type="text" autocomplete="off" spellcheck="false" :aria-invalid="Boolean(inputError)" :aria-describedby="inputError ? 'search-validation search-help' : 'search-help'" :aria-expanded="Boolean(suggestions.length)" aria-controls="tag-suggestions" placeholder="输入标题、关键词或标签组合…" @input="searchInputChanged" @focus="event => { searchCaret = event.target.selectionStart ?? searchText.length; suggestionOpen = true; }" @click="event => { searchCaret = event.target.selectionStart ?? searchText.length; }" @keydown="searchInputKeydown" @blur="suggestionOpen = false" />
+          <input id="search-input" ref="searchInput" v-model="searchText" role="combobox" aria-autocomplete="list" type="text" autocomplete="off" spellcheck="false" :aria-invalid="Boolean(inputError)" :aria-describedby="inputError ? 'search-validation' : undefined" :aria-expanded="Boolean(suggestions.length)" aria-controls="tag-suggestions" placeholder="输入标题、关键词或标签组合…" @input="searchInputChanged" @focus="event => { searchCaret = event.target.selectionStart ?? searchText.length; suggestionOpen = true; }" @click="event => { searchCaret = event.target.selectionStart ?? searchText.length; }" @keydown="searchInputKeydown" @blur="suggestionOpen = false" />
           <div class="search-actions">
             <button class="advanced-toggle" type="button" data-onboarding="filters" :aria-expanded="filters.advanced" aria-controls="advanced-panel" @click="filters.advanced = !filters.advanced">
               <UiIcon name="filter" :size="16" /> 高级筛选 <span v-if="activeFilterCount" class="filter-count">{{ activeFilterCount }}</span><UiIcon class="advanced-chevron" :class="{ open: filters.advanced }" name="chevron-down" :size="14" />
@@ -1470,14 +1430,14 @@ onUnmounted(() => {
         <p v-if="inputError" id="search-validation" class="search-validation" role="alert"><UiIcon name="alert" :size="15" />{{ inputError }}</p>
         <p v-if="handoffError" class="search-validation" role="alert">{{ handoffError }}</p>
         <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
-          <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
+          <div class="quick-search-heading">
+            <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
+            <button class="quick-search-edit" type="button" @click="openSettings('quick-links')">编辑</button>
+          </div>
           <div class="quick-search-list">
             <button v-for="(item, index) in quickLinks" :key="`${item.url}-${index}`" type="button" :disabled="loading" :title="sourceUrl(item.url, preferences.useEx)" :aria-pressed="activeQuickLink === item.label" @click="openQuickLink(item)">{{ item.label }}<UiIcon name="arrow-right" :size="12" /></button>
-            <button v-if="isSearchSaved" type="button" class="quick-search-save" :disabled="checkingUpdates" @click="checkSavedSearch">{{ checkingUpdates ? '正在检查…' : '查看更新' }}</button>
             <button type="button" class="quick-search-save" :disabled="!currentSavedSearch || isSearchSaved || savingSearch" @click="saveCurrentSearch"><UiIcon name="plus" :size="13" /> 保存搜索链接</button>
           </div>
-          <button class="quick-search-edit" type="button" @click="openSettings('quick-links')">编辑</button>
-          <span id="search-help" class="cookie-state"><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? 'Cookie 已配置' : 'Cookie 未配置' }}</span>
         </nav>
         <div v-show="filters.advanced" id="advanced-panel" class="advanced-panel">
           <div class="filter-group">
@@ -1543,12 +1503,6 @@ onUnmounted(() => {
               <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="view = 'minimal'"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
           </div>
         </div>
-        <div v-if="savedSearchError || savedSearchMessage || searchUpdates.length" class="saved-search-actions">
-          <p v-if="savedSearchError" role="alert">{{ savedSearchError }}</p>
-          <p v-else-if="savedSearchMessage" role="status">{{ savedSearchMessage }}</p>
-          <ul v-if="searchUpdates.length"><li v-for="item in searchUpdates" :key="item.url"><a :href="localGalleryUrl(item.url)">{{ item.title }}</a></li></ul>
-        </div>
-
         <div v-if="pagePosition" class="page-position" role="group" :aria-label="`浏览进度约 ${pagePosition.start}% 到 ${pagePosition.end}%`">
           <span class="page-position-label">浏览进度 <strong>{{ pagePosition.start }}%–{{ pagePosition.end }}%</strong></span>
           <div class="page-position-track" role="progressbar" :aria-valuenow="pagePosition.end" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="`约 ${pagePosition.start}% 到 ${pagePosition.end}%`" aria-label="浏览进度"><span :style="{ left: `${pagePosition.start}%`, width: `${pagePosition.end - pagePosition.start}%` }"></span></div>
@@ -1557,9 +1511,9 @@ onUnmounted(() => {
 
         <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="searchErrorKind === 'auth'" type="button" @click="openSettings()"><UiIcon name="settings" :size="16" /> 打开配置</button><button v-else type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a v-if="searchErrorKind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
         <SearchSkeleton v-if="loading && !result" :view="view"/>
-        <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里。</p></div>
+        <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里</p></div>
         <template v-else-if="result">
-          <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试。</p></div>
+          <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试</p></div>
           <div v-else ref="resultsList" class="gallery" :class="view">
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
             <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :data-gallery="item.url">
@@ -1611,7 +1565,7 @@ onUnmounted(() => {
           <div v-if="result.items.length" ref="resultsEnd">
             <p v-if="appendLoading" class="search-loading-note" role="status">正在加载下一页…</p>
             <div v-else-if="appendError" class="search-loading-note">
-              <p role="alert">下一页加载失败。{{ appendError }}</p>
+              <p role="alert">下一页加载失败：{{ appendError }}</p>
               <button type="button" class="settings-action-button" @click="appendNextPage">重试加载</button>
             </div>
             <div v-else-if="!preferences.searchAutoLoad && result.pages.next" class="message-actions">
@@ -1626,7 +1580,7 @@ onUnmounted(() => {
     <Teleport to="body">
       <aside v-if="tagPopover" ref="tagPopoverElement" class="tag-detail-popover" :style="tagPopover.style" :aria-label="`${tagPopover.key} 标签详情`">
         <div class="tag-detail-heading"><div><strong>{{ tagPopover.name }}</strong><small>{{ tagPopover.key }}</small></div><button type="button" aria-label="关闭标签详情" @click="tagPopover = null"><UiIcon name="x" :size="16" /></button></div>
-        <p>{{ tagPopover.intro || '暂无标签介绍。' }}</p>
+        <p>{{ tagPopover.intro || '暂无标签介绍' }}</p>
         <div v-if="tagPopover.links.length" class="tag-detail-links"><a v-for="link in tagPopover.links" :key="link.url" :href="link.url" target="_blank" rel="noopener noreferrer">{{ link.label }}<UiIcon name="external" :size="12" /></a></div>
       </aside>
     </Teleport>
@@ -1651,7 +1605,7 @@ onUnmounted(() => {
           <div v-show="settingsView === 'settings'" class="settings-layout">
             <nav class="settings-navigation" aria-label="配置分类">
               <button v-for="section in settingsSections" :key="section.key" type="button" :aria-pressed="settingsCategory === section.key" @click="stopQuickLinkDrag(); settingsCategory = section.key; if (settingsPanels) settingsPanels.scrollTop = 0">
-                <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span><span v-if="section.key === 'connection'" class="settings-nav-status" :class="{ active: cookieConfigured }" :aria-label="cookieConfigured ? 'Cookie 已配置' : 'Cookie 未配置'"></span>
+                <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span>
               </button>
             </nav>
             <div ref="settingsPanels" class="settings-panels">
@@ -1797,8 +1751,8 @@ onUnmounted(() => {
                   <h4>个人配置迁移</h4>
                   <p class="settings-detail-note">备份使用偏好、快捷导航、收藏和订阅规则。阅读进度、最近阅读、订阅更新和教程状态留在本机。</p>
                   <div class="configuration-actions">
-                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出个人配置</button>
-                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入个人配置' }}</button>
+                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出</button>
+                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入' }}</button>
                   </div>
                   <input ref="configurationInput" class="sr-only" tabindex="-1" type="file" accept=".json,application/json" aria-label="选择个人配置文件" @change="importConfiguration" />
                   <section v-if="configurationPreview" class="personal-data-preview" aria-labelledby="personal-data-preview-title">
@@ -1808,7 +1762,7 @@ onUnmounted(() => {
                       <thead><tr><th scope="col">数据</th><th scope="col">新增</th><th scope="col">重复</th></tr></thead>
                       <tbody><tr v-for="(label, key) in migrationCategories" :key="key"><th scope="row">{{ label }}</th><td>{{ configurationPreview.counts[key].added }}</td><td>{{ configurationPreview.counts[key].duplicate }}</td></tr></tbody>
                     </table>
-                    <p v-if="configurationPreview.overLimit" class="form-error" role="alert">合并后订阅将超过 {{ subscriptionLimit }} 条，请先整理订阅。</p>
+                    <p v-if="configurationPreview.overLimit" class="form-error" role="alert">合并后订阅将超过 {{ subscriptionLimit }} 条，请先整理订阅</p>
                     <div class="configuration-actions">
                       <button class="settings-action-button" type="button" :disabled="configurationBusy" @click="configurationPreview = null">取消导入</button>
                       <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings || configurationPreview.overLimit" @click="confirmConfigurationImport">确认导入</button>
@@ -1825,9 +1779,9 @@ onUnmounted(() => {
               }}</span><span>上次检查：{{ tagUpdate.checkedAt ? new Date(tagUpdate.checkedAt).toLocaleString('zh-CN') : '尚未检查' }}</span></div>
             <button class="settings-action-button" :disabled="tagUpdate.busy" type="button" @click="updateTagData(true)">{{ tagUpdate.busy ? '检查中…' : '检查更新' }}</button>
           </div>
-          <p v-if="tagUpdate.error" class="form-error" role="alert">{{ tagUpdate.error }}{{ tagUpdate.sha ? '；已缓存的标签仍可使用。' : '；请稍后重试。' }}</p><p v-else-if="tagUpdate.message" class="tag-update-message" role="status">{{ tagUpdate.message }}</p>
+          <p v-if="tagUpdate.error" class="form-error" role="alert">{{ tagUpdate.error }}{{ tagUpdate.sha ? '；已缓存的标签仍可使用' : '；请稍后重试' }}</p><p v-else-if="tagUpdate.message" class="tag-update-message" role="status">{{ tagUpdate.message }}</p>
 </div>
-                <div class="settings-preference-group settings-danger-zone"><h4>恢复默认配置</h4>        <div class="settings-reset"><button class="settings-action-button" type="button" :disabled="resettingSettings || clearingCookie || savingCookie || configurationBusy" @click="requestSettingsReset">{{ resettingSettings ? '恢复中…' : '恢复默认配置' }}</button><span>同时清除浏览器 Cookie、快捷链接及已保存的画廊进度。</span></div><p v-if="resetMessage" class="settings-message" role="status">{{ resetMessage }}</p></div>
+                <div class="settings-preference-group settings-danger-zone"><h4>恢复默认配置</h4>        <div class="settings-reset"><button class="settings-action-button" type="button" :disabled="resettingSettings || clearingCookie || savingCookie || configurationBusy" @click="requestSettingsReset">{{ resettingSettings ? '恢复中…' : '恢复默认配置' }}</button><span>同时清除浏览器 Cookie、快捷链接及已保存的画廊进度</span></div><p v-if="resetMessage" class="settings-message" role="status">{{ resetMessage }}</p></div>
               </section>
             </div>
           </div>
@@ -1836,7 +1790,7 @@ onUnmounted(() => {
               <div>
                 <button class="settings-action-button" type="button" @click="returnToSettings"><UiIcon name="previous" :size="15" /> 返回配置中心</button>
                 <button class="settings-action-button" type="button" @click="addQuickLink">添加链接</button>
-                <button class="settings-action-button" type="submit">保存快捷链接</button>
+                <button class="settings-action-button" type="submit">保存设置</button>
               </div>
             </div>
             <p v-if="quickLinkError" class="form-error" role="alert">{{ quickLinkError }}</p><p v-else-if="quickLinkMessage" class="settings-message" role="status">{{ quickLinkMessage }}</p>
@@ -1853,7 +1807,7 @@ onUnmounted(() => {
 
                 </div>
               </TransitionGroup>
-              <p v-if="!quickLinkDrafts.length" class="quick-link-empty">暂无快捷导航。可以添加链接，或在数据维护中导入系统配置。</p>
+              <p v-if="!quickLinkDrafts.length" class="quick-link-empty">暂无快捷导航，可以添加链接，或在数据维护中导入系统配置</p>
             </div>
             <p class="quick-link-manager-note">{{ quickLinkDrafts.length }} 项 · 修改后需保存生效</p>
           </form>

@@ -71,7 +71,6 @@ let inboxEntryOpened = false;
 const torrentDialog = ref(null);
 const galleryDownloadDialog = ref(null);
 const catalogPreview = ref(null);
-const cookieConfigured = ref(false);
 const catalogDownloadPending = ref({});
 const catalogDownloadErrors = ref({});
 let requestVersion = 0;
@@ -223,7 +222,7 @@ function refreshGalleryLibrary() {
 function toggleFavorite() {
   favoriteError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, data.value); }
-  catch { favoriteError.value = '无法保存收藏，请检查浏览器存储。'; }
+  catch { favoriteError.value = '无法保存收藏，请检查浏览器存储'; }
 }
 
 function closeReader() {
@@ -275,7 +274,7 @@ async function load() {
   downloadError.value = '';
   source.value = target;
   if (!target) {
-    error.value = '详情地址无效，请从搜索结果进入。';
+    error.value = '详情地址无效，请从搜索结果进入';
     loading.value = false;
     return;
   }
@@ -520,7 +519,6 @@ function syncPageSettings() {
   loadingStyle.value = readLoadingStyle();
   syncSeamlessBrowse();
   refreshGalleryLibrary();
-  fetch('/api/config').then(response => response.json()).then(config => { cookieConfigured.value = Boolean(config.configured); }).catch(() => {});
 }
 
 onMounted(async () => {
@@ -584,7 +582,7 @@ onUnmounted(() => {
         <a :href="`${detailOrigin}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
         <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>
         <InboxNavLink :back="fromInbox" />
-        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 配置 <span class="settings-dot" :class="{active: cookieConfigured}"></span></button></nav>
+        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 配置</button></nav>
     </header>
     <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
       <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>
@@ -730,7 +728,7 @@ onUnmounted(() => {
               </template>
             </div>
           </div>
-          <p v-else>本页没有可显示的图片缩略图。</p>
+          <p v-else>本页没有可显示的图片缩略图</p>
           <div v-if="seamlessBrowse && hasMoreCatalogImages && !loading && !catalogError" ref="catalogTail" class="detail-catalog-tail">
             <p v-if="appendCatalogError" class="detail-catalog-error" role="alert">{{ appendCatalogError }} <button type="button" @click="appendCatalog">重试加载更多图片</button></p>
             <p v-else-if="appendingCatalog" role="status">正在加载后续图片…</p>
@@ -746,7 +744,7 @@ onUnmounted(() => {
               <div class="detail-comment-header"><strong>{{ comment.author }}</strong><span>{{ comment.posted }}</span><span v-if="comment.score">评分 {{ comment.score }}</span></div>
               <p>{{ comment.body }}</p></article>
           </div>
-          <p v-else class="detail-comment-empty">暂无评论。</p></details>
+          <p v-else class="detail-comment-empty">暂无评论</p></details>
       </template>
       <template v-else-if="data">
         <nav class="detail-breadcrumb" aria-label="当前位置"><a href="/">搜索结果</a><span>/</span><a v-if="data.gallery" :href="localGalleryUrl(data.gallery) + inboxContext">画廊详情</a><span>/</span><span>第 {{

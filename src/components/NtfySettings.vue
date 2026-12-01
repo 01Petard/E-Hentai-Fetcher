@@ -28,7 +28,7 @@ function save(clearToken = false) {
     localStorage.setItem(ntfyKey, JSON.stringify(next));
     settings.value = next;
     draft.token = '';
-    status.value = clearToken ? '已清理访问令牌。' : '通知设置已保存。';
+    status.value = clearToken ? '已清理访问令牌' : '通知设置已保存';
   } catch (failure) { error.value = failure.message; }
 }
 
@@ -38,7 +38,7 @@ async function sendTest() {
   status.value = error.value = '';
   try {
     await publishNtfy(currentDraft(), {count: 0, click: new URL(subscriptionsPath, location.origin).href});
-    status.value = '测试通知已发送。';
+    status.value = '测试通知已发送';
   } catch (failure) { error.value = failure.message; }
   finally { busy.value = false; }
 }

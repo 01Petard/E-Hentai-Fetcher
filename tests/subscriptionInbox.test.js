@@ -85,7 +85,7 @@ test('ntfy receives one summary without gallery content and distinguishes auth a
     assert.equal(url, 'https://ntfy.sh/');
     assert.equal(options.headers.Authorization, undefined);
     assert.equal(options.credentials, 'omit');
-    assert.deepEqual(JSON.parse(options.body), {topic: settings.topic, title: 'Gallery Lens', message: '订阅发现 3 个新画廊。', click});
+    assert.deepEqual(JSON.parse(options.body), {topic: settings.topic, title: 'Gallery Lens', message: '订阅发现 3 个新画廊', click});
     return {ok: true};
   });
   await assert.rejects(publishNtfy(settings, {count: 0, click}, async () => ({status: 403})), /拒绝发送/);

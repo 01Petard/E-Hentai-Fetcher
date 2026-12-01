@@ -410,7 +410,7 @@ onUnmounted(() => {
             <span v-if="singlePage">轻点左侧或右侧翻页</span><template v-else><span><kbd>←</kbd> 上一页</span><span><kbd>→</kbd> / <kbd>空格</kbd> 下一页</span><span><kbd>Esc</kbd> 关闭</span></template><span>拖动进度条跳转</span></div>
         </Transition>
         <footer class="immersive-footer" :inert="fullscreen && !controlsVisible">
-          <p v-if="failedPage" class="immersive-error" role="alert">第 {{ failedPage.page }} 页加载失败。
+          <p v-if="failedPage" class="immersive-error" role="alert">第 {{ failedPage.page }} 页加载失败
             <button type="button" @click="retryPage">重试</button>
           </p>
           <div class="immersive-progress"><strong>{{ first }} <span>/ {{ total }}</span></strong><input type="range" min="1" :max="total" :value="first"

@@ -4,7 +4,7 @@
 const storedNames = new Set(['igneous']);
 const maxSessions = 50;
 
-export const exSessionMessage = 'ExHentai 拒绝了当前会话（igneous 失效或出口 IP 被里站风控）。请在配置中更新 Cookie，或更换网络节点后重试。';
+export const exSessionMessage = 'ExHentai 拒绝了当前会话（igneous 失效或出口 IP 被里站风控），请在配置中更新 Cookie，或更换网络节点后重试';
 
 function splitCookie(cookie) {
   return String(cookie ?? '').split(';').map(part => part.trim()).filter(Boolean);

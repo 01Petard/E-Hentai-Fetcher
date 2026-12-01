@@ -330,7 +330,7 @@
   </section>
   <section class="result-section" aria-labelledby="response-heading">
     <div class="section-heading"><h2 id="response-heading">原始响应</h2><span id="response-meta"></span></div>
-    <pre id="output" aria-label="响应源码">响应信息会显示在这里。</pre>
+    <pre id="output" aria-label="响应源码">响应信息会显示在这里</pre>
   </section>
   <section class="result-section" aria-labelledby="gallery-heading">
     <div class="section-heading"><h2 id="gallery-heading">内容展示</h2><span id="gallery-meta"></span></div>
@@ -342,7 +342,7 @@
         <button type="button" data-view="thumbnail" aria-pressed="false">缩略图</button>
       </div>
     </div>
-    <div id="gallery" class="gallery-list" aria-live="polite"><p class="empty-result">请求完成后展示 .itg.glte 表格的内容。</p></div>
+    <div id="gallery" class="gallery-list" aria-live="polite"><p class="empty-result">请求完成后展示 .itg.glte 表格的内容</p></div>
   </section>
 </main>
 <footer class="site-footer"><span>GALLERY LENS <span class="footer-dot">·</span> LOCAL TOOL</span><a href="https://github.com/01Petard/E-Hentai-Fetcher" target="_blank" rel="noopener noreferrer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>项目地址</a></footer>
@@ -428,8 +428,8 @@
 
     if (location.protocol === "file:") {
         summary.textContent = "请通过本地服务打开页面";
-        output.textContent = "在当前目录运行 npm run dev，然后访问 http://127.0.0.1:8765/debug。直接打开 HTML 文件无法访问 /fetch 接口。";
-        gallery.innerHTML = "<p class=\"empty-result\">请先通过本地服务打开页面。</p>";
+        output.textContent = "在当前目录运行 npm run dev，然后访问 http://127.0.0.1:8765/debug，直接打开 HTML 文件无法访问 /fetch 接口";
+        gallery.innerHTML = "<p class=\"empty-result\">请先通过本地服务打开页面</p>";
         sendButton.disabled = true;
     }
 
@@ -466,7 +466,7 @@
                 body: JSON.stringify({url, cookie, userAgent: navigator.userAgent, extended: extendedInput.checked}),
             });
             if (!response.headers.get("Content-Type")?.includes("application/json")) {
-                throw new Error(`本地 /fetch 返回了 HTTP ${response.status}，但响应不是 JSON。请通过 npm run dev 启动服务。`);
+                throw new Error(`本地 /fetch 返回了 HTTP ${response.status}，但响应不是 JSON，请通过 npm run dev 启动服务`);
             }
             const result = await response.json();
             if (result.error) throw new Error(result.error);
@@ -498,8 +498,8 @@
                 const message = document.createElement("p");
                 message.className = "empty-result";
                 message.textContent = otherTable
-                    ? `响应包含 ${otherTable.className}，但没有 .itg.glte。请勾选 Extended 布局后重试。`
-                    : "响应中没有 .itg.glte 表格；请检查状态码和原始响应内容。";
+                    ? `响应包含 ${otherTable.className}，但没有 .itg.glte，请勾选 Extended 布局后重试`
+                    : "响应中没有 .itg.glte 表格；请检查状态码和原始响应内容";
                 gallery.append(message);
                 return;
             }
@@ -593,11 +593,11 @@
             }
             gallery.append(fragment);
             galleryMeta.textContent = `${count} 个条目`;
-            if (!count) gallery.innerHTML = '<p class="empty-result">表格存在，但没有可解析的条目。</p>';
+            if (!count) gallery.innerHTML = '<p class="empty-result">表格存在，但没有可解析的条目</p>';
         } catch (error) {
             summary.textContent = "浏览器未能向页面提供响应";
-            output.textContent = `${error.name}: ${error.message}\n\n请确认页面地址是 http://127.0.0.1:8765/debug，并且 npm run dev 仍在运行。`;
-            gallery.innerHTML = '<p class="empty-result">解析失败，请查看原始响应框中的错误信息。</p>';
+            output.textContent = `${error.name}: ${error.message}\n\n请确认页面地址是 http://127.0.0.1:8765/debug，并且 npm run dev 仍在运行`;
+            gallery.innerHTML = '<p class="empty-result">解析失败，请查看原始响应框中的错误信息</p>';
         } finally {
             debugLoader.hidden = true;
             sendButton.disabled = false;

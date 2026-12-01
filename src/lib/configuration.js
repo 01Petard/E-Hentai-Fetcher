@@ -21,7 +21,7 @@ export function initializeConfiguration(storage) {
 }
 
 export function normalizeConfiguration(input) {
-  const invalid = () => { throw new Error('配置文件格式或选项无效，请选择本系统导出的配置文件。'); };
+  const invalid = () => { throw new Error('配置文件格式或选项无效，请选择本系统导出的配置文件'); };
   if (input?.format !== 'gallery-lens.configuration' || input.version !== 1) invalid();
   const preferences = {};
   const options = {searchPageSize: searchPageSizes, updateHours: [6, 24, 168], immersivePreloadCount: [10, 20, 40, 60], immersivePreloadBeforeCount: [0, 5, 10, 20], loadingStyle: ['spinner', 'skeleton', 'progress', 'dots'], theme: ['system', 'light', 'dark'], palette: paletteOptions.map(option => option.value)};

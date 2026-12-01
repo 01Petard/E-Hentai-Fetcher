@@ -128,17 +128,10 @@ try {
   assert.ok(Math.abs(await labelBottom(resultHeading) - await labelBottom(subscribeButton)) < 5);
   await page.setViewportSize({width: 1300, height: 900});
   await saveSearch.click();
-  await page.getByText('已保存到快捷导航。').waitFor();
+  await page.getByText('已保存到快捷导航').waitFor();
   await quickNavigation.getByRole('button', {name: 'fixture manga', exact: true}).waitFor();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.quick-links'))[0]);
   assert.equal(new URL(saved.url, app).searchParams.get('f_sto'), 'on');
-  await page.getByRole('button', {name: '查看更新'}).click();
-  await page.getByText('已记录首屏结果，供下次检查使用。').waitFor();
-  state.newResult = true;
-  await page.getByRole('button', {name: '查看更新'}).click();
-  await page.getByText('首屏发现 1 条新结果。').waitFor();
-  await page.locator('.saved-search-actions').getByRole('link', {name: 'Fixture 99'}).waitFor();
-  state.newResult = false;
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await page.mouse.wheel(0, 500);
   const card = page.locator('article.gallery-item').filter({hasText: 'Fixture 40'});
@@ -153,18 +146,18 @@ try {
   await card.waitFor();
   assert.equal(await page.locator('article.gallery-item').count(), 50);
   await page.waitForFunction(y => Math.abs(document.querySelector('[data-gallery*="/g/40/"]').getBoundingClientRect().top - y) < 24, savedOffset);
-  console.log('PASS search filters, saved search updates, scroll append, favorite, browser back');
+  console.log('PASS search filters, saved search, scroll append, favorite, browser back');
 
   await card.getByRole('heading').getByRole('link').click();
   await page.getByRole('button', {name: '沉浸式浏览'}).click();
   await reader.getByRole('img', {name: '第 2 页'}).waitFor();
   state.pageFailures.add(3);
   await reader.getByRole('button', {name: '向右翻页'}).click();
-  await reader.getByText('第 3 页加载失败。').waitFor();
+  await reader.getByText('第 3 页加载失败').waitFor();
   await reader.getByRole('img', {name: '第 1 页'}).waitFor();
   state.imageFailures.add(4);
   await reader.getByRole('button', {name: '重试'}).click();
-  await reader.getByText('第 4 页加载失败。').waitFor();
+  await reader.getByText('第 4 页加载失败').waitFor();
   await reader.getByRole('img', {name: '第 3 页'}).waitFor();
   const pageThreeRequests = state.requests.filter(url => url.pathname.endsWith('-3')).length;
   await reader.getByRole('button', {name: '重试'}).click();
@@ -189,9 +182,9 @@ try {
   await page.getByRole('button', {name: '配置', exact: true}).click();
   const settings = page.getByRole('dialog', {name: '配置中心'});
   const check = settings.getByRole('button', {name: '测试当前站点'});
-  for (const [mode, message] of [['success', '连接正常，可以搜索。'], ['empty', '连接正常，可以搜索。'],
-    ['cookie', '请先在配置中心保存 Cookie。'], ['auth', '源站拒绝当前会话。'],
-    ['offline', '搜索暂时不可用（HTTP 503）'], ['format', '源站返回的页面无法识别。']]) {
+  for (const [mode, message] of [['success', '连接正常，可以搜索'], ['empty', '连接正常，可以搜索'],
+    ['cookie', '请先在配置中心保存 Cookie'], ['auth', '源站拒绝当前会话'],
+    ['offline', '搜索暂时不可用（HTTP 503）'], ['format', '源站返回的页面无法识别']]) {
     state.mode = mode;
     await check.click();
     await settings.getByText(message, {exact: false}).waitFor();
@@ -199,7 +192,7 @@ try {
   await settings.getByLabel('启用 EX（ExHentai）').check();
   state.mode = 'success';
   await check.click();
-  await settings.getByText('连接正常，可以搜索。').waitFor();
+  await settings.getByText('连接正常，可以搜索').waitFor();
   assert.equal(state.requests.at(-1).hostname, 'exhentai.org');
   assert.deepEqual(state.errors, []);
   console.log('PASS connection success, empty results, missing cookie, rejected session, outage, parser failure and site switch');
@@ -298,7 +291,7 @@ try {
   delete legacy.preferences.onboardingSeen;
   await firstRun.page.getByLabel('选择个人配置文件', {exact: true}).setInputFiles({name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy))});
   await firstRun.page.getByRole('button', {name: '确认导入'}).click();
-  await firstRun.page.getByText('配置已导入，画廊偏好将在下次打开画廊时生效。').waitFor();
+  await firstRun.page.getByText('配置已导入，画廊偏好将在下次打开画廊时生效').waitFor();
   assert.equal(await preference(), true);
   assert.deepEqual(firstRun.state.errors, []);
   await firstRun.context.close();
@@ -374,8 +367,8 @@ try {
   await links.getByRole('button', {name: '添加链接'}).click();
   await links.getByLabel('第 1 项名称').fill('收藏的搜索');
   await links.getByLabel('第 1 项地址').fill('/?f_search=monitor+one');
-  await links.locator('.quick-link-toolbar').getByRole('button', {name: '保存快捷链接'}).click();
-  await links.getByText('快捷导航已保存。').waitFor();
+  await links.locator('.quick-link-toolbar').getByRole('button', {name: '保存设置'}).click();
+  await links.locator('.settings-message').getByText('快捷导航已保存', {exact: true}).waitFor();
   await links.locator('.quick-link-toolbar').getByRole('button', {name: '返回配置中心'}).click();
   await manualSettings.waitFor();
   assert.deepEqual(manual.state.errors, []);
@@ -399,7 +392,7 @@ try {
   await product.page.getByLabel('只显示有种子的图库').check();
   await product.page.getByRole('button', {name: '开始搜索'}).click();
   await product.page.getByRole('button', {name: '订阅搜索链接'}).click();
-  await product.page.getByText('已订阅此搜索。', {exact: true}).waitFor();
+  await product.page.getByText('已订阅此搜索', {exact: true}).waitFor();
   await product.page.getByRole('link', {name: '查看订阅', exact: true}).click();
   await product.page.getByText('1 条启用').waitFor();
   const followed = new URL(new URL(product.page.url()).searchParams.get('source'));
@@ -422,7 +415,7 @@ try {
   await product.page.getByRole('button', {name: '配置', exact: true}).click();
   await productSettings.getByRole('button', {name: '数据维护'}).click();
   const downloadPromise = product.page.waitForEvent('download');
-  await productSettings.getByRole('button', {name: '导出个人配置'}).click();
+  await productSettings.getByRole('button', {name: '导出'}).click();
   const download = await downloadPromise;
   const exported = await readFile(await download.path());
   assert.equal(JSON.parse(exported).personalData.subscriptions[0].url, followed.href);
@@ -444,7 +437,7 @@ try {
   assert.deepEqual(await preview.getByRole('row').filter({hasText: '订阅规则'}).getByRole('cell').allTextContents(), ['1', '0']);
   assert.equal(await destination.page.evaluate(() => localStorage.getItem('gallery-lens.subscription-inbox')), null);
   await preview.getByRole('button', {name: '确认导入'}).click();
-  await destinationSettings.getByText('配置已导入，新增 1 项个人数据。').waitFor();
+  await destinationSettings.getByText('配置已导入，新增 1 项个人数据').waitFor();
   assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.favorites'))[0].title), 'Local title');
   assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.quick-links'))[0].label), 'Migrated shortcut');
   const legacyConfiguration = JSON.parse(exported).configuration;
@@ -452,11 +445,11 @@ try {
   const migrationInput = destinationSettings.getByLabel('选择个人配置文件');
   await migrationInput.setInputFiles({name: 'system-config.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacyConfiguration))});
   await preview.getByRole('button', {name: '确认导入'}).click();
-  await destinationSettings.getByText('配置已导入，画廊偏好将在下次打开画廊时生效。').waitFor();
+  await destinationSettings.getByText('配置已导入，画廊偏好将在下次打开画廊时生效').waitFor();
   assert.equal(await destination.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.quick-links'))[0].label), 'Legacy shortcut');
   await migrationInput.setInputFiles({name: 'personal-data.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(JSON.parse(exported).personalData))});
   await preview.getByRole('button', {name: '确认导入'}).click();
-  await destinationSettings.getByText('新增 0 项个人数据。', {exact: true}).waitFor();
+  await destinationSettings.getByText('新增 0 项个人数据', {exact: true}).waitFor();
   await destination.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(8, 'exhentai.org'))}`);
   await destination.page.getByRole('button', {name: '沉浸式浏览'}).waitFor();
   assert.equal(await destination.page.evaluate(() => localStorage.getItem('gallery-lens.immersive-progress:/g/8/abc/')), null);
@@ -499,7 +492,7 @@ try {
   await sourcePicker.press('Enter');
   assert.equal(await sourcePicker.getAttribute('aria-expanded'), 'false');
   await inbox.getByRole('button', {name: '导入', exact: true}).click();
-  await monitoring.page.getByText('已导入「收藏的搜索」。').waitFor();
+  await monitoring.page.getByText('已导入「收藏的搜索」').waitFor();
   await inbox.getByRole('button', {name: '粘贴链接'}).click();
   await subscriptionInput.fill('https://exhentai.org/?f_search=monitor+two');
   await inbox.getByRole('button', {name: '添加订阅'}).click();
@@ -517,23 +510,23 @@ try {
   await notifications.getByLabel('ntfy.sh 主题').fill('synthetic-test');
   await notifications.getByLabel('访问令牌（可选）').fill('tk_synthetic_notification');
   await notifications.getByRole('button', {name: '保存通知设置'}).click();
-  await notifications.getByText('通知设置已保存。').waitFor();
+  await notifications.getByText('通知设置已保存').waitFor();
   assert.equal(await notifications.getByLabel('访问令牌（可选）').inputValue(), '');
   await notifications.getByRole('button', {name: '发送测试通知'}).click();
-  await notifications.getByText('测试通知已发送。').waitFor();
+  await notifications.getByText('测试通知已发送').waitFor();
   assert.equal(monitoring.state.pushes[0].authorization, 'Bearer tk_synthetic_notification');
   assert.equal(monitoring.state.pushes[0].body.topic, 'synthetic-test');
   await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
   await monitoringConfig.waitFor({state: 'hidden'});
   assert.equal(monitoring.page.url(), subscriptionPageUrl);
   await refresh.click();
-  const summary = monitoring.page.locator('body > .page-messages').getByText('2 条检查成功，0 条失败，新增 0 个画廊。');
+  const summary = monitoring.page.locator('body > .page-messages').getByText('2 条检查成功，0 条失败，新增 0 个画廊');
   await summary.waitFor();
   await summary.waitFor({state: 'hidden'});
   assert.equal(monitoring.state.pushes.length, 1);
   monitoring.state.newResult = 99;
   await refresh.click();
-  await monitoring.page.getByText('新增摘要已发送。').waitFor();
+  await monitoring.page.getByText('新增摘要已发送').waitFor();
   const entry = inbox.locator('.inbox-entries li').filter({hasText: 'Fixture 99'});
   assert.equal(await entry.count(), 1);
   assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
@@ -565,12 +558,12 @@ try {
   const firstSource = inbox.locator('.subscription-list li').filter({hasText: '收藏的搜索'});
   const requestStart = monitoring.state.requests.length;
   await firstSource.getByRole('button', {name: '刷新此订阅'}).click();
-  await monitoring.page.getByText('1 条检查成功，0 条失败，新增 0 个画廊。').waitFor();
+  await monitoring.page.getByText('1 条检查成功，0 条失败，新增 0 个画廊').waitFor();
   assert.ok(monitoring.state.requests.length > requestStart);
   assert.ok(monitoring.state.requests.slice(requestStart).every(url => url.searchParams.get('f_search') === 'monitor one'));
-  await monitoring.page.getByText('1 条检查成功，0 条失败，新增 0 个画廊。').waitFor({state: 'hidden'});
+  await monitoring.page.getByText('1 条检查成功，0 条失败，新增 0 个画廊').waitFor({state: 'hidden'});
   await refresh.click();
-  await monitoring.page.getByText('1 条检查成功，0 条失败，新增 0 个画廊。').waitFor();
+  await monitoring.page.getByText('1 条检查成功，0 条失败，新增 0 个画廊').waitFor();
   assert.equal(monitoring.state.requests.filter(url => url.searchParams.get('f_search') === 'monitor two').length, previousChecks);
   await subscription.getByRole('button', {name: '恢复订阅'}).click();
   await subscription.getByRole('button', {name: '暂停订阅'}).waitFor();
@@ -578,14 +571,14 @@ try {
   monitoring.state.newResult = 100;
   monitoring.state.pushStatus = 429;
   await refresh.click();
-  await monitoring.page.getByText('1 条检查成功，1 条失败，新增 1 个画廊。').waitFor();
-  await monitoring.page.getByText('ntfy 已限流，请稍后重试。').waitFor();
+  await monitoring.page.getByText('1 条检查成功，1 条失败，新增 1 个画廊').waitFor();
+  await monitoring.page.getByText('ntfy 已限流，请稍后重试').waitFor();
   monitoring.state.pushStatus = 200;
   await inbox.getByRole('button', {name: '重试发送摘要'}).click();
-  await monitoring.page.getByText('新增摘要已发送。').waitFor();
+  await monitoring.page.getByText('新增摘要已发送').waitFor();
   const beforeRetry = monitoring.state.requests.length;
   await subscription.getByRole('button', {name: '重试此订阅'}).click();
-  await monitoring.page.getByText('0 条检查成功，1 条失败，新增 0 个画廊。').waitFor();
+  await monitoring.page.getByText('0 条检查成功，1 条失败，新增 0 个画廊').waitFor();
   assert.ok(monitoring.state.requests.length > beforeRetry);
   assert.ok(monitoring.state.requests.slice(beforeRetry).every(url => url.searchParams.get('f_search') === 'monitor two'));
   await monitoring.page.reload();
@@ -603,7 +596,7 @@ try {
   assert.deepEqual(monitoring.state.errors, []);
   await entry.getByRole('button', {name: '删除画廊更新'}).click();
   await entry.waitFor({state: 'detached'});
-  await monitoring.page.locator('.page-messages').getByText('已删除画廊更新。', {exact: true}).waitFor();
+  await monitoring.page.locator('.page-messages').getByText('已删除画廊更新', {exact: true}).waitFor();
   await monitoring.page.locator('.page-messages').getByRole('button', {name: '撤销'}).click();
   await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
   assert.equal(await entry.getByRole('button', {name: '标为已查看'}).count(), 0);
@@ -620,7 +613,7 @@ try {
   await inbox.getByRole('button', {name: '清空全部'}).waitFor({state: 'hidden'});
   monitoring.state.failedSearches.clear();
   await refresh.click();
-  await monitoring.page.getByText('2 条检查成功，0 条失败，新增 0 个画廊。').waitFor();
+  await monitoring.page.getByText('2 条检查成功，0 条失败，新增 0 个画廊').waitFor();
   await inbox.getByRole('button', {name: '全部', exact: true}).click();
   assert.equal(await inbox.locator('.inbox-entries li').count(), 0);
   assert.equal(await inbox.locator('.subscription-list li').count(), 2);

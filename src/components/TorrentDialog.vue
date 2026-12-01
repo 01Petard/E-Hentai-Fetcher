@@ -96,7 +96,7 @@ defineExpose({open});
       <div class="torrent-dialog-heading"><div><span class="torrent-dialog-kicker">图库种子</span><h2 id="torrent-dialog-title">{{ title }}</h2></div><button type="button" class="close-button" aria-label="关闭种子列表" @click="close"><UiIcon name="x" :size="20" /></button></div>
       <div v-if="loading" class="torrent-dialog-state" role="status"><LoadingIndicator :variant="loadingStyle"/>正在读取种子列表…</div>
       <p v-else-if="error" class="torrent-dialog-state torrent-dialog-error" role="alert">{{ error }}</p>
-      <p v-else-if="!data?.items.length" class="torrent-dialog-state">这个图库当前没有可下载的种子。</p>
+      <p v-else-if="!data?.items.length" class="torrent-dialog-state">这个图库当前没有可下载的种子</p>
       <template v-else><p class="torrent-dialog-count">共 {{ data.items.length }} 个种子</p><div class="torrent-list"><article v-for="torrent in data.items" :key="torrent.downloadUrl" class="torrent-entry"><div class="torrent-entry-heading"><strong :title="torrent.name">{{ torrent.name }}</strong><span v-if="torrent.outdated" class="torrent-outdated">已过期</span></div><div class="torrent-facts"><span>发布 {{ torrent.posted || '未知' }}</span><span>大小 {{ torrent.size || '未知' }}</span><span>做种 {{ torrent.seeds || '0' }}</span><span>连接 {{ torrent.peers || '0' }}</span><span>下载 {{ torrent.downloads || '0' }}</span><span v-if="torrent.uploader">上传者 {{ torrent.uploader }}</span></div><button type="button" class="torrent-download" :disabled="Boolean(downloading)" @click="downloadTorrent(torrent)"><UiIcon name="download" :size="15" />{{ downloading === torrent.downloadUrl ? '下载中…' : '下载种子' }}</button></article></div></template>
       <p v-if="downloadError" class="torrent-download-error" role="alert">{{ downloadError }}</p>
     </div>
