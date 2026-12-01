@@ -8,7 +8,7 @@ dist-ssr
 .eslintcache
 .stylelintcache
 report.html
-*.docx
+#*.docx
 local_docs
 local_data
 vite.config.*.timestamp*
