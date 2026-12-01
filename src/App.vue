@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
   [OUTPUT]: 提供首页搜索操作、个人配置迁移和全站配置浮层。
-  [POS]: 编排首页查询和结果列表，支持独立挂载配置中心。
+  [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -68,7 +68,7 @@ const settingsSections = [
   { key: 'reading', label: '阅读与预载入', scope: '画廊与阅读窗', icon: 'book', description: '目录无缝浏览、悬浮预览来源、阅读进度保护与图片预载入。' },
   { key: 'quick-links', label: '快捷导航', scope: '首页', icon: 'list', description: '编辑首页快速导航的链接与顺序，保存后立即生效。' },
   { key: 'favorites', label: '画廊跟踪', scope: '首页', icon: 'bookmark', description: '编辑跟踪的画廊与顺序，跟踪项显示在首页快速导航下方。' },
-  { key: 'notify', label: '订阅通知', scope: '订阅', icon: 'bell', description: '配置 ntfy 推送主题与访问令牌；订阅规则在订阅页管理。' },
+  { key: 'notify', label: '订阅通知', scope: '订阅', icon: 'bell', description: '配置 ntfy 推送主题与访问令牌；订阅规则在订阅中心管理。' },
   { key: 'data', label: '数据与备份', scope: '本机配置', icon: 'reset', description: '导出或导入个人配置、更新标签数据库，或恢复默认设置。' },
 ];
 const activeSettingsSection = computed(() => settingsSections.find(section => section.key === settingsCategory.value) ?? settingsSections[0]);
@@ -605,7 +605,7 @@ async function loadConfig() {
   }
 }
 
-/** 打开配置中心，target 为 settingsSections 的 key；快捷导航需要先等数据加载完。 */
+/** 打开系统配置，target 为 settingsSections 的 key；快捷导航需要先等数据加载完。 */
 async function openSettings(target = 'connection') {
   const known = settingsSections.some(section => section.key === target);
   settingsCategory.value = known ? target : 'connection';
@@ -1069,7 +1069,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
     visitedSearchPages = [];
     if (!target || !cookieConfigured.value) {
       loading.value = false;
-      error.value = target ? '请先在配置菜单中保存 Cookie' : '请求地址无效';
+      error.value = target ? '请先在系统配置中保存 Cookie' : '请求地址无效';
       if (target) searchErrorKind.value = 'auth';
       return;
     }
@@ -1470,7 +1470,7 @@ onUnmounted(() => {
         <a :href="`${sourceOrigin(preferences.useEx)}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15" /> 个人设置</a>
         <a :href="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
         <InboxNavLink :back="fromSubscription" />
-        <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 配置</button>
+        <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 系统配置</button>
       </nav>
     </header>
 
@@ -1599,7 +1599,7 @@ onUnmounted(() => {
           <span class="page-position-note">{{ pagePosition.label }} · 按结果总数估算</span>
         </div>
 
-        <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="searchErrorKind === 'auth'" type="button" @click="openSettings()"><UiIcon name="settings" :size="16" /> 打开配置</button><button v-else type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a v-if="searchErrorKind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
+        <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="searchErrorKind === 'auth'" type="button" @click="openSettings()"><UiIcon name="settings" :size="16" /> 打开系统配置</button><button v-else type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a v-if="searchErrorKind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
         <SearchSkeleton v-if="loading && !result" :view="view" :style="{ '--thumb-columns': preferences.searchColumns }"/>
         <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里</p></div>
         <template v-else-if="result">
@@ -1692,7 +1692,7 @@ onUnmounted(() => {
   </div>
 
     <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragItem" @pointerup="stopItemDrag" @pointercancel="stopItemDrag" @close="onSettingsClose">
-      <div class="dialog-content"><div class="dialog-heading"><div><p class="settings-eyebrow" aria-hidden="true">CONFIGURATION</p><h2 id="settings-title">配置中心</h2><p class="settings-heading-description">八个按用途划分的菜单，左侧直接切换；记不清在哪时，用搜索框找设置项。</p></div><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
+      <div class="dialog-content"><div class="dialog-heading"><div><p class="settings-eyebrow" aria-hidden="true">CONFIGURATION</p><h2 id="settings-title">系统配置</h2><p class="settings-heading-description">八个按用途划分的菜单，左侧直接切换；记不清在哪时，用搜索框找设置项。</p></div><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
           <div class="settings-layout">
             <nav class="settings-navigation" aria-label="配置分类">
               <div class="settings-nav-search">
@@ -1899,8 +1899,8 @@ onUnmounted(() => {
                 <div data-setting="ntfy"><NtfySettings /></div>
                 <div class="settings-preference-group">
                   <h4>订阅规则</h4>
-                  <p class="settings-detail-note">订阅的画廊地址、检查频率与新增记录都在订阅页管理，这里只负责推送方式。</p>
-                  <a class="settings-action-button" :href="subscriptionsHref('all')">打开订阅页<UiIcon name="arrow-right" :size="14" /></a>
+                  <p class="settings-detail-note">订阅的画廊地址、检查频率与新增记录都在订阅中心管理，这里只负责推送方式。</p>
+                  <a class="settings-action-button" :href="subscriptionsHref('all')">打开订阅中心<UiIcon name="arrow-right" :size="14" /></a>
                 </div>
               </section>
           <form v-show="settingsCategory === 'quick-links'" id="quick-link-manager" class="quick-link-manager settings-category" data-setting="quick-links" aria-label="快捷导航设置" @submit.prevent="saveQuickLinks">

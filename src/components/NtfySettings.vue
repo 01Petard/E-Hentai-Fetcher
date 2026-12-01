@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 读取当前浏览器的 ntfy 主题及凭据。
   [OUTPUT]: 保存通知配置并发布测试消息。
-  [POS]: 配置中心内的订阅通知设置。
+  [POS]: 系统配置内的订阅通知设置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

@@ -1,6 +1,6 @@
 // [INPUT]: 依赖源站地址、主题配色和浏览器存储。
 // [OUTPUT]: 提供配置默认值、目录浏览偏好、校验及导入导出。
-// [POS]: 配置中心与各页面共享的持久化契约。
+// [POS]: 系统配置与各页面共享的持久化契约。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import {sourceHosts, sourceOrigin} from './sourceSite.js';
 import {defaultPalette, paletteOptions} from './palettes.js';

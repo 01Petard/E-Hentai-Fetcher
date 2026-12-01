@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 使用站点图标，并按步骤查找首页的 data-onboarding 锚点。
   [OUTPUT]: 先展示欢迎卡，再展示蒙版引导，并报告教程关闭。
-  [POS]: 首页首次访问和配置中心重看共用的教程窗口。
+  [POS]: 首页首次访问和系统配置重看共用的教程窗口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -9,7 +9,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
 const emit = defineEmits(['close']);
 const steps = [
-  {anchor: 'connection', title: '先连接源站', description: '在电脑上登录要使用的源站，打开开发者工具的「网络」并刷新，复制该站请求头里的 Cookie 值。在「配置 → 站点与连接」选择对应站点，粘贴并保存即可开始搜索。'},
+  {anchor: 'connection', title: '先连接源站', description: '在电脑上登录要使用的源站，打开开发者工具的「网络」并刷新，复制该站请求头里的 Cookie 值。在「系统配置 → 站点与连接」选择对应站点，粘贴并保存即可开始搜索。'},
   {anchor: 'search', title: '搜索你感兴趣的画廊', description: '输入作品名、作者或标签，点击「开始搜索」。输入标签时可以直接点选搜索建议。'},
   {anchor: 'filters', title: '用筛选缩小范围', description: '打开「高级筛选」，可以设定页数、最低评分，或只查看有种子的画廊。设置后再次点击「开始搜索」。'},
   {anchor: 'results', title: '打开并阅读画廊', description: '切换缩略图或列表视图，点击结果标题打开详情。进入「沉浸式浏览」后，电脑用方向键翻页，手机轻点画面两侧。'},

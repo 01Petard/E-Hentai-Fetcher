@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 接收配置项的选项列表和当前值。
   [OUTPUT]: 通过下拉列表发出选中的字符串、布尔值或数值。
-  [POS]: 配置中心与订阅共用的键盘选择控件。
+  [POS]: 系统配置与订阅中心共用的键盘选择控件。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

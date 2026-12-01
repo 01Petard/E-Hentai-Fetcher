@@ -590,7 +590,7 @@ onUnmounted(() => {
         <a :href="`${detailOrigin}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
         <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>
         <InboxNavLink :back="fromInbox" />
-        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 配置</button></nav>
+        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 系统配置</button></nav>
     </header>
     <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
       <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>

@@ -169,8 +169,8 @@ try {
   await reader.getByRole('img', {name: '第 3 页'}).waitFor();
   await page.goBack();
   await page.getByLabel('画廊跟踪').getByRole('link', {name: 'Fixture 40'}).waitFor();
-  // 画廊跟踪改由配置中心管理：删除后重新载入也不应再出现。
-  await page.getByRole('button', {name: '配置', exact: true}).click();
+  // 画廊跟踪改由系统配置管理：删除后重新载入也不应再出现。
+  await page.getByRole('button', {name: '系统配置', exact: true}).click();
   await page.getByRole('button', {name: '画廊跟踪', exact: true}).click();
   const favoriteManager = page.getByRole('form', {name: '画廊跟踪设置'});
   await favoriteManager.getByRole('button', {name: '删除第 1 项'}).click();
@@ -182,9 +182,9 @@ try {
   assert.equal(await page.getByLabel('画廊跟踪').getByRole('link').count(), 0);
   console.log('PASS failed target retry, partial spread, detail resume, direct resume and persistent favorite removal');
 
-  // 配置中心已重构为八个一级菜单，连接自检入口随之移除；这里验证默认面板与站点切换。
-  await page.getByRole('button', {name: '配置', exact: true}).click();
-  const settings = page.getByRole('dialog', {name: '配置中心'});
+  // 系统配置已重构为八个一级菜单，连接自检入口随之移除；这里验证默认面板与站点切换。
+  await page.getByRole('button', {name: '系统配置', exact: true}).click();
+  const settings = page.getByRole('dialog', {name: '系统配置'});
   const connectionPanel = settings.getByRole('region', {name: '站点与连接设置'});
   await connectionPanel.waitFor();
   assert.equal(await connectionPanel.isVisible(), true);
@@ -270,7 +270,7 @@ try {
   await guide.waitFor({state: 'detached'});
   assert.equal(await preference(), true);
   await firstRun.page.reload();
-  const config = firstRun.page.getByRole('button', {name: '配置', exact: true});
+  const config = firstRun.page.getByRole('button', {name: '系统配置', exact: true});
   await config.click();
   const connection = firstRun.page.getByRole('region', {name: '站点与连接设置'}).locator('.settings-debug-entry');
   await connection.getByRole('link', {name: '调试控制台'}).waitFor();
@@ -300,7 +300,7 @@ try {
   const small = await fixture({viewport: {width: 320, height: 568}, isMobile: true, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce'}, {seen: false, configured: false});
   const smallGuide = small.page.getByRole('dialog', {name: '上手教程'});
   await small.page.goto(`${app}/?settings=1`);
-  await small.page.getByRole('dialog', {name: '配置中心'}).waitFor();
+  await small.page.getByRole('dialog', {name: '系统配置'}).waitFor();
   assert.equal(await smallGuide.count(), 0);
   await small.page.goto(app);
   await smallGuide.getByRole('heading', {name: '欢迎来到 Gallery Lens'}).waitFor();
@@ -313,7 +313,7 @@ try {
   await smallGuide.waitFor({state: 'detached'});
   await small.page.reload();
   assert.equal(await small.page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.preferences')).onboardingSeen), true);
-  await small.page.getByRole('button', {name: '配置', exact: true}).tap();
+  await small.page.getByRole('button', {name: '系统配置', exact: true}).tap();
   await small.page.getByRole('button', {name: '上手教程', exact: true}).tap();
   await smallGuide.getByRole('button', {name: '开始教程'}).tap();
   for (const [index, anchor] of steps.entries()) {
@@ -345,8 +345,8 @@ try {
 
   const manual = await fixture({viewport: {width: 1300, height: 900}});
   await manual.page.goto(app);
-  await manual.page.getByRole('button', {name: '配置', exact: true}).click();
-  const manualSettings = manual.page.getByRole('dialog', {name: '配置中心'});
+  await manual.page.getByRole('button', {name: '系统配置', exact: true}).click();
+  const manualSettings = manual.page.getByRole('dialog', {name: '系统配置'});
   await manualSettings.getByRole('button', {name: '搜索与结果'}).click();
   await manualSettings.getByRole('checkbox', {name: '自动加载下一页'}).uncheck();
   await manualSettings.getByRole('button', {name: '关闭配置'}).click();
@@ -407,12 +407,12 @@ try {
     localStorage.setItem('gallery-lens.recent-reading', JSON.stringify([{title:'Saved gallery', url:'https://exhentai.org/g/8/abc/',page:4,total:6}]));
     localStorage.setItem('gallery-lens.ntfy-notifications', 'fixture-secret');
   });
-  await product.page.getByRole('button', {name: '配置', exact: true}).click();
-  const productSettings = product.page.getByRole('dialog', {name: '配置中心'});
+  await product.page.getByRole('button', {name: '系统配置', exact: true}).click();
+  const productSettings = product.page.getByRole('dialog', {name: '系统配置'});
   await productSettings.getByRole('button', {name: '数据与备份'}).click();
   await product.page.evaluate(() => localStorage.setItem('gallery-lens.quick-links', JSON.stringify([{label:'Migrated shortcut',url:'/?f_search=migration'}])));
   await product.page.reload();
-  await product.page.getByRole('button', {name: '配置', exact: true}).click();
+  await product.page.getByRole('button', {name: '系统配置', exact: true}).click();
   await productSettings.getByRole('button', {name: '数据与备份'}).click();
   const downloadPromise = product.page.waitForEvent('download');
   await productSettings.getByRole('button', {name: '导出'}).click();
@@ -427,8 +427,8 @@ try {
   const destination = await fixture({viewport: {width: 1250, height: 780}});
   await destination.page.goto(app);
   await destination.page.evaluate(() => localStorage.setItem('gallery-lens.favorites', JSON.stringify([{title:'Local title', url:'https://exhentai.org/g/8/abc/'}])));
-  await destination.page.getByRole('button', {name: '配置', exact: true}).click();
-  const destinationSettings = destination.page.getByRole('dialog', {name: '配置中心'});
+  await destination.page.getByRole('button', {name: '系统配置', exact: true}).click();
+  const destinationSettings = destination.page.getByRole('dialog', {name: '系统配置'});
   await destinationSettings.getByRole('button', {name: '数据与备份'}).click();
   await destinationSettings.getByLabel('选择个人配置文件').setInputFiles({name: 'personal-data.json', mimeType: 'application/json', buffer: exported});
   const preview = destinationSettings.getByRole('region', {name: '导入预览'});
@@ -473,7 +473,7 @@ try {
   await monitoring.page.waitForURL(`${app}/subscriptions`);
   assert.equal(await monitoring.page.getByRole('dialog').count(), 0);
   const inbox = monitoring.page.getByRole('main');
-  await inbox.getByRole('heading', {name: '订阅', exact: true}).waitFor();
+  await inbox.getByRole('heading', {name: '订阅中心', exact: true}).waitFor();
   const composer = inbox.getByRole('region', {name: '添加第一条订阅'});
   const openComposer = inbox.getByRole('button', {name: '新建订阅'});
   const subscriptionInput = inbox.getByLabel('画廊查询或搜索结果链接');
@@ -483,7 +483,7 @@ try {
   assert.equal(await openComposer.evaluate(button => button === document.activeElement), true);
   await openComposer.click();
   assert.equal(await subscriptionInput.evaluate(input => input === document.activeElement), true);
-  const refresh = inbox.getByRole('button', {name: '刷新全部订阅'});
+  const refresh = inbox.getByRole('button', {name: '刷新订阅'});
   await composer.getByRole('button', {name: '快速导入'}).click();
   const sourcePicker = composer.getByRole('combobox', {name: /从快速导航导入/});
   await sourcePicker.press('ArrowDown');
@@ -504,7 +504,7 @@ try {
   const subscriptionPageUrl = monitoring.page.url();
   await inbox.getByRole('button', {name: '通知设置'}).click();
   assert.equal(monitoring.page.url(), subscriptionPageUrl);
-  const monitoringConfig = monitoring.page.getByRole('dialog', {name: '配置中心'});
+  const monitoringConfig = monitoring.page.getByRole('dialog', {name: '系统配置'});
   const notifications = monitoringConfig.getByRole('region', {name: 'ntfy 浏览器通知'});
   await notifications.getByLabel('有新增时发送摘要').check();
   await notifications.getByLabel('ntfy.sh 主题').fill('synthetic-test');
@@ -534,19 +534,19 @@ try {
   await inbox.getByRole('link', {name: '查看最新画廊'}).click();
   await monitoring.page.getByRole('heading', {name: 'Fixture 99', exact: true}).waitFor();
   const galleryDetailUrl = monitoring.page.url();
-  await monitoring.page.getByRole('button', {name: '配置', exact: true}).click();
+  await monitoring.page.getByRole('button', {name: '系统配置', exact: true}).click();
   await monitoringConfig.waitFor();
   await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
   assert.equal(monitoring.page.url(), galleryDetailUrl);
-  await monitoring.page.getByRole('link', {name: '返回订阅', exact: true}).waitFor();
+  await monitoring.page.getByRole('link', {name: '返回订阅中心', exact: true}).waitFor();
   await monitoring.page.locator('.detail-image-link').first().click();
   await monitoring.page.waitForURL(url => url.pathname === '/image');
   const singleImageUrl = monitoring.page.url();
-  await monitoring.page.getByRole('button', {name: '配置', exact: true}).click();
+  await monitoring.page.getByRole('button', {name: '系统配置', exact: true}).click();
   await monitoringConfig.waitFor();
   await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
   assert.equal(monitoring.page.url(), singleImageUrl);
-  await monitoring.page.getByRole('link', {name: '返回订阅', exact: true}).click();
+  await monitoring.page.getByRole('link', {name: '返回订阅中心', exact: true}).click();
   await monitoring.page.waitForURL(`${app}/subscriptions?view=unseen`);
   await inbox.getByText('暂无未查看的画廊').waitFor();
   await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: '稍后看', exact: true}).click();
@@ -582,7 +582,7 @@ try {
   assert.ok(monitoring.state.requests.length > beforeRetry);
   assert.ok(monitoring.state.requests.slice(beforeRetry).every(url => url.searchParams.get('f_search') === 'monitor two'));
   await monitoring.page.reload();
-  await monitoring.page.getByRole('link', {name: '订阅，1 个未查看'}).waitFor();
+  await monitoring.page.getByRole('link', {name: '订阅中心，1 个未查看'}).waitFor();
   await inbox.getByRole('button', {name: 'monitor two', exact: true}).click();
   await inbox.getByText('来源 · monitor two', {exact: true}).waitFor();
   await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: /^全部/}).click();
@@ -591,7 +591,7 @@ try {
   await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: '稍后看', exact: true}).click();
   await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
   await inbox.getByRole('link', {name: '打开搜索：收藏的搜索', exact: true}).click();
-  await monitoring.page.getByRole('link', {name: '返回订阅，1 个未查看'}).click();
+  await monitoring.page.getByRole('link', {name: '返回订阅中心，1 个未查看'}).click();
   await monitoring.page.waitForURL(`${app}/subscriptions?view=later`);
   assert.deepEqual(monitoring.state.errors, []);
   await entry.getByRole('button', {name: '删除画廊更新'}).click();
@@ -621,17 +621,17 @@ try {
   const mobileInbox = await fixture({viewport: {width: 360, height: 780}, isMobile: true, hasTouch: true, colorScheme: 'dark'});
   for (const path of ['/debug', '/gallery?url=' + encodeURIComponent(galleryUrl(1))]) {
     await mobileInbox.page.goto(app + path);
-    await mobileInbox.page.getByRole('link', {name: '订阅', exact: true}).waitFor();
+    await mobileInbox.page.getByRole('link', {name: '订阅中心', exact: true}).waitFor();
     if (path === '/debug') {
-      await mobileInbox.page.getByRole('button', {name: '配置', exact: true}).click();
-      const debugSettings = mobileInbox.page.getByRole('dialog', {name: '配置中心'});
+      await mobileInbox.page.getByRole('button', {name: '系统配置', exact: true}).click();
+      const debugSettings = mobileInbox.page.getByRole('dialog', {name: '系统配置'});
       await debugSettings.waitFor();
       await debugSettings.getByRole('button', {name: '关闭配置'}).click();
       assert.equal(new URL(mobileInbox.page.url()).pathname, '/debug');
     }
   }
-  await mobileInbox.page.getByRole('link', {name: '订阅', exact: true}).click();
-  await mobileInbox.page.getByRole('heading', {name: '订阅', exact: true}).waitFor();
+  await mobileInbox.page.getByRole('link', {name: '订阅中心', exact: true}).click();
+  await mobileInbox.page.getByRole('heading', {name: '订阅中心', exact: true}).waitFor();
   const dimensions = await mobileInbox.page.evaluate(() => ({
     width: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,

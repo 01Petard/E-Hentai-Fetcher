@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 读取本机订阅状态与当前页面的返回语义。
-  [OUTPUT]: 提供显示未查看数量的订阅导航。
-  [POS]: 首页、详情和订阅页共用的入口。
+  [OUTPUT]: 提供显示未查看数量的订阅中心导航。
+  [POS]: 首页、详情和订阅中心共用的入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -14,7 +14,7 @@ const savedCount = ref(0);
 const unread = computed(() => props.unreadCount ?? savedCount.value);
 const params = new URLSearchParams(location.search);
 const href = computed(() => subscriptionsHref(props.back ? params.get('subscriptionView') ?? params.get('inboxView') : null, props.back ? params.get('subscriptionSource') : null));
-const label = computed(() => props.back ? '返回订阅' : '订阅');
+const label = computed(() => props.back ? '返回订阅中心' : '订阅中心');
 
 function updateCount(event) {
   if (event?.type === 'storage' && event.key !== inboxKey && event.key !== null) return;

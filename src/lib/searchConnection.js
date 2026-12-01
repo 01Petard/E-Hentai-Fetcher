@@ -1,6 +1,6 @@
 // [INPUT]: 调用本地搜索代理，并用 parseGallery 解析源站响应。
 // [OUTPUT]: 返回搜索结果，或给出连接失败的原因与用户可执行的操作。
-// [POS]: 搜索和配置中心使用同一条探测链路。
+// [POS]: 搜索和系统配置使用同一条探测链路。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import {parseGallery} from './parseGallery.js';
@@ -21,7 +21,7 @@ export async function requestSearchPage(target, {signal} = {}) {
     throw connectionError('network', '无法访问搜索代理，请检查网络或实例服务后重试');
   }
   const html = typeof data?.body === 'string' ? data.body : '';
-  if (data?.code === 'COOKIE_REQUIRED') throw connectionError('auth', '请先在配置中心保存 Cookie');
+  if (data?.code === 'COOKIE_REQUIRED') throw connectionError('auth', '请先在系统配置中保存 Cookie');
   if (data?.code === 'EX_SESSION_REJECTED' || [401, 403].includes(data?.status)) {
     throw connectionError('auth', '源站拒绝当前会话，请在源站确认能正常访问，重新登录后更新 Cookie', html);
   }

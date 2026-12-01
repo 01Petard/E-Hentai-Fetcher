@@ -1,6 +1,6 @@
 // [INPUT]: 接收规范化的画廊地址、标题和阅读位置。
-// [OUTPUT]: 提供本机收藏与最近阅读记录的读写，以及配置中心的手动写入接口。
-// [POS]: 首页书库、配置中心、详情和阅读器共用的存储层。
+// [OUTPUT]: 提供本机收藏与最近阅读记录的读写，以及系统配置的手动写入接口。
+// [POS]: 首页书库、系统配置、详情和阅读器共用的存储层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import {galleryLink} from './parseDetails.js';
@@ -34,7 +34,7 @@ export function toggleGalleryFavorite(storage, item) {
 }
 
 /**
- * 覆盖写入收藏列表，供配置中心的手动管理使用。
+ * 覆盖写入收藏列表，供系统配置的手动管理使用。
  * 逐项校验标题与画廊地址，任一项不合法就整体拒绝，避免写入半份数据。
  */
 export function saveGalleryFavorites(storage, items) {

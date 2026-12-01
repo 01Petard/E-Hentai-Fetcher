@@ -657,7 +657,7 @@ select:focus-visible {
 
 /* ---------- 6. 画廊卡片：装裱 ---------- */
 
-/* 列数由配置中心「每行展示数量」决定，默认 5 列。 */
+/* 列数由系统配置「每行展示数量」决定，默认 5 列。 */
 .gallery.thumbnail {
     grid-template-columns: repeat(var(--thumb-columns, 5), minmax(0, 1fr));
     gap: var(--space-5) var(--space-4);
@@ -1593,7 +1593,7 @@ dialog.settings-dialog::backdrop {
     font-family: var(--font-sans);
 }
 
-/* ---------- 10. 订阅页 ---------- */
+/* ---------- 10. 订阅中心 ---------- */
 
 .subscription-inbox {
     padding: var(--space-6) 0 var(--space-8);
@@ -2578,7 +2578,7 @@ dialog.settings-dialog::backdrop {
     background-image: var(--theme-gradient-soft);
 }
 
-/* 配置中心：弹窗比页面更实，保证表单文字可读；顶部 2px 渐变品牌线代替标题色带。 */
+/* 系统配置：弹窗比页面更实，保证表单文字可读；顶部 2px 渐变品牌线代替标题色带。 */
 :root[data-appearance="immersive"] .settings-dialog {
     background-color: color-mix(in srgb, var(--surface) 96%, transparent);
 }
@@ -3015,7 +3015,7 @@ dialog.settings-dialog::backdrop {
     }
 }
 
-/* ---------- 24. 配置中心：一个用途一个一级菜单 ---------- */
+/* ---------- 24. 系统配置：一个用途一个一级菜单 ---------- */
 /* 原先把外观、隐私、迁移、标签库塞进「系统设置」「数据维护」两个杂物抽屉，
    快捷导航与画廊跟踪还要先进管理页再返回，等于隐形的二级菜单。
    现在按使用场景切成 8 个同级菜单：管理器升为一级，导航顶部加设置项检索，

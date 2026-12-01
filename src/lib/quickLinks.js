@@ -1,6 +1,6 @@
 // [INPUT]: 读取系统配置与部署提供的快捷导航。
 // [OUTPUT]: 返回经过源站地址校验和排序的快捷链接。
-// [POS]: 首页、配置中心和订阅共用的快捷导航数据源。
+// [POS]: 首页、系统配置和订阅共用的快捷导航数据源。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import {sourceHosts, sourceOrigin} from './sourceSite.js';

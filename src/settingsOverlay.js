@@ -1,5 +1,5 @@
 // [INPUT]: 接收当前页面发出的打开配置请求。
-// [OUTPUT]: 在首次请求时挂载配置中心，并转交请求的设置区。
+// [OUTPUT]: 在首次请求时挂载系统配置，并转交请求的设置区。
 // [POS]: 详情、订阅和调试页共用的配置入口。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 

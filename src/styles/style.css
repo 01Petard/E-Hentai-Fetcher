@@ -1,5 +1,5 @@
 /* [INPUT]: 使用主题变量与首页、详情界面的共享类名。
- * [OUTPUT]: 提供搜索、订阅导航和个人配置迁移样式。
+ * [OUTPUT]: 提供搜索、订阅中心导航和个人配置迁移样式。
  * [POS]: 首页及共享界面的基础样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap');
@@ -1847,7 +1847,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 .tag-detail-popover p { margin: var(--space-3) 0 0; font-size: var(--fs-caption); line-height: 1.65; white-space: pre-wrap; }
 .tag-detail-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border, #e4ebe3); }
 .tag-detail-links a { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-secondary, #396b4c); font-size: var(--fs-caption); overflow-wrap: anywhere; }
-/* ---------- 配置中心：编辑式版面 ----------
+/* ---------- 系统配置：编辑式版面 ----------
    层级交给三层文字：带编号的 16px 分组标题、14px 配置项名、12px 说明；
    分组之间用一条发丝线 + 24px 留白，不再靠 48px 大留白硬撑。
    面板只保留一层统一内边距，站点 / Cookie / 通知各块不再自带一圈外边距。 */

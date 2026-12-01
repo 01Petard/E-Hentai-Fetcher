@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 读取本机订阅、搜索代理和 ntfy 配置。
   [OUTPUT]: 展示画廊更新、订阅表单、按来源查看和刷新、更新清理及撤销。
-  [POS]: 独立的订阅页面。
+  [POS]: 独立的订阅中心页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -215,7 +215,7 @@ async function sendNotification() {
   const count = pendingNotifications.value;
   try {
     const settings = readNtfySettings(localStorage);
-    if (!settings.enabled) throw new Error('请在配置中心启用 ntfy 摘要后重试');
+    if (!settings.enabled) throw new Error('请在系统配置中启用 ntfy 摘要后重试');
     await publishNtfy(settings, {count, click: new URL(subscriptionsPath, location.origin).href});
     pendingNotifications.value -= count;
     messages.value.show('notification', '新增摘要已发送');
@@ -240,7 +240,7 @@ async function loadQuickLinks() {
   } catch { quickLinkError.value = '无法读取快速导航，请刷新页面后重试'; }
 }
 onMounted(() => {
-  document.title = '订阅 · Gallery Lens';
+  document.title = '订阅中心 · Gallery Lens';
   window.addEventListener('storage', onStorage);
   window.addEventListener('pageshow', restoreInbox);
   window.addEventListener('gallery-lens:settings-changed', loadQuickLinks);
@@ -260,15 +260,15 @@ onUnmounted(() => {
       <nav class="header-actions" aria-label="页面导航">
         <a href="/"><UiIcon name="home" :size="15" /> 主页</a>
         <InboxNavLink active :unread-count="unread" />
-        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16" /> 配置</button>
+        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16" /> 系统配置</button>
       </nav>
     </header>
     <main class="subscription-inbox">
       <div class="inbox-intro">
-        <h1>订阅</h1>
+        <h1>订阅中心</h1>
         <div class="inbox-intro-actions">
           <button v-if="inbox.subscriptions.length" type="button" class="settings-action-button" :disabled="refreshing || notificationBusy || !activeCount" @click="refreshAll()">
-            <UiIcon name="reset" :size="16" />{{ refreshing ? '正在刷新…' : '刷新全部订阅' }}
+            <UiIcon name="reset" :size="16" />{{ refreshing ? '正在刷新…' : '刷新订阅' }}
           </button>
           <button ref="composerTrigger" type="button" class="primary-button" :aria-expanded="composerOpen" aria-controls="inbox-composer" @click="openComposer">
             <UiIcon name="plus" :size="16" /> 新建订阅
