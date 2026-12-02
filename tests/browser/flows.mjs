@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证目录续载、订阅、上手教程、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证目录续载、订阅筛选返回、连接引导、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -543,7 +543,7 @@ try {
     }
   });
   await monitoring.page.goto(`${app}/inbox?view=unread`);
-  await monitoring.page.waitForURL(`${app}/subscriptions?view=unseen`);
+  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && url.searchParams.get('view') === 'unseen');
   await monitoring.page.goto(`${app}/?inbox=1`);
   await monitoring.page.waitForURL(`${app}/subscriptions`);
   assert.equal(await monitoring.page.getByRole('dialog').count(), 0);
@@ -613,6 +613,7 @@ try {
   assert.equal(await entry.count(), 1);
   assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
   await entry.getByRole('button', {name: '稍后看', exact: true}).click();
+  await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: /^未查看/}).click();
   await inbox.getByRole('link', {name: '查看最新画廊'}).click();
   await monitoring.page.getByRole('heading', {name: 'Fixture 99', exact: true}).waitFor();
   const galleryDetailUrl = monitoring.page.url();
@@ -629,7 +630,7 @@ try {
   await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
   assert.equal(monitoring.page.url(), singleImageUrl);
   await monitoring.page.getByRole('link', {name: '返回订阅中心', exact: true}).click();
-  await monitoring.page.waitForURL(`${app}/subscriptions?view=unseen`);
+  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && url.searchParams.get('view') === 'unseen');
   await inbox.getByText('暂无未查看的画廊').waitFor();
   await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: '稍后看', exact: true}).click();
   await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
@@ -674,7 +675,7 @@ try {
   await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
   await inbox.getByRole('link', {name: '打开搜索：收藏的搜索', exact: true}).click();
   await monitoring.page.getByRole('link', {name: '返回订阅中心，1 个未查看'}).click();
-  await monitoring.page.waitForURL(`${app}/subscriptions?view=later`);
+  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && url.searchParams.get('view') === 'later');
   assert.deepEqual(monitoring.state.errors, []);
   await entry.getByRole('button', {name: '删除画廊更新'}).click();
   await entry.waitFor({state: 'detached'});
@@ -700,6 +701,62 @@ try {
   assert.equal(await inbox.locator('.inbox-entries li').count(), 0);
   assert.equal(await inbox.locator('.subscription-list li').count(), 2);
   await monitoring.context.close();
+
+  const filtered = await fixture({viewport: {width: 1280, height: 620}});
+  const source = 'https://e-hentai.org/?f_search=fixture';
+  const otherSource = 'https://e-hentai.org/?f_search=other';
+  await filtered.context.addInitScript(({source, otherSource}) => {
+    const key = 'gallery-lens.subscription-inbox';
+    if (localStorage.getItem(key)) return;
+    const entries = Array.from({length: 30}, (_, index) => ({
+      id: `/g/${200 + index}/abc/`, title: `Fixture ${200 + index}`,
+      url: `https://e-hentai.org/g/${200 + index}/abc/`,
+      receivedAt: Date.UTC(2026, 5, index + 1),
+      read: false, later: true, tags: ['landscape'], sources: [source],
+    }));
+    for (const [id, patch] of [
+      [240, {tags: ['portrait']}],
+      [241, {sources: [otherSource]}],
+      [242, {later: false}],
+      [243, {receivedAt: Date.UTC(2025, 5, 1)}],
+    ]) {
+      entries.push({id: `/g/${id}/abc/`, title: `Fixture ${id}`,
+        url: `https://e-hentai.org/g/${id}/abc/`, receivedAt: Date.UTC(2026, 6, 1),
+        read: false, later: true, tags: ['landscape'], sources: [source], ...patch});
+    }
+    const subscriptions = [{url: source, label: '风景'}, {url: otherSource, label: '其他'}]
+      .map(item => ({...item, known: [], checkedAt: null, paused: false}));
+    localStorage.setItem(key, JSON.stringify({version: 1, entries, subscriptions}));
+  }, {source, otherSource});
+  await filtered.page.goto(`${app}/subscriptions`);
+  await filtered.page.getByRole('button', {name: '风景', exact: true}).click();
+  const laterTab = filtered.page.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: '稍后看', exact: true});
+  await laterTab.click();
+  await filtered.page.getByLabel('获取时间从').fill('2026-01-01');
+  await filtered.page.getByLabel('标签', {exact: true}).fill('Landscape');
+  const latest = filtered.page.getByRole('link', {name: '查看最新画廊'});
+  assert.equal(new URL(await latest.getAttribute('href'), app).searchParams.get('url'), galleryUrl(229));
+  await filtered.page.getByLabel('标签', {exact: true}).fill('no match');
+  await latest.waitFor({state: 'detached'});
+  await filtered.page.getByLabel('标签', {exact: true}).fill('Landscape');
+  const older = filtered.page.getByRole('link', {name: 'Fixture 210', exact: true});
+  await older.evaluate(link => link.scrollIntoView({block: 'center'}));
+  const scroll = await filtered.page.evaluate(() => Math.round(scrollY));
+  assert.ok(scroll > 500);
+  await older.click();
+  await filtered.page.getByRole('heading', {name: 'Fixture 210', exact: true}).waitFor();
+  await filtered.page.locator('.detail-image-link').first().click();
+  await filtered.page.waitForURL(url => url.pathname === '/image');
+  await filtered.page.getByRole('link', {name: /返回订阅中心/}).click();
+  await filtered.page.waitForURL(url => url.pathname === '/subscriptions');
+  assert.equal(await filtered.page.getByLabel('标签', {exact: true}).inputValue(), 'Landscape');
+  assert.equal(await filtered.page.getByLabel('获取时间从').inputValue(), '2026-01-01');
+  assert.equal(await laterTab.getAttribute('aria-pressed'), 'true');
+  await filtered.page.getByText('来源 · 风景', {exact: true}).waitFor();
+  await filtered.page.waitForFunction(y => Math.abs(scrollY - y) < 4, scroll);
+  assert.deepEqual(filtered.state.errors, []);
+  await filtered.context.close();
+  console.log('PASS subscription latest respects all filters and return restores scroll after single image');
   const mobileInbox = await fixture({viewport: {width: 360, height: 780}, isMobile: true, hasTouch: true, colorScheme: 'dark'});
   for (const path of ['/debug', '/gallery?url=' + encodeURIComponent(galleryUrl(1))]) {
     await mobileInbox.page.goto(app + path);

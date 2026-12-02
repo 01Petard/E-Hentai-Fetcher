@@ -1,5 +1,5 @@
 // [INPUT]: 接收源站结果链接和搜索响应。
-// [OUTPUT]: 验证订阅、记录查询基准、删除记录并合并新增画廊。
+// [OUTPUT]: 验证订阅、管理更新记录并生成订阅筛选的返回地址。
 // [POS]: 浏览器本机订阅的数据层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -57,12 +57,24 @@ export function subscriptionView(value) {
   return value === 'later' ? 'later' : 'all';
 }
 
-export function subscriptionsHref(value, source) {
+export function subscriptionsHref(value, source, {date, tag, scroll} = {}) {
   const params = new URLSearchParams();
   const view = subscriptionView(value);
   if (view !== 'all') params.set('view', view);
   if (source) params.set('source', source);
+  if (date) params.set('date', date);
+  if (tag) params.set('tag', tag);
+  if (scroll > 0) params.set('scroll', String(scroll));
   return subscriptionsPath + (params.size ? `?${params}` : '');
+}
+
+export function subscriptionContext(params) {
+  const context = new URLSearchParams({from: 'subscriptions'});
+  context.set('subscriptionView', subscriptionView(params.get('subscriptionView') ?? params.get('inboxView')));
+  for (const key of ['subscriptionSource', 'subscriptionDate', 'subscriptionTag', 'subscriptionScroll']) {
+    if (params.has(key)) context.set(key, params.get(key));
+  }
+  return context;
 }
 
 export function addSubscriptions(inbox, values) {

@@ -1,19 +1,25 @@
 <!--
   [INPUT]: 读取本机订阅状态与当前页面的返回语义。
-  [OUTPUT]: 提供显示未查看数量的订阅中心导航。
+  [OUTPUT]: 提供未查看计数，以及保留筛选与滚动位置的订阅返回链接。
   [POS]: 首页、详情和订阅中心共用的入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed, onMounted, onUnmounted, ref} from 'vue';
-import {inboxKey, readSubscriptionInbox, subscriptionsHref} from '../lib/subscriptionInbox.js';
+import {inboxKey, readSubscriptionInbox, subscriptionContext, subscriptionsHref} from '../lib/subscriptionInbox.js';
 import UiIcon from './UiIcon.vue';
 
 const props = defineProps({back: Boolean, active: Boolean, unreadCount: Number});
 const savedCount = ref(0);
 const unread = computed(() => props.unreadCount ?? savedCount.value);
 const params = new URLSearchParams(location.search);
-const href = computed(() => subscriptionsHref(props.back ? params.get('subscriptionView') ?? params.get('inboxView') : null, props.back ? params.get('subscriptionSource') : null));
+const href = computed(() => {
+  if (!props.back) return subscriptionsHref();
+  const context = subscriptionContext(params);
+  return subscriptionsHref(context.get('subscriptionView'), context.get('subscriptionSource'), {
+    date: context.get('subscriptionDate'), tag: context.get('subscriptionTag'), scroll: context.get('subscriptionScroll'),
+  });
+});
 const label = computed(() => props.back ? '返回订阅中心' : '订阅中心');
 
 function updateCount(event) {

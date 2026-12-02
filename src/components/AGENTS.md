@@ -14,7 +14,7 @@
 - `PageMessage.vue` 在页面上方展示带可选操作的短时反馈。
 - `SearchSkeleton.vue` 按搜索结果布局渲染加载占位。
 - `SettingsSelect.vue` 提供系统配置和订阅中心的下拉选择，支持字符串、布尔值和数值。
-- `SubscriptionInbox.vue` 在独立页面管理订阅、按来源刷新及筛选，并支持撤销删除。
+- `SubscriptionInbox.vue` 在独立页面管理订阅和筛选更新，并恢复详情返回位置。
 - `TorrentDialog.vue` 查询并展示画廊种子。
 - `UiIcon.vue` 提供界面图标。
 

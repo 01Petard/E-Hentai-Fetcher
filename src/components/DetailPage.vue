@@ -13,7 +13,7 @@ import TorrentDialog from './TorrentDialog.vue';
 import UiIcon from './UiIcon.vue';
 import InboxNavLink from './InboxNavLink.vue';
 import {openPageSettings} from '../settingsOverlay.js';
-import {subscriptionView, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
+import {subscriptionContext, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
 import LoadingIndicator from './LoadingIndicator.vue';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
 import {displayImageUrl, readExEnabled, sourceOrigin, sourcePageUrl, sourceUrl} from '../lib/sourceSite.js';
@@ -72,7 +72,7 @@ function returnToSearch(event) {
   }
 }
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
-const inboxContext = fromInbox ? `&from=subscriptions&subscriptionView=${subscriptionView(originParams.get('subscriptionView') ?? originParams.get('inboxView'))}&subscriptionSource=${encodeURIComponent(originParams.get('subscriptionSource') || '')}` : '';
+const inboxContext = fromInbox ? `&${subscriptionContext(originParams)}` : '';
 let inboxEntryOpened = false;
 const torrentDialog = ref(null);
 const galleryDownloadDialog = ref(null);
