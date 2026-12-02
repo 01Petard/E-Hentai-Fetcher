@@ -143,6 +143,39 @@ const similarOptions = computed(() => {
   });
 });
 
+const similarPresets = computed(() => [
+  { label: '同画师', namespaces: ['artist'] },
+  { label: '相同作品', namespaces: ['parody'] },
+  { label: '相同角色', namespaces: ['character'] },
+  { label: '相似标签', namespaces: ['female', 'male', 'mixed', 'other'] }
+].filter(preset => similarOptions.value.some(option => preset.namespaces.some(namespace => option.token.startsWith(`${namespace}:`)))));
+
+function similarTokenPattern(token) {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|\\s)(-?)${escaped}(?=\\s|$)`, 'g');
+}
+
+function syncSimilarSelection() {
+  similarSelection.value = similarOptions.value.filter(option => [...similarQuery.value.matchAll(similarTokenPattern(option.token))].some(match => !match[2])).map(option => option.token);
+  similarError.value = '';
+}
+
+function updateSimilarSelection(token, mode) {
+  similarQuery.value = similarQuery.value.replace(similarTokenPattern(token), ' ').trim();
+  if (mode) similarQuery.value = [similarQuery.value, mode === 'exclude' ? `-${token}` : token].filter(Boolean).join(' ');
+  syncSimilarSelection();
+}
+
+function isSimilarExcluded(token) {
+  return [...similarQuery.value.matchAll(similarTokenPattern(token))].some(match => match[2] === '-');
+}
+
+function selectSimilarPreset(preset) {
+  for (const option of similarOptions.value) {
+    if (preset.namespaces.some(namespace => option.token.startsWith(`${namespace}:`))) updateSimilarSelection(option.token, 'include');
+  }
+}
+
 function configureSimilarSearch() {
   const author = similarOptions.value.find(option => option.token.startsWith('artist:'));
   similarSelection.value = author ? [author.token] : [];
@@ -595,12 +628,14 @@ onUnmounted(() => {
     <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
       <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>
       <form class="similar-form" @submit.prevent="searchSimilarGalleries">
-        <fieldset class="similar-options" @change="similarQuery = similarSelection.join(' '); similarError = ''">
+        <div class="similar-presets"><button v-for="preset in similarPresets" :key="preset.label" type="button" class="settings-action-button" @click="selectSimilarPreset(preset)">{{ preset.label }}</button></div>
+        <p>选择更多条件通常会减少搜索结果。搜索基于源站标签。</p>
+        <fieldset class="similar-options">
           <legend>选择画师或标签</legend>
-          <label v-for="option in similarOptions" :key="option.token"><input v-model="similarSelection" type="checkbox" :value="option.token" /> {{ option.group }} · {{ option.label }}</label>
+          <div v-for="option in similarOptions" :key="option.token" class="similar-option"><label><input type="checkbox" :checked="similarSelection.includes(option.token)" @change="updateSimilarSelection(option.token, $event.target.checked ? 'include' : '')" /> {{ option.group }} · {{ option.label }}</label><button type="button" :aria-pressed="isSimilarExcluded(option.token)" :aria-label="`排除 ${option.group} · ${option.label}`" @click="updateSimilarSelection(option.token, isSimilarExcluded(option.token) ? '' : 'exclude')">{{ isSimilarExcluded(option.token) ? '已排除' : '排除' }}</button></div>
         </fieldset>
         <label for="similar-query">搜索条件</label>
-        <textarea id="similar-query" v-model="similarQuery" rows="3" :aria-invalid="Boolean(similarError)" :aria-describedby="similarError ? 'similar-error' : undefined" @input="similarError = ''"></textarea>
+        <textarea id="similar-query" v-model="similarQuery" rows="3" :aria-invalid="Boolean(similarError)" :aria-describedby="similarError ? 'similar-error' : undefined" @input="syncSimilarSelection"></textarea>
         <p v-if="similarError" id="similar-error" class="form-error" role="alert">{{ similarError }}</p>
         <button type="submit" class="primary-button">搜索相似画廊 <UiIcon name="arrow-right" :size="15" /></button>
       </form>
@@ -806,6 +841,10 @@ onUnmounted(() => {
 .similar-dialog { width: min(540px, calc(100% - 28px)); }
 .similar-form { display: grid; gap: var(--space-3); padding: var(--space-4); }
 .similar-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-3); margin: 0; padding: var(--space-3); }
+.similar-presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.similar-option { display: inline-flex; align-items: center; gap: var(--space-2); }
+.similar-option button { color: var(--text-secondary); background: transparent; border: 0; cursor: pointer; }
+.similar-option button[aria-pressed="true"] { color: var(--text-primary); text-decoration: underline; }
 .similar-form textarea { min-width: 0; padding: var(--space-2); resize: vertical; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-3); font: inherit; }
 .similar-form > button { justify-self: end; }
 </style>
