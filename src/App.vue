@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索操作、个人配置迁移和全站配置浮层。
+  [OUTPUT]: 提供首页搜索、源站连接验证、个人配置迁移和全站配置浮层。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -243,8 +243,11 @@ const inputError = ref('');
 const requestUrl = ref('');
 const cookieConfigured = ref(false);
 const cookieDraft = ref('');
+const cookieInput = ref(null);
 const configError = ref('');
 const configMessage = ref('');
+const connectionCheck = ref(null);
+let connectionController;
 const savingCookie = ref(false);
 const clearingCookie = ref(false);
 const resettingSettings = ref(false);
@@ -321,6 +324,11 @@ function resetFilters() {
 }
 
 const siteHomeUrl = computed(() => `${sourceOrigin(preferences.useEx)}/`);
+const sampleSearchHref = computed(() => `/?${new URLSearchParams({
+  url: buildSearchUrl('landscape', defaultSearchDisplay.filters, preferences.useEx),
+  from: 'connection',
+})}`);
+watch(() => preferences.useEx, resetConnectionCheck, {flush: 'sync'});
 
 function tagText(tag) {
   if (!preferences.translateTags) return tag.original;
@@ -704,6 +712,11 @@ function finishOnboarding() {
   onboardingOpen.value = false;
 }
 
+function configureFromTour() {
+  finishOnboarding();
+  void openSettings('connection').then(() => cookieInput.value?.focus());
+}
+
 /** 画廊跟踪与快捷导航共用同一套编辑器，当前编辑哪一份由 settingsCategory 决定。 */
 const managingFavorites = computed(() => settingsCategory.value === 'favorites');
 const activeDrafts = computed(() => managingFavorites.value ? favoriteDrafts.value : quickLinkDrafts.value);
@@ -925,12 +938,44 @@ async function confirmConfigurationImport() {
   } finally { configurationBusy.value = false; }
 }
 
+function resetConnectionCheck() {
+  connectionController?.abort();
+  connectionController = null;
+  connectionCheck.value = null;
+}
+
+async function testConnection() {
+  resetConnectionCheck();
+  const controller = new AbortController();
+  connectionController = controller;
+  const site = preferences.useEx ? 'ExHentai' : 'E-Hentai';
+  connectionCheck.value = {status: 'pending', message: `正在验证 ${site} 的搜索连接…`};
+  try {
+    await requestSearchPage(siteHomeUrl.value, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+    });
+    if (controller.signal.aborted) return false;
+    connectionCheck.value = {status: 'success', message: `${site} 连接成功，可以开始搜索。`};
+    return true;
+  } catch (failure) {
+    if (controller.signal.aborted) return false;
+    const reason = {
+      auth: '会话验证失败',
+      network: '代理或源站连接失败',
+      format: '源站展示格式无法识别',
+    }[failure.kind] || '验证失败';
+    connectionCheck.value = {status: 'error', message: `${site} ${reason}。${failure.message}`, format: failure.kind === 'format'};
+    return false;
+  }
+}
+
 async function saveCookie() {
   if (!cookieDraft.value.trim()) {
     configError.value = '请输入 Cookie 请求头的值';
     return;
   }
   savingCookie.value = true;
+  resetConnectionCheck();
   configError.value = '';
   configMessage.value = '';
   try {
@@ -946,13 +991,17 @@ async function saveCookie() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '保存失败');
     invalidateGalleryDetails();
-    resetConnectionCheck();
     ++configVersion;
+    ++searchVersion;
+    loading.value = false;
+    appendLoading.value = false;
+    appendError.value = '';
     result.value = null;
     cookieConfigured.value = true;
     cookieDraft.value = '';
-    settingsDialog.value.close();
-    if (!settingsOnly) void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {direction: pageDirection.value});
+    if (await testConnection() && !settingsOnly) {
+      void runSearch(requestUrl.value || siteHomeUrl.value, pageIndex.value, {direction: pageDirection.value, force: true});
+    }
   } catch (failure) {
     configError.value = failure.message;
   } finally {
@@ -1394,7 +1443,7 @@ onMounted(async () => {
     searchHandoff.value = linkedSearch;
     searchText.value = linkedSearch.searchText;
     pendingHandoffText = true;
-    pendingHandoffMessage = !returningToSearch && !fromSubscription && !pageReload && currentUrl.searchParams.get('from') !== 'similar';
+    pendingHandoffMessage = !returningToSearch && !fromSubscription && !pageReload && !['similar', 'connection'].includes(currentUrl.searchParams.get('from'));
     Object.assign(filters, linkedSearch.filters);
     activeQuickLink.value = '';
     requestUrl.value = linkedSearch.url;
@@ -1716,7 +1765,7 @@ onUnmounted(() => {
     <PageMessage ref="searchMessages" />
     <TorrentDialog ref="torrentDialog"/>
     <div class="handoff-notification" role="status"><p v-if="handoffMessage"><UiIcon name="check" :size="17" />{{ handoffMessage }}</p></div>
-    <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" />
+    <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" @configure="configureFromTour" />
   </div>
 
     <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragItem" @pointerup="stopItemDrag" @pointercancel="stopItemDrag" @close="onSettingsClose">
@@ -1754,8 +1803,14 @@ onUnmounted(() => {
 
         </section>
                 <div class="settings-debug-entry" data-setting="tools">
+                  <button type="button" class="settings-action-button" :disabled="!cookieConfigured || savingCookie || clearingCookie || connectionCheck?.status === 'pending'" @click="testConnection">测试当前站点</button>
                   <a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a>
                   <button type="button" class="settings-action-button" @click="startOnboarding"><UiIcon name="book" :size="15" /> 上手教程</button>
+                </div>
+                <div v-if="connectionCheck" class="settings-preference-group">
+                  <p :class="connectionCheck.status === 'error' ? 'form-error' : 'settings-message'" :role="connectionCheck.status === 'error' ? 'alert' : 'status'">{{ connectionCheck.message }}</p>
+                  <a v-if="connectionCheck.format" class="settings-action-button" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站检查 Extended 模式</a>
+                  <a v-if="connectionCheck.status === 'success' && !savingCookie && !clearingCookie" class="settings-action-button" :href="sampleSearchHref">试一次搜索</a>
                 </div>
               </section>
               <section v-show="settingsCategory === 'appearance'" class="settings-category" aria-label="外观与主题设置">

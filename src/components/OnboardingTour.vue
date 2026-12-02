@@ -1,15 +1,15 @@
 <!--
   [INPUT]: 使用站点图标，并按步骤查找首页的 data-onboarding 锚点。
-  [OUTPUT]: 先展示欢迎卡，再展示蒙版引导，并报告教程关闭。
+  [OUTPUT]: 展示欢迎卡和蒙版引导，并提供进入连接配置的操作。
   [POS]: 首页首次访问和系统配置重看共用的教程窗口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'configure']);
 const steps = [
-  {anchor: 'connection', title: '先连接源站', description: '在电脑上登录要使用的源站，打开开发者工具的「网络」并刷新，复制该站请求头里的 Cookie 值。在「系统配置 → 站点与连接」选择对应站点，粘贴并保存即可开始搜索。'},
+  {anchor: 'connection', title: '先连接源站', description: '在电脑上登录要使用的源站，打开开发者工具的「网络」并刷新，复制该站请求头里的 Cookie 值。选择对应站点，粘贴并保存，Gallery Lens 会验证连接。'},
   {anchor: 'search', title: '搜索你感兴趣的画廊', description: '输入作品名、作者或标签，点击「开始搜索」。输入标签时可以直接点选搜索建议。'},
   {anchor: 'filters', title: '用筛选缩小范围', description: '打开「高级筛选」，可以设定页数、最低评分，或只查看有种子的画廊。设置后再次点击「开始搜索」。'},
   {anchor: 'results', title: '打开并阅读画廊', description: '切换缩略图或列表视图，点击结果标题打开详情。进入「沉浸式浏览」后，电脑用方向键翻页，手机轻点画面两侧。'},
@@ -90,11 +90,11 @@ function highlightStep() {
   schedulePosition();
 }
 
-function closeTour() {
+function closeTour(action = 'close') {
   dialog.value.close();
   window.scrollTo({...originalScroll, behavior: 'instant'});
   if (originalFocus?.isConnected) originalFocus.focus({preventScroll: true});
-  emit('close');
+  emit(action);
 }
 
 onMounted(() => {
@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <dialog ref="dialog" class="onboarding-dialog" aria-label="上手教程" @cancel.prevent="closeTour">
+    <dialog ref="dialog" class="onboarding-dialog" aria-label="上手教程" @cancel.prevent="closeTour()">
       <div v-if="spotlight" class="onboarding-spotlight" :style="spotlight" aria-hidden="true"></div>
       <div v-else class="onboarding-dim" aria-hidden="true"></div>
       <section ref="panel" class="onboarding-panel" :class="{'onboarding-panel--centered': !panelPosition, 'onboarding-panel--welcome': !step}" :style="panelPosition">
@@ -128,10 +128,11 @@ onBeforeUnmount(() => {
         <p id="onboarding-description">{{ step?.description ?? '用五步了解如何连接站点、搜索和阅读画廊。' }}</p>
         <div class="onboarding-actions">
           <button v-if="!step" type="button" class="primary-button" @click="stepIndex = 0">开始教程</button>
-          <button type="button" class="onboarding-skip" @click="closeTour">跳过教程</button>
+          <button type="button" class="onboarding-skip" @click="closeTour()">跳过教程</button>
+          <button v-if="stepIndex === 0" type="button" class="settings-action-button" @click="closeTour('configure')">去配置连接</button>
           <button v-if="stepIndex > 0" type="button" class="settings-action-button" @click="stepIndex--">上一步</button>
           <button v-if="step && stepIndex < steps.length - 1" type="button" class="primary-button" @click="stepIndex++">下一步</button>
-          <button v-if="stepIndex === steps.length - 1" type="button" class="primary-button" @click="closeTour">完成</button>
+          <button v-if="stepIndex === steps.length - 1" type="button" class="primary-button" @click="closeTour()">完成</button>
         </div>
       </section>
     </dialog>

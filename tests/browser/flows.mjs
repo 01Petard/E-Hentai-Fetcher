@@ -44,6 +44,7 @@ async function fixture(options, {seen = true, configured = true} = {}) {
   state.failedSearches = new Set();
   state.catalogFailures = new Set();
   state.catalogTotal = 6;
+  state.configured = configured;
   await context.addInitScript(({privacy, seen}) => {
     if (localStorage.getItem('gallery-lens.preferences')) return;
     localStorage.setItem('gallery-lens.preferences', JSON.stringify({privacyMode: privacy, immersiveSaveProgress: true, immersivePreload: false, onboardingSeen: seen}));
@@ -56,7 +57,11 @@ async function fixture(options, {seen = true, configured = true} = {}) {
       return json({sent: state.pushStatus === 200}, state.pushStatus);
     }
     if (url.origin === app) {
-      if (url.pathname === '/api/config') return json({configured});
+      if (url.pathname === '/api/config') return json({configured: state.configured});
+      if (url.pathname === '/api/config/cookie') {
+        state.configured = route.request().method() === 'PUT';
+        return json({configured: state.configured});
+      }
       if (url.pathname === '/api/tag-translations') return json({sha: 'synthetic', translations: {}, details: {}});
       if (url.pathname === '/api/gallery-posted') return json({items: []});
       if (url.pathname !== '/fetch') return route.continue();
@@ -312,6 +317,42 @@ try {
   assert.deepEqual(firstRun.state.errors, []);
   await firstRun.context.close();
   console.log('PASS welcome keyboard start, five tutorial steps, completion, reload, replay and Escape');
+
+  const setup = await fixture({viewport: {width: 1280, height: 800}}, {seen: false, configured: false});
+  const setupTour = setup.page.getByRole('dialog', {name: '上手教程'});
+  await setup.page.goto(app);
+  await setupTour.getByRole('button', {name: '开始教程'}).click();
+  await setupTour.getByRole('button', {name: '去配置连接'}).click();
+  const setupDialog = setup.page.getByRole('dialog', {name: /系统配置/});
+  const cookie = setupDialog.getByLabel('Cookie 请求头的值');
+  await cookie.waitFor();
+  assert.equal(await cookie.evaluate(input => input === document.activeElement), true);
+  await setupDialog.getByLabel('启用 EX（ExHentai）').check();
+  setup.state.mode = 'auth';
+  await cookie.fill('fixture_session=synthetic');
+  await setupDialog.getByRole('button', {name: '保存 Cookie', exact: true}).click();
+  await setupDialog.getByRole('alert').getByText(/ExHentai 会话验证失败/).waitFor();
+  assert.equal(await cookie.inputValue(), '');
+  assert.equal(setup.state.requests[0].hostname, 'exhentai.org');
+  const connectionTest = setupDialog.getByRole('button', {name: '测试当前站点'});
+  setup.state.mode = 'offline';
+  await connectionTest.click();
+  await setupDialog.getByRole('alert').getByText(/代理或源站连接失败/).waitFor();
+  setup.state.mode = 'format';
+  await connectionTest.click();
+  await setupDialog.getByRole('link', {name: '打开源站检查 Extended 模式'}).waitFor();
+  setup.state.mode = 'success';
+  await cookie.fill('fixture_session=synthetic');
+  await setupDialog.getByRole('button', {name: '保存 Cookie', exact: true}).click();
+  await setupDialog.getByText('ExHentai 连接成功，可以开始搜索。').waitFor();
+  await setupDialog.getByRole('link', {name: '试一次搜索'}).click();
+  await setup.page.getByRole('heading', {name: /搜索结果/}).waitFor();
+  await setup.page.locator('article.gallery-item').first().waitFor();
+  assert.equal(await setup.page.getByRole('combobox', {name: '搜索内容'}).inputValue(), 'landscape');
+  assert.ok(setup.state.requests.some(url => url.hostname === 'exhentai.org' && url.searchParams.get('f_search') === 'landscape'));
+  assert.deepEqual(setup.state.errors, []);
+  await setup.context.close();
+  console.log('PASS guided connection, save validation, error recovery and sample search');
 
   const small = await fixture({viewport: {width: 320, height: 568}, isMobile: true, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce'}, {seen: false, configured: false});
   const smallGuide = small.page.getByRole('dialog', {name: '上手教程'});

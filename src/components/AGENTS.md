@@ -10,7 +10,7 @@
 - `InboxNavLink.vue` 提供订阅中心入口、未查看画廊计数与筛选位置返回。
 - `LoadingIndicator.vue` 渲染加载动画。
 - `NtfySettings.vue` 在系统配置保存主题和凭据，并发送测试通知。
-- `OnboardingTour.vue` 展示欢迎卡，再用模态蒙版提供五步引导。
+- `OnboardingTour.vue` 展示五步引导的欢迎卡和蒙版，第一步可进入连接配置。
 - `PageMessage.vue` 在页面上方展示带可选操作的短时反馈。
 - `SearchSkeleton.vue` 按搜索结果布局渲染加载占位。
 - `SettingsSelect.vue` 提供系统配置和订阅中心的下拉选择，支持字符串、布尔值和数值。
