@@ -39,6 +39,8 @@ import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchColumnCo
 const {settingsOnly} = defineProps({settingsOnly: Boolean});
 
 const searchText = ref('');
+const similarOrigin = new URLSearchParams(location.search).get('from') === 'similar' && document.referrer.startsWith(`${location.origin}/gallery`);
+const goBackToGallery = () => window.history.back();
 const searchHandoff = ref(null);
 const handoffError = ref('');
 const quickLinks = ref([]);
@@ -1575,6 +1577,7 @@ onUnmounted(() => {
       <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
         <div ref="resultsHeading" class="results-heading" data-onboarding="results">
           <div>
+            <button v-if="similarOrigin" type="button" class="settings-action-button" @click="goBackToGallery">返回上一画廊</button>
             <div class="results-title-line">
               <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
             </div>

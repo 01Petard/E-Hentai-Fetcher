@@ -394,6 +394,10 @@ try {
   await product.page.waitForFunction(() => document.querySelector('button.quick-search-subscribe')?.disabled === false);
   assert.equal(product.state.requests.at(-1).hostname, 'exhentai.org');
   assert.equal(product.state.requests.at(-1).searchParams.get('f_search'), editedQuery);
+  await product.page.getByRole('button', {name: '返回上一画廊'}).click();
+  await product.page.waitForURL(/\/gallery/);
+  await product.page.goForward();
+  await product.page.waitForURL(/from=similar/);
   await product.page.getByRole('button', {name: '高级筛选'}).click();
   await product.page.getByLabel('只显示有种子的图库').check();
   await product.page.getByRole('button', {name: '开始搜索'}).click();
