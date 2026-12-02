@@ -6,6 +6,7 @@
 -->
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch} from 'vue';
+import {version as appVersion} from '../package.json';
 import {buildSearchUrl} from './lib/search.js';
 import {parseSearchHandoff} from './lib/searchHandoff.js';
 import {requestSearchPage} from './lib/searchConnection.js';
@@ -1719,7 +1720,7 @@ onUnmounted(() => {
   </div>
 
     <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragItem" @pointerup="stopItemDrag" @pointercancel="stopItemDrag" @close="onSettingsClose">
-      <div class="dialog-content"><div class="dialog-heading"><h2 id="settings-title">系统配置</h2><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
+      <div class="dialog-content"><div class="dialog-heading"><h2 id="settings-title">系统配置 <small class="settings-version">v{{ appVersion }}</small></h2><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
           <div class="settings-layout">
             <nav class="settings-navigation" aria-label="配置分类">
               <div class="settings-nav-search">
@@ -2001,6 +2002,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.settings-version { margin-left: 8px; color: var(--text-secondary); font-size: var(--fs-caption); font-weight: normal; }
 .similar-origin-badge { position: absolute; z-index: 3; right: 6px; bottom: 6px; padding: 2px 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text-primary); font-size: var(--fs-caption); }
 .compare-actions { position: fixed; z-index: 80; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px #0004; }
 .gallery-item.compare-selected { outline: 2px solid var(--text-accent); outline-offset: -2px; }
