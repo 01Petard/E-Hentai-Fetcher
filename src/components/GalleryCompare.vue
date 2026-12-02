@@ -65,6 +65,6 @@ function isShared(tag, group, index) {
 .compare-dialog { position: fixed; inset: 0; z-index: 1000; width: min(900px, 90vw); max-height: 85vh; overflow: auto; }
 .compare-dialog > p { padding: 1rem; }
 .compare-table { padding: 1rem; }
-mark { background: var(--surface-soft); color: var(--text-accent); border-radius: 4px; padding: 1px 3px; font-weight: bold; }
+mark { background: Highlight; color: HighlightText; border-radius: 4px; padding: 1px 3px; font-weight: bold; }
 .compare-table > div { display: grid; grid-template-columns: 80px repeat(2, minmax(0, 1fr)); gap: 1rem; padding: .8rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 </style>

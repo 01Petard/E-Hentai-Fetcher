@@ -118,7 +118,7 @@
     --radius-round: 50%;
     --radius-pill: 0;
     --hairline: 1px;
-    --page-max: 1240px;
+    --page-max: 100%;
     --page-gutter: 24px;
     --control-xs: 24px;
     --control-sm: 32px;
@@ -290,7 +290,6 @@ body { font-size: var(--fs-body); }
     .liquid-background { display: none; }
 }
 
-::selection { background: var(--selection-bg); color: var(--text-primary); }
 input, textarea { caret-color: var(--text-accent); }
 input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
 

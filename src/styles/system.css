@@ -638,16 +638,28 @@ select:focus-visible {
     padding: clamp(8px, 5cqw, var(--space-3));
 }
 
-/* 分类与星级允许换行，否则窄卡会被星级撑出边界。 */
-.gallery.thumbnail .item-main {
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-2);
+/* 缩略图的类型和收藏固定在封面两角。 */
+.gallery.thumbnail .gallery-item > .item-main {
+    height: 0;
+    margin: 0;
+    padding: 0;
+    flex: none;
+    overflow: visible;
 }
 
 .gallery.thumbnail .item-main .category {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 2;
+    max-width: calc(100% - 44px);
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.gallery.thumbnail .item-main .rating-stars {
+    display: none;
 }
 
 .gallery.thumbnail .gallery-item,
@@ -828,7 +840,25 @@ select:focus-visible {
     }
 }
 
-/* ≤185px：星级与图标让位，收藏浮到封面右上角；分类与一行元信息保留。 */
+.gallery.thumbnail .gallery-favorite {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: var(--paper-0);
+    color: var(--ink-500);
+}
+
+.gallery.thumbnail .gallery-favorite[aria-pressed='true'] {
+    border-color: var(--ink-900);
+    color: var(--ink-900);
+}
+
+/* ≤185px：星级与图标让位，分类与一行元信息保留。 */
 @container (max-width: 185px) {
     .gallery.thumbnail .item-title {
         font-size: var(--fs-body);
@@ -836,30 +866,11 @@ select:focus-visible {
 
     .gallery.thumbnail .gallery-item > .item-main {
         flex-wrap: nowrap;
-        margin-top: auto;
-        margin-bottom: var(--space-1);
+        margin: 0;
     }
 
     .gallery.thumbnail .item-main .rating-stars {
         display: none;
-    }
-
-    .gallery.thumbnail .gallery-favorite {
-        position: absolute;
-        top: 6px;
-        right: 6px;
-        z-index: 2;
-        min-width: 26px;
-        min-height: 26px;
-        padding: 0;
-        border: 1px solid var(--border);
-        background: var(--paper-0);
-        color: var(--ink-500);
-    }
-
-    .gallery.thumbnail .gallery-favorite[aria-pressed='true'] {
-        border-color: var(--ink-900);
-        color: var(--ink-900);
     }
 
     .gallery.thumbnail .gallery-item > .item-details {
@@ -887,7 +898,7 @@ select:focus-visible {
     }
 }
 
-/* ≤124px（内容盒，约合卡片外宽 126px）：分类、星级、日期、种子全部收起，
+/* ≤124px（内容盒，约合卡片外宽 126px）：日期和种子收起，
    卡片退化为「封面 + 标题 + 页数」。10 列桌面或三列小屏会进入这一级。 */
 @container (max-width: 124px) {
     /* 次要信息收起后，把腾出的高度还给标题：多显示一行，页数仍贴底对齐。 */
@@ -906,10 +917,6 @@ select:focus-visible {
         padding: 0;
         flex: none;
         overflow: visible;
-    }
-
-    .gallery.thumbnail .item-main .category {
-        display: none;
     }
 
     .gallery.thumbnail .gallery-item > .item-details {
@@ -1229,6 +1236,19 @@ dialog.settings-dialog::backdrop {
     background: transparent;
     color: var(--ink-700);
 }
+
+/* 画廊类型使用固定颜色，跨主题保持一致。 */
+.category[data-category] { background: #626b73; border-color: transparent; color: #fff; }
+.category[data-category="Doujinshi" i] { background: #b83d42; }
+.category[data-category="Manga" i] { background: #ad6500; }
+.category[data-category="Artist CG" i] { background: #817400; }
+.category[data-category="Game CG" i] { background: #25812f; }
+.category[data-category="Western" i] { background: #20834d; }
+.category[data-category="Non-H" i] { background: #007e8d; }
+.category[data-category="Image Set" i] { background: #405ac0; }
+.category[data-category="Cosplay" i] { background: #813ab3; }
+.category[data-category="Asian Porn" i] { background: #a94491; }
+.category[data-category="Misc" i] { background: #626b73; }
 
 .detail-cover {
     border: 1px solid var(--border);

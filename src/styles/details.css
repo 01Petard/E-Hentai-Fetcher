@@ -255,7 +255,7 @@
 
 /* 与画廊页共用同一套容器宽度与顶距，跨页切换时内容不会横向跳动。 */
 .image-page .detail-main {
-    width: min(1260px, calc(100% - 36px));
+    width: calc(100% - var(--page-gutter) * 2);
     max-width: none;
     padding: var(--space-3) 0 60px
 }
@@ -1970,7 +1970,7 @@
 
 /* Gallery overview and catalog. Keep reader styles separate. */
 .gallery-page .detail-main {
-    width: min(1260px, calc(100% - 36px));
+    width: calc(100% - var(--page-gutter) * 2);
     max-width: none;
     padding: var(--space-3) 0 60px
 }

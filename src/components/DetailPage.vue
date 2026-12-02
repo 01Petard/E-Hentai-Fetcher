@@ -657,7 +657,7 @@ onUnmounted(() => {
           <div class="detail-overview-heading">
             <template v-if="data">
             <div class="immersive-entry-wrap"><button type="button" class="immersive-entry" @click="immersiveOpen = true"><UiIcon name="book" :size="20"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} / ${data.totalImages} 页` : '沉浸式浏览' }}<UiIcon name="next" :size="17"/></button></div>
-            <div class="detail-title-row"><span class="category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span><span v-if="data.rating" class="detail-rating">★ {{
+            <div class="detail-title-row"><span class="category" :data-category="data.category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span><span v-if="data.rating" class="detail-rating">★ {{
                 data.rating
               }}</span>
               <a v-if="source" class="detail-source-link" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="14"/>原站页面</a>

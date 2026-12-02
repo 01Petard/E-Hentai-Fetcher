@@ -1352,11 +1352,6 @@ main {
     font-size: var(--fs-caption);
 }
 
-::selection {
-    background: var(--surface-selected, #d5e9da);
-    color: var(--text-primary, #243d2f);
-}
-
 :root {
     scrollbar-color: var(--scrollbar, #afc6b3) var(--page-bg, #f5f5f1);
 }
@@ -2086,7 +2081,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 }
 
 .app-shell > main {
-    width: min(1260px, calc(100% - 48px));
+    width: calc(100% - var(--page-gutter) * 2);
     padding-inline: 0
 }
 
@@ -2272,7 +2267,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 
 .gallery.minimal {
     display: grid;
-    grid-template-columns: minmax(80px, .7fr) minmax(95px, .85fr) minmax(150px, 1.2fr) minmax(0, 7fr) minmax(70px, .7fr);
+    grid-template-columns: minmax(110px, .7fr) minmax(95px, .85fr) minmax(150px, 1.2fr) minmax(0, 7fr) minmax(70px, .7fr);
     column-gap: 0;
     overflow: hidden;
     border: 1px solid var(--border, #dfe7df);
@@ -2283,7 +2278,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 .gallery.minimal .minimal-header, .gallery.minimal .gallery-item {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: minmax(80px, .7fr) minmax(95px, .85fr) minmax(150px, 1.2fr) minmax(0, 7fr) minmax(70px, .7fr);
+    grid-template-columns: minmax(110px, .7fr) minmax(95px, .85fr) minmax(150px, 1.2fr) minmax(0, 7fr) minmax(70px, .7fr);
     align-items: center;
 }
 
@@ -2921,7 +2916,7 @@ dialog.settings-dialog:not([open]) {
 }
 .settings-debug-entry, .quick-link-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-body .subscription-inbox { width: min(1160px, calc(100% - 48px)); }
+body .subscription-inbox { width: calc(100% - var(--page-gutter) * 2); }
 body .inbox-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-7); align-items: start; margin-top: var(--space-6); }
 body .inbox-entries li.inbox-unread { border-inline-start: 3px solid var(--semantic-new); background: var(--paper-0); }
 body .subscription-list li { border-bottom: 1px solid var(--border); }
