@@ -3157,7 +3157,3 @@ dialog.settings-dialog::backdrop {
     }
 
 }
-
-.result-search-terms { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; color: var(--text-secondary); }
-.result-search-terms button { border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; color: var(--text-primary); background: var(--surface); cursor: pointer; }
-.result-search-terms button:disabled { opacity: .5; cursor: wait; }

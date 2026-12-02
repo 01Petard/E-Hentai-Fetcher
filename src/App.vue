@@ -1183,19 +1183,6 @@ function isPageReload() {
   } catch { return false; }
 }
 
-const resultSearchTerms = computed(() => {
-  try {
-    const query = new URL(requestUrl.value).searchParams.get('f_search') || '';
-    return [...query.matchAll(/(?:[^\s"]+|"[^"]*")+/g)].map(match => ({text: match[0], start: match.index, end: match.index + match[0].length}));
-  } catch { return []; }
-});
-
-function removeResultSearchTerm(term) {
-  const query = new URL(requestUrl.value).searchParams.get('f_search') || '';
-  searchText.value = `${query.slice(0, term.start)} ${query.slice(term.end)}`.trim();
-  submitSearch();
-}
-
 function submitSearch() {
   pendingHandoffText = pendingHandoffMessage = false;
   inputError.value = '';
@@ -1604,11 +1591,6 @@ onUnmounted(() => {
               <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="view = 'minimal'"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
           </div>
         </div>
-        <div v-if="result && resultSearchTerms.length" class="result-search-terms" aria-label="当前搜索条件">
-          <span>当前条件</span>
-          <button v-for="term in resultSearchTerms" :key="term.start" type="button" :disabled="loading" :aria-label="`移除条件 ${term.text}`" @click="removeResultSearchTerm(term)">{{ term.text }} <span aria-hidden="true">×</span></button>
-          <span v-if="result.items.length < 5">结果较少，可移除条件扩大范围</span>
-        </div>
         <div v-if="pagePosition" class="page-position" role="group" :aria-label="`浏览进度约 ${pagePosition.start}% 到 ${pagePosition.end}%`">
           <span class="page-position-label">浏览进度 <strong>{{ pagePosition.start }}%–{{ pagePosition.end }}%</strong></span>
           <div class="page-position-track" role="progressbar" :aria-valuenow="pagePosition.end" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="`约 ${pagePosition.start}% 到 ${pagePosition.end}%`" aria-label="浏览进度"><span :style="{ left: `${pagePosition.start}%`, width: `${pagePosition.end - pagePosition.start}%` }"></span></div>
@@ -1624,7 +1606,7 @@ onUnmounted(() => {
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
             <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :data-gallery="item.url">
               <template v-if="view === 'minimal'">
-                <div class="minimal-category"><span class="category">{{ item.category }}</span></div>
+                <div class="minimal-category"><span class="category" :data-category="item.category">{{ item.category }}</span></div>
                 <time :datetime="item.published.replace(' ', 'T')" :title="item.published" class="minimal-date">{{ relativePublished(item.published) }}</time>
                 <div class="minimal-meta"><span v-if="item.ratingPosition" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"
                                                 aria-label="站点星级" class="rating-stars"
@@ -1653,7 +1635,7 @@ onUnmounted(() => {
                 <span v-else class="missing-image"><UiIcon name="image" :size="24" /> 无封面</span>
               </a>
               <h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
-              <div class="item-main"><span class="category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
+              <div class="item-main"><span class="category" :data-category="item.category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
                 <div class="item-details">
                   <time :datetime="item.published.replace(' ', 'T')" :title="item.published">
                     <UiIcon :size="14" name="calendar"/>
