@@ -5,7 +5,7 @@
     "format": "gallery-lens.configuration",
     "version": 1,
     "preferences": {
-      "searchPageSize": 25,
+      "searchPageSize": 50,
       "searchColumns": 7,
       "searchAutoLoad": true,
       "translateTags": true,
@@ -22,7 +22,7 @@
       "immersiveImageSnap": true,
       "loadingStyle": "progress",
       "theme": "system",
-      "palette": "electric-dream",
+      "palette": "cotton-candy",
       "ambientStrength": 45,
       "useEx": false,
       "privacyMode": false,
@@ -181,5 +181,5 @@
       }
     ]
   },
-  "exportedAt": "2026-12-01T12:12:20.533Z"
+  "exportedAt": "2026-12-02T11:13:36.921Z"
 }
