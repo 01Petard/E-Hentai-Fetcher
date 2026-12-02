@@ -410,6 +410,7 @@ try {
   await product.page.waitForFunction(() => document.querySelector('button.quick-search-subscribe')?.disabled === false);
   assert.equal(product.state.requests.at(-1).hostname, 'exhentai.org');
   assert.equal(product.state.requests.at(-1).searchParams.get('f_search'), editedQuery);
+  await product.page.locator('article.gallery-item').filter({hasText: 'Fixture 8'}).getByText('当前画廊').waitFor();
   await product.page.getByRole('button', {name: '返回上一画廊'}).click();
   await product.page.waitForURL(/\/gallery/);
   await product.page.goForward();

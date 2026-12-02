@@ -49,6 +49,8 @@ function toggleComparison(item, event) {
 }
 const searchText = ref('');
 const similarOrigin = new URLSearchParams(location.search).get('from') === 'similar' && document.referrer.startsWith(`${location.origin}/gallery`);
+const similarGallery = (() => { try { const url = libraryGalleryUrl(new URLSearchParams(location.search).get('originGallery') || ''); return url ? new URL(url).pathname : ''; } catch { return ''; } })();
+function isSimilarOrigin(item) { try { return similarGallery && new URL(item.url).pathname === similarGallery; } catch { return false; } }
 const goBackToGallery = () => window.history.back();
 const searchHandoff = ref(null);
 const handoffError = ref('');
@@ -1630,6 +1632,7 @@ onUnmounted(() => {
           <div v-else ref="resultsList" class="gallery" :class="view" :style="view === 'thumbnail' ? { '--thumb-columns': preferences.searchColumns } : undefined">
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
             <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :class="{'compare-selected': comparisonItems.some(entry => entry.url === item.url)}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
+              <span v-if="isSimilarOrigin(item)" class="similar-origin-badge">当前画廊</span>
               <template v-if="view === 'minimal'">
                 <div class="minimal-category"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span></div>
                 <time :datetime="item.published.replace(' ', 'T')" :title="item.published" class="minimal-date">{{ relativePublished(item.published) }}</time>
@@ -1998,6 +2001,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.similar-origin-badge { position: absolute; z-index: 3; right: 6px; bottom: 6px; padding: 2px 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text-primary); font-size: var(--fs-caption); }
 .compare-actions { position: fixed; z-index: 80; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px #0004; }
 .gallery-item.compare-selected { outline: 2px solid var(--text-accent); outline-offset: -2px; }
 .compare-actions button, .compare-select { border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); padding: 5px 10px; cursor: pointer; }

@@ -193,7 +193,7 @@ function configureSimilarSearch() {
 function searchSimilarGalleries() {
   try {
     const url = buildSearchUrl(similarQuery.value, defaultSearchDisplay.filters, detailOrigin.value === sourceOrigin(true));
-    location.assign(`/?${new URLSearchParams({url, from: 'similar'})}`);
+    location.assign(`/?${new URLSearchParams({url, from: 'similar', originGallery: source.value})}`);
   } catch (error) { similarError.value = error.message; }
 }
 
