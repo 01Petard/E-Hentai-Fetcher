@@ -546,7 +546,7 @@ watch(preferences, value => {
 function saveSearchSession() {
   if (!searchSessionReady) return;
   try {
-    sessionStorage.setItem(searchSessionKey, JSON.stringify({
+    const session = {
       searchText: searchText.value,
       filters: { ...filters },
       view: view.value,
@@ -556,7 +556,9 @@ function saveSearchSession() {
       pageDirection: pageDirection.value,
       searchPageSize: preferences.searchPageSize,
       handoffUrl: searchHandoff.value?.url,
-    }));
+    };
+    sessionStorage.setItem(searchSessionKey, JSON.stringify(session));
+    history.replaceState({...history.state, gallerySearchSession: session}, '');
   } catch { /* Search remains usable when session storage is unavailable. */ }
 }
 
@@ -564,12 +566,14 @@ function leaveSearchResult(event, item) {
   if (!item.url || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   saveSearchSession();
   try {
-    const saved = saveSearchReturn(sessionStorage, {
+    const snapshot = {
       scope: localStorage.getItem(galleryCacheScopeKey), requestUrl: requestUrl.value,
       result: result.value, firstPageIndex: firstPageIndex.value, appended: appended.value,
       visited: visitedSearchPages, anchor: item.url,
       offset: event.currentTarget.closest('article').getBoundingClientRect().top,
-    });
+    };
+    const saved = saveSearchReturn(sessionStorage, snapshot);
+    history.replaceState({...history.state, gallerySearchReturn: JSON.parse(JSON.stringify(snapshot))}, '');
     if (saved) history.scrollRestoration = 'manual';
   } catch { /* The link remains usable when browser storage is disabled. */ }
 }
@@ -1317,7 +1321,7 @@ onMounted(async () => {
     try { sessionStorage.removeItem(searchSessionKey); } catch { /* The reload still starts from the site home. */ }
   }
   try {
-    const saved = pageReload ? null : JSON.parse(sessionStorage.getItem(searchSessionKey));
+    const saved = pageReload ? null : (history.state?.gallerySearchSession || JSON.parse(sessionStorage.getItem(searchSessionKey)));
     if (saved && typeof saved === 'object') {
       if (typeof saved.searchText === 'string') searchText.value = saved.searchText;
       if (['thumbnail', 'extended', 'minimal'].includes(saved.view)) view.value = saved.view;
@@ -1375,7 +1379,11 @@ onMounted(async () => {
   let searchReturn = null;
   const resumeTransfer = returningToSearch && linkedSearch && requestUrl.value && searchHandoff.value?.url === linkedSearch.url;
   if (returningToSearch && (!linkedSource || resumeTransfer) && savedSearchPageSize === preferences.searchPageSize) {
-    try { searchReturn = readSearchReturn(sessionStorage, localStorage.getItem(galleryCacheScopeKey), requestUrl.value); }
+    try {
+      const scope = localStorage.getItem(galleryCacheScopeKey);
+      const snapshot = history.state?.gallerySearchReturn;
+      searchReturn = snapshot?.scope === scope && snapshot.requestUrl === requestUrl.value ? snapshot : readSearchReturn(sessionStorage, scope, requestUrl.value);
+    }
     catch { /* Resume the last page when storage is unavailable. */ }
   }
   if (linkedSearch && !resumeTransfer) {
@@ -1623,7 +1631,7 @@ onUnmounted(() => {
             <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :data-gallery="item.url">
               <button v-if="item.url" type="button" class="compare-select" :aria-label="`选择对比：${item.title}`" :aria-pressed="comparisonItems.some(entry => entry.url === item.url)" :disabled="comparisonItems.length >= 2 && !comparisonItems.some(entry => entry.url === item.url)" @click="toggleComparison(item)">{{ comparisonItems.some(entry => entry.url === item.url) ? '已选择' : '对比' }}</button>
               <template v-if="view === 'minimal'">
-                <div class="minimal-category"><span class="category" :data-category="item.category">{{ item.category }}</span></div>
+                <div class="minimal-category"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span></div>
                 <time :datetime="item.published.replace(' ', 'T')" :title="item.published" class="minimal-date">{{ relativePublished(item.published) }}</time>
                 <div class="minimal-meta"><span v-if="item.ratingPosition" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"
                                                 aria-label="站点星级" class="rating-stars"
@@ -1652,7 +1660,7 @@ onUnmounted(() => {
                 <span v-else class="missing-image"><UiIcon name="image" :size="24" /> 无封面</span>
               </a>
               <h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
-              <div class="item-main"><span class="category" :data-category="item.category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
+              <div class="item-main"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
                 <div class="item-details">
                   <time :datetime="item.published.replace(' ', 'T')" :title="item.published">
                     <UiIcon :size="14" name="calendar"/>

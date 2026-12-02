@@ -65,6 +65,12 @@ const downloadError = ref('');
 const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
 const originParams = new URLSearchParams(location.search);
 const fromSearch = originParams.get('from') === 'search';
+function returnToSearch(event) {
+  if (document.referrer.startsWith(`${location.origin}/`) && history.length > 1) {
+    event.preventDefault();
+    history.back();
+  }
+}
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
 const inboxContext = fromInbox ? `&from=subscriptions&subscriptionView=${subscriptionView(originParams.get('subscriptionView') ?? originParams.get('inboxView'))}&subscriptionSource=${encodeURIComponent(originParams.get('subscriptionSource') || '')}` : '';
 let inboxEntryOpened = false;
@@ -618,7 +624,7 @@ onUnmounted(() => {
   <div class="detail-shell" :class="kind === 'gallery' ? 'gallery-page' : 'image-page'">
     <header class="site-header source-navigation-header"><a class="brand" href="/" aria-label="Gallery Lens，返回主页"><span class="brand-mark" aria-hidden="true"></span><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
       <nav class="header-actions" aria-label="页面导航">
-        <a v-if="fromSearch" href="/?return=1"><UiIcon name="previous" :size="15"/> 返回搜索</a>
+        <a v-if="fromSearch" href="/?return=1" @click="returnToSearch"><UiIcon name="previous" :size="15"/> 返回搜索</a>
         <a href="/"><UiIcon name="home" :size="15"/> 主页</a>
         <a :href="`${detailOrigin}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
         <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>

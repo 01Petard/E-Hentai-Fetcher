@@ -406,6 +406,13 @@ try {
   await product.page.waitForURL(/\/gallery/);
   await product.page.goForward();
   await product.page.waitForURL(/from=similar/);
+  await product.page.getByRole('link', {name: 'Fixture 1', exact: true}).first().click();
+  await product.page.getByRole('button', {name: '找相似画廊'}).click();
+  await product.page.getByRole('dialog', {name: '找相似画廊'}).getByRole('button', {name: '搜索相似画廊'}).click();
+  await product.page.getByRole('button', {name: '返回上一画廊'}).click();
+  await product.page.getByRole('link', {name: '返回搜索'}).click();
+  await product.page.waitForURL(/from=similar/);
+  assert.equal(await product.page.locator('#search-input').inputValue(), editedQuery);
   await product.page.getByRole('button', {name: '高级筛选'}).click();
   await product.page.getByLabel('只显示有种子的图库').check();
   await product.page.getByRole('button', {name: '开始搜索'}).click();
