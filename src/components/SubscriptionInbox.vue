@@ -35,7 +35,14 @@ const composerPanel = ref(null);
 const composerMethod = ref('url');
 const subscriptionInput = ref(null);
 const latestUnread = computed(() => sourceEntries.value.findLast(item => !item.read));
-const visibleEntries = computed(() => sourceEntries.value.filter(item => view.value === 'all' || (view.value === 'unseen' ? !item.read : item.later)).reverse());
+const filterDate = ref('');
+const filterTag = ref('');
+const visibleEntries = computed(() => sourceEntries.value.filter(item => {
+  if (!(view.value === 'all' || (view.value === 'unseen' ? !item.read : item.later))) return false;
+  if (filterDate.value && new Date(item.receivedAt).getTime() < new Date(`${filterDate.value}T00:00:00`).getTime()) return false;
+  const tag = filterTag.value.trim().toLocaleLowerCase();
+  return !tag || (item.tags || []).some(value => value.toLocaleLowerCase().includes(tag));
+}).reverse());
 const urlInput = ref('');
 const inputError = ref('');
 const messages = ref(null);
@@ -309,6 +316,13 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <div class="inbox-extra-filters">
+            <label>获取时间从 <input v-model="filterDate" type="date" /></label>
+            <label>标签 <input v-model="filterTag" type="search" placeholder="输入标签" /></label>
+            <button v-if="filterDate || filterTag" type="button" class="inbox-text-button" @click="filterDate = ''; filterTag = ''">清除筛选</button>
+            <small v-if="filterTag">仅匹配源站结果中提供的标签</small>
+          </div>
+
           <section v-show="composerOpen" id="inbox-composer" ref="composerPanel" class="inbox-composer" tabindex="-1" aria-labelledby="inbox-composer-title">
             <div class="inbox-composer-heading">
               <h3 id="inbox-composer-title">{{ inbox.subscriptions.length ? '添加订阅' : '添加第一条订阅' }}</h3>
@@ -346,7 +360,7 @@ onUnmounted(() => {
                   <time :datetime="new Date(item.receivedAt).toISOString()">{{ dateFormat.format(item.receivedAt) }}</time>
                 </div>
                 <a class="inbox-entry-title" :href="galleryHref(item)">{{ item.title }}</a>
-                <small v-if="item.sources.some(url => subscriptionLabels.has(url))">{{ item.sources.map(url => subscriptionLabels.get(url)).filter(Boolean).join(' · ') }}</small>
+                <small v-if="item.sources.some(url => subscriptionLabels.has(url))">来源：{{ item.sources.map(url => subscriptionLabels.get(url)).filter(Boolean).join(' · ') }}</small>
               </div>
               <div class="inbox-entry-actions">
                 <button v-if="!item.read" type="button" class="inbox-text-button" @click="changeEntries(item.id, 'read')"><UiIcon name="check" :size="15" />标为已查看</button>
@@ -355,11 +369,12 @@ onUnmounted(() => {
               </div>
             </li>
           </ul>
-          <div v-else-if="!composerOpen || view !== 'all'" class="inbox-empty">
+          <div v-else-if="filterDate || filterTag || !composerOpen || view !== 'all'" class="inbox-empty">
             <span class="inbox-empty-icon"><UiIcon :name="view === 'later' ? 'bookmark' : 'image'" :size="22" /></span>
             <div>
               <h3>{{ view === 'unseen' ? '暂无未查看的画廊' : view === 'later' ? '暂无稍后看的画廊' : '暂无新增画廊' }}</h3>
-              <p v-if="view === 'later'">在画廊更新中选择「稍后看」</p>
+              <p v-if="filterDate || filterTag">没有符合筛选条件的更新</p>
+              <p v-else-if="view === 'later'">在画廊更新中选择「稍后看」</p>
               <p v-else-if="view === 'all'">{{ inbox.subscriptions.length ? '刷新订阅后，新发现的画廊会出现在这里' : '新建一条订阅，开始跟踪画廊更新' }}</p>
             </div>
           </div>
@@ -462,6 +477,9 @@ onUnmounted(() => {
   margin-top: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
+.inbox-extra-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+.inbox-extra-filters label { display: flex; align-items: center; gap: 8px; }
+.inbox-extra-filters input { min-width: 0; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
 .inbox-filters { display: flex; align-items: stretch; gap: 19px; }
 .inbox-filters button, .inbox-text-button {
   display: inline-flex;

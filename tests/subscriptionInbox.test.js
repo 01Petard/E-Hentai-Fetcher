@@ -92,3 +92,16 @@ test('ntfy receives one summary without gallery content and distinguishes auth a
   await assert.rejects(publishNtfy(settings, {count: 0, click}, async () => ({status: 429})), /限流/);
   assert.throws(() => validateNtfySettings({...settings, topic: '../another'}), /主题须为/);
 });
+
+
+test('扫描顺序与既有基准不影响更新的多订阅来源', () => {
+  const seeded = applySubscriptionScans(addSubscriptions(empty(), [first, second]), new Map([[first, batch(gallery(3))], [second, batch()]]), 10).inbox;
+  const result = applySubscriptionScans(seeded, new Map([[first, batch(gallery(3))], [second, batch(gallery(3))]]), 20);
+  assert.equal(result.added, 1);
+  assert.deepEqual(new Set(result.inbox.entries[0].sources), new Set([first, second]));
+});
+
+ test('扫描保留搜索结果提供的标签', async () => {
+  const result = await scanSubscription(first, async () => ({items: [{...gallery(8), tagGroups: [{values: [{original: 'landscape'}]}]}], pages: {next: null}}));
+  assert.deepEqual(result.galleries[0].tags, ['landscape']);
+});

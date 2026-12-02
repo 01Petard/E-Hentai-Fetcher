@@ -540,6 +540,13 @@ try {
   await refresh.click();
   await monitoring.page.getByText('新增摘要已发送').waitFor();
   const entry = inbox.locator('.inbox-entries li').filter({hasText: 'Fixture 99'});
+  await inbox.getByLabel('获取时间从').fill('2999-01-01');
+  await inbox.getByText('没有符合筛选条件的更新').waitFor();
+  await inbox.getByRole('button', {name: '清除筛选'}).click();
+  await entry.waitFor();
+  await inbox.getByLabel('标签', {exact: true}).fill('missing-tag');
+  await inbox.getByText('没有符合筛选条件的更新').waitFor();
+  await inbox.getByRole('button', {name: '清除筛选'}).click();
   assert.equal(await entry.count(), 1);
   assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
   await entry.getByRole('button', {name: '稍后看', exact: true}).click();

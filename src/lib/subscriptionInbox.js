@@ -92,7 +92,10 @@ export async function scanSubscription(url, requestPage, limit = monitorPageLimi
       const source = libraryGalleryUrl(item.url);
       if (!source) continue;
       const path = new URL(source).pathname;
-      if (!galleries.has(path)) galleries.set(path, {id: path, title: item.title, url: source});
+      if (!galleries.has(path)) {
+        const tags = (item.tagGroups || []).flatMap(group => group.values.map(tag => tag.original).filter(Boolean));
+        galleries.set(path, {...(tags.length ? {tags} : {}), id: path, title: item.title, url: source});
+      }
     }
     next = page.pages.next;
     if (next && subscriptionUrl(next) !== criteria) throw new Error('源站分页地址改变了订阅条件');
@@ -138,5 +141,18 @@ export function applySubscriptionScans(inbox, scans, now) {
     }
     return {...subscription, checkedAt: now, known: [...known], limited: scan.limited};
   });
+  // 扫描顺序和基准状态不应影响已有更新的命中来源。
+  for (const subscription of subscriptions) {
+    const scan = scans.get(subscription.url);
+    if (!scan || subscription.paused) continue;
+    for (const item of scan.galleries) {
+      const current = entries.get(item.id);
+      if (current) {
+        const sources = current.sources.includes(subscription.url) ? current.sources : [...current.sources, subscription.url];
+        const tags = item.tags?.length ? [...new Set([...(current.tags || []), ...item.tags])] : current.tags;
+        entries.set(item.id, {...current, sources, ...(tags ? {tags} : {})});
+      }
+    }
+  }
   return {inbox: {...inbox, subscriptions, entries: [...entries.values()]}, added};
 }
