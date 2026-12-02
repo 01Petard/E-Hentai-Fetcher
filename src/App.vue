@@ -13,6 +13,7 @@ import {browserSearchResultsLoader, firstSearchPage, loadSearchPage} from './lib
 import {readSearchReturn, saveSearchReturn} from './lib/searchReturn.js';
 import {buildTagSearchIndex} from './lib/tagSearchIndex.js';
 import SearchSkeleton from './components/SearchSkeleton.vue';
+import GalleryCompare from './components/GalleryCompare.vue';
 import {localGalleryUrl} from './lib/parseDetails.js';
 import {galleryCacheScopeKey, invalidateGalleryDetails} from './lib/galleryDetails.js';
 import {readTagCache, refreshTagTranslations} from './lib/tagTranslations.js';
@@ -38,6 +39,13 @@ import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchColumnCo
 
 const {settingsOnly} = defineProps({settingsOnly: Boolean});
 
+const comparisonItems = ref([]);
+const comparisonOpen = ref(false);
+function toggleComparison(item) {
+  const selected = comparisonItems.value.some(entry => entry.url === item.url);
+  if (selected) comparisonItems.value = comparisonItems.value.filter(entry => entry.url !== item.url);
+  else if (comparisonItems.value.length < 2) comparisonItems.value = [...comparisonItems.value, item];
+}
 const searchText = ref('');
 const similarOrigin = new URLSearchParams(location.search).get('from') === 'similar' && document.referrer.startsWith(`${location.origin}/gallery`);
 const goBackToGallery = () => window.history.back();
@@ -1575,6 +1583,11 @@ onUnmounted(() => {
       </section>
 
       <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
+        <div v-if="comparisonItems.length" class="compare-actions">
+          <span>已选择 {{ comparisonItems.length }} / 2 个画廊</span>
+          <button type="button" :disabled="comparisonItems.length !== 2" @click="comparisonOpen = true">对比画廊</button>
+          <button type="button" @click="comparisonItems = []">清除选择</button>
+        </div>
         <div ref="resultsHeading" class="results-heading" data-onboarding="results">
           <div>
             <button v-if="similarOrigin" type="button" class="settings-action-button" @click="goBackToGallery">返回上一画廊</button>
@@ -1608,6 +1621,7 @@ onUnmounted(() => {
           <div v-else ref="resultsList" class="gallery" :class="view" :style="view === 'thumbnail' ? { '--thumb-columns': preferences.searchColumns } : undefined">
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
             <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :data-gallery="item.url">
+              <button v-if="item.url" type="button" class="compare-select" :aria-label="`选择对比：${item.title}`" :aria-pressed="comparisonItems.some(entry => entry.url === item.url)" :disabled="comparisonItems.length >= 2 && !comparisonItems.some(entry => entry.url === item.url)" @click="toggleComparison(item)">{{ comparisonItems.some(entry => entry.url === item.url) ? '已选择' : '对比' }}</button>
               <template v-if="view === 'minimal'">
                 <div class="minimal-category"><span class="category" :data-category="item.category">{{ item.category }}</span></div>
                 <time :datetime="item.published.replace(' ', 'T')" :title="item.published" class="minimal-date">{{ relativePublished(item.published) }}</time>
@@ -1668,6 +1682,7 @@ onUnmounted(() => {
         </template>
       </section>
     </main>
+    <GalleryCompare v-if="comparisonOpen" :items="comparisonItems" @close="comparisonOpen = false" />
 
     <Teleport to="body">
       <aside v-if="tagPopover" ref="tagPopoverElement" class="tag-detail-popover" :style="tagPopover.style" :aria-label="`${tagPopover.key} 标签详情`">
@@ -1973,3 +1988,10 @@ onUnmounted(() => {
       </div>
     </dialog>
 </template>
+
+<style scoped>
+.compare-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.compare-actions button, .compare-select { border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); padding: 5px 10px; cursor: pointer; }
+.compare-actions button:disabled, .compare-select:disabled { opacity: .5; cursor: default; }
+.compare-select[aria-pressed='true'] { color: var(--text-accent); border-color: currentColor; }
+</style>

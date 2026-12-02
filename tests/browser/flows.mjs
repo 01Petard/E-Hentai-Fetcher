@@ -106,6 +106,14 @@ try {
   await page.getByRole('button', {name: '高级筛选'}).click();
   await page.getByLabel('只显示有种子的图库').check();
   await page.getByRole('button', {name: '开始搜索'}).click();
+  await page.getByRole('button', {name: '选择对比：Fixture 1', exact: true}).click();
+  await page.getByRole('button', {name: '选择对比：Fixture 2', exact: true}).click();
+  await page.getByRole('button', {name: '对比画廊', exact: true}).click();
+  const comparison = page.getByRole('dialog', {name: '画廊对比'});
+  await comparison.getByRole('table', {name: '画廊标签对比'}).waitFor();
+  assert.equal(await comparison.getByText('fixture artist').count(), 2);
+  await comparison.getByRole('button', {name: '关闭对比'}).click();
+  await page.getByRole('button', {name: '清除选择'}).click();
   const quickNavigation = page.getByRole('navigation', {name: '快速导航'});
   const saveSearch = quickNavigation.getByRole('button', {name: '保存搜索链接'});
   await quickNavigation.locator('button.quick-search-save:enabled').filter({hasText: '保存搜索链接'}).waitFor();

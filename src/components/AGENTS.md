@@ -4,6 +4,7 @@
 
 - `CatalogImagePreview.vue` 显示目录图片的悬浮预览。
 - `DetailPage.vue` 按传入站点打开画廊详情，编排目录分页、无缝续载、收藏、续读、订阅返回和相似画廊搜索。
+- `GalleryCompare.vue` 读取两个画廊的详情，并并排比较标签。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示打包进度。
 - `ImmersiveReader.vue` 编排单双页阅读、失败页重试、预载和进度。
 - `InboxNavLink.vue` 提供订阅中心入口、未查看画廊计数与筛选位置返回。
