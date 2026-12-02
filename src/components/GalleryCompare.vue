@@ -39,8 +39,12 @@ watch(() => props.items, async items => {
 
 function values(detail, group) {
   return detail.tags.filter(item => group === '其他标签' ? !['artist', 'parody', 'character'].includes(item.label.toLowerCase()) : item.label.toLowerCase() === group)
-    .flatMap(item => item.values.map(tag => tag.name)).join('、') || '无';
+    .flatMap(item => item.values.map(tag => ({name: tag.name, key: `${item.label.toLowerCase()}:${tag.name.toLowerCase()}`})));
 }
+function isShared(tag, group, index) {
+  return values(details.value[1 - index], group).some(other => other.key === tag.key);
+}
+
 </script>
 
 <template>
@@ -51,7 +55,7 @@ function values(detail, group) {
     <div v-else-if="details.length === 2" class="compare-table" role="table" aria-label="画廊标签对比">
       <div role="row"><strong role="columnheader">画廊</strong><strong v-for="(detail, index) in details" :key="index" role="columnheader">{{ detail.title }}</strong></div>
       <div v-for="[key, label] in [['artist', '画师'], ['parody', '作品'], ['character', '角色'], ['其他标签', '其他标签']]" :key="key" role="row">
-        <strong role="rowheader">{{ label }}</strong><span v-for="(detail, index) in details" :key="index" role="cell">{{ values(detail, key) }}</span>
+        <strong role="rowheader">{{ label }}</strong><span v-for="(detail, index) in details" :key="index" role="cell"><template v-if="values(detail, key).length"><span v-for="(tag, tagIndex) in values(detail, key)" :key="tag.key"><mark v-if="isShared(tag, key, index)">{{ tag.name }}</mark><template v-else>{{ tag.name }}</template>{{ tagIndex < values(detail, key).length - 1 ? '、' : '' }}</span></template><template v-else>无</template></span>
       </div>
     </div>
   </dialog>
@@ -61,5 +65,6 @@ function values(detail, group) {
 .compare-dialog { position: fixed; inset: 0; z-index: 1000; width: min(900px, 90vw); max-height: 85vh; overflow: auto; }
 .compare-dialog > p { padding: 1rem; }
 .compare-table { padding: 1rem; }
+mark { background: var(--surface-soft); color: var(--text-accent); border-radius: 4px; padding: 1px 3px; font-weight: bold; }
 .compare-table > div { display: grid; grid-template-columns: 80px repeat(2, minmax(0, 1fr)); gap: 1rem; padding: .8rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 </style>

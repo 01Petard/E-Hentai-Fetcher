@@ -41,7 +41,8 @@ const {settingsOnly} = defineProps({settingsOnly: Boolean});
 
 const comparisonItems = ref([]);
 const comparisonOpen = ref(false);
-function toggleComparison(item) {
+function toggleComparison(item, event) {
+  if (event.target.closest('a, button, input, img, [role="button"]')) return;
   const selected = comparisonItems.value.some(entry => entry.url === item.url);
   if (selected) comparisonItems.value = comparisonItems.value.filter(entry => entry.url !== item.url);
   else if (comparisonItems.value.length < 2) comparisonItems.value = [...comparisonItems.value, item];
@@ -1591,7 +1592,7 @@ onUnmounted(() => {
       </section>
 
       <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
-        <div v-if="comparisonItems.length" class="compare-actions">
+        <div v-if="comparisonItems.length" class="compare-actions" role="region" aria-label="画廊对比操作">
           <span>已选择 {{ comparisonItems.length }} / 2 个画廊</span>
           <button type="button" :disabled="comparisonItems.length !== 2" @click="comparisonOpen = true">对比画廊</button>
           <button type="button" @click="comparisonItems = []">清除选择</button>
@@ -1628,8 +1629,7 @@ onUnmounted(() => {
           <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试</p></div>
           <div v-else ref="resultsList" class="gallery" :class="view" :style="view === 'thumbnail' ? { '--thumb-columns': preferences.searchColumns } : undefined">
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
-            <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :data-gallery="item.url">
-              <button v-if="item.url" type="button" class="compare-select" :aria-label="`选择对比：${item.title}`" :aria-pressed="comparisonItems.some(entry => entry.url === item.url)" :disabled="comparisonItems.length >= 2 && !comparisonItems.some(entry => entry.url === item.url)" @click="toggleComparison(item)">{{ comparisonItems.some(entry => entry.url === item.url) ? '已选择' : '对比' }}</button>
+            <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :class="{'compare-selected': comparisonItems.some(entry => entry.url === item.url)}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
               <template v-if="view === 'minimal'">
                 <div class="minimal-category"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span></div>
                 <time :datetime="item.published.replace(' ', 'T')" :title="item.published" class="minimal-date">{{ relativePublished(item.published) }}</time>
@@ -1998,7 +1998,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.compare-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.compare-actions { position: fixed; z-index: 80; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px #0004; }
+.gallery-item.compare-selected { outline: 2px solid var(--text-accent); outline-offset: -2px; }
 .compare-actions button, .compare-select { border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); padding: 5px 10px; cursor: pointer; }
 .compare-actions button:disabled, .compare-select:disabled { opacity: .5; cursor: default; }
 .compare-select[aria-pressed='true'] { color: var(--text-accent); border-color: currentColor; }
