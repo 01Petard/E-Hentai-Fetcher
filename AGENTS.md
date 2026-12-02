@@ -7,7 +7,7 @@ Vue 3 + JavaScript + Vite + Node.js。
 - `api/` 提供 Vercel 请求入口。
 - `tests/` 验证解析、缓存、配置、代理和浏览器流程。
 - `docs/` 保存源站响应示例与配置备份。
-- `public/` 保存静态资源。
+- `public/` 保存首屏主题脚本、默认标识、皮肤标识和本地界面字体。
 - `vite.config.js` 配置页面构建和本地 API 转发。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

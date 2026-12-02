@@ -1,4 +1,24 @@
+/* [INPUT]: 使用 palettes.css 的色板节点与主题控制器写入的氛围强度。
+ * [OUTPUT]: 提供全站字阶、文字语义色、明暗主题与液态背景配色。
+ * [POS]: 页面启动时加载的主题入口。液态背景绘制在内容下方。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import './palettes.css';
+
+@font-face {
+    font-family: "Gallery Lens Serif";
+    src: url("/gallery-lens-serif.woff2") format("woff2");
+    font-weight: 450;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Gallery Lens Sans";
+    src: url("/gallery-lens-sans.woff2") format("woff2");
+    font-weight: 350 600;
+    font-style: normal;
+    font-display: swap;
+}
 
 /* 默认皮肤：石墨灰。中性纸面 + 墨色强调，作为其余 Chroma 皮肤的稳定基线。
    组件只消费这一层语义变量，原始色板见 palettes.css。 */
@@ -13,9 +33,9 @@
     --surface-glass: #ffffffe6;
     --border: #D8DDE5;
     --border-strong: #3F4854;
-    --text-primary: #1A2028;
-    --text-secondary: #59626E;
-    --text-muted: #59626E;
+    --text-primary: #242D36;
+    --text-secondary: #475563;
+    --text-muted: #536272;
     --text-accent: #3F4854;
     --text-warm: #A83A27;
     --warm-accent: #C64F37;
@@ -53,15 +73,33 @@
     --tooltip-text: #EEF1F5;
     --selection-bg: #E1E6ED;
     --reader-accent: #C3CAD4;
+    --reader-text: #F4F6FA;
+    --reader-text-secondary: #C5CEDA;
+    --reader-text-danger: #FFC1B8;
     --accent-ink: #232A33;
 
-    /* Gallery / Museum Experience — typography, rhythm and material tokens. */
-    --font-display: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
-    --font-sans: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --font-mono: 'DM Mono', SFMono-Regular, Consolas, 'Liberation Mono', monospace;
-    /* 中文衬线：展签标题专用。宋体字形清瘦，同时含 CJK 与半角括号，
-       不会出现 sans 与 serif 混排时的括号断裂。 */
-    --font-serif: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', Georgia, serif;
+    /* 宋体用于页面与区块标题，无衬线用于阅读和操作，等宽用于技术值。 */
+    --font-heading: "Gallery Lens Serif", "Songti SC", "Noto Serif CJK SC", "Noto Serif CJK JP", "Yu Mincho", SimSun, Georgia, serif;
+    --font-sans: "Gallery Lens Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+    --fs-caption: .75rem;
+    --fs-body: .875rem;
+    --fs-title: 1rem;
+    --fs-section: 1.25rem;
+    --fs-h2: 1.5rem;
+    --fs-h1: 2rem;
+    --fs-page: var(--fs-h1);
+    --weight-regular: 390;
+    --weight-display: 450;
+    --weight-medium: 470;
+    --weight-semibold: 550;
+    --weight-bold: 600;
+    --lh-heading: 1.3;
+    --lh-display: 1.38;
+    --tracking-display: .018em;
+    --lh-body: 1.5;
+    --lh-reading: 1.7;
+    --tracking-body: .012em;
     --space-1: 4px;
     --space-2: 8px;
     --space-3: 12px;
@@ -82,17 +120,6 @@
     --hairline: 1px;
     --page-max: 1240px;
     --page-gutter: 24px;
-    --fs-micro: 10px;
-    --fs-meta: 11px;
-    --fs-caption: 12px;
-    --fs-small: 13px;
-    --fs-body: 14px;
-    --fs-title: 15px;
-    --fs-input: 16px;
-    --fs-lead: 18px;
-    --fs-section: 20px;
-    --fs-h2: 24px;
-    --fs-h1: 32px;
     --control-xs: 24px;
     --control-sm: 32px;
     --control-md: 36px;
@@ -116,9 +143,9 @@
     --paper-1: #F6F7F9;
     --paper-2: #EDEFF3;
     --paper-3: #DCE0E6;
-    --ink-900: #1B2127;
-    --ink-700: #59626E;
-    --ink-500: #7E8794;
+    --ink-900: var(--text-primary);
+    --ink-700: var(--text-secondary);
+    --ink-500: var(--text-muted);
     --curated-accent: #3F4854;
     --curated-accent-text: #333A44;
     --semantic-new: #FF4F79;
@@ -130,7 +157,7 @@
     --semantic-warning-text: #9A3A25;
     --gallery-scrim: rgb(16 19 24 / .72);
 
-    /* 沉浸模式氛围层的默认强度：由主题控制器按偏好覆写。 */
+    /* 氛围层的默认强度由主题控制器按偏好覆写。 */
     --ambient-alpha: .7;
 }
 
@@ -145,9 +172,9 @@
     --surface-glass: #191C22e6;
     --border: #343A44;
     --border-strong: #C3CAD4;
-    --text-primary: #E8EBF0;
-    --text-secondary: #AEB6C2;
-    --text-muted: #AEB6C2;
+    --text-primary: #EBEDF1;
+    --text-secondary: #C0C9D4;
+    --text-muted: #AEBAC8;
     --text-accent: #C3CAD4;
     --text-warm: #FF987F;
     --warm-accent: #FF987F;
@@ -188,9 +215,6 @@
     --paper-1: #16191F;
     --paper-2: #1E2229;
     --paper-3: #272C34;
-    --ink-900: #E8EBF0;
-    --ink-700: #AEB6C2;
-    --ink-500: #8B94A1;
     --curated-accent-text: #C3CAD4;
     --semantic-info-text: #9EDCF7;
     --semantic-success-text: #8BF0B6;
@@ -198,7 +222,73 @@
     --gallery-scrim: rgb(8 10 14 / .78);
 }
 
-html { background: var(--page-bg); scrollbar-color: var(--scrollbar) var(--page-bg); }
+@media (max-width: 760px) {
+    :root { --fs-page: var(--fs-h2); }
+}
+
+html {
+    background: var(--page-bg);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-weight: var(--weight-regular);
+    line-height: var(--lh-body);
+    letter-spacing: var(--tracking-body);
+    scrollbar-color: var(--scrollbar) var(--page-bg);
+}
+
+body { font-size: var(--fs-body); }
+:where(h1, h2, h3, h4, h5, h6) { font-weight: var(--weight-semibold); line-height: var(--lh-heading); }
+:where(h1) {
+    font-family: var(--font-heading);
+    font-size: var(--fs-page);
+    font-weight: var(--weight-display);
+    line-height: var(--lh-display);
+    letter-spacing: var(--tracking-display);
+}
+:where(h2) { font-size: var(--fs-section); }
+:where(h3, h4, h5, h6) { font-size: var(--fs-title); }
+:where(button, input, select, textarea) { font: inherit; letter-spacing: inherit; color: inherit; }
+:where(strong, b) { font-weight: var(--weight-semibold); }
+:where(small) { font-size: var(--fs-caption); }
+:where(code, pre, kbd, samp) { font-family: var(--font-mono); }
+:where(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
+
+/* 先把色板混入页面底色，再统一应用氛围强度。 */
+:root {
+    --liquid-deep: color-mix(in srgb, var(--page-bg) 68%, var(--palette-25, var(--text-accent)));
+    --liquid-body: color-mix(in srgb, var(--page-bg) 59%, var(--palette-50, var(--text-accent)));
+    --liquid-sheen: color-mix(in srgb, var(--surface) 75%, var(--palette-75, var(--reader-accent)));
+    --liquid-opacity: calc(var(--ambient-alpha) * .84);
+}
+
+:root[data-theme="dark"] {
+    --liquid-deep: color-mix(in srgb, var(--page-bg) 88%, var(--palette-0, var(--text-accent)));
+    --liquid-body: color-mix(in srgb, var(--page-bg) 57%, var(--palette-50, var(--text-accent)));
+    --liquid-sheen: color-mix(in srgb, var(--page-bg) 45%, var(--palette-75, var(--reader-accent)));
+}
+
+:root[data-appearance="immersive"] {
+    --liquid-opacity: var(--ambient-alpha);
+}
+
+.liquid-background {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: var(--liquid-opacity);
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .liquid-background { transition: opacity var(--dur-3) var(--ease-out); }
+}
+
+@media (forced-colors: active) {
+    .liquid-background { display: none; }
+}
 
 ::selection { background: var(--selection-bg); color: var(--text-primary); }
 input, textarea { caret-color: var(--text-accent); }

@@ -62,7 +62,7 @@ const settingsPanels = ref(null);
 /* 一级导航即全部入口：每个菜单对应一个使用场景，菜单内不再分层。
    「快捷导航」「画廊跟踪」原先需要再进一层管理器，现在直接作为一级菜单。 */
 const settingsSections = [
-  { key: 'connection', label: '站点与连接', scope: '全站', icon: 'lock', description: '选择源站并保存 Cookie；首次使用从这里开始。' },
+  { key: 'connection', label: '站点与连接', scope: '全站', icon: 'lock', description: '切换访问站点，或更新浏览器中的 Cookie。' },
   { key: 'appearance', label: '外观与主题', scope: '所有页面', icon: 'image', description: '明暗外观、氛围强度、配色皮肤与加载动画，以及图片隐私模糊。' },
   { key: 'search', label: '搜索与结果', scope: '搜索页', icon: 'search', description: '结果网格、分页方式，以及标签汉化、标签详情与搜索联想。' },
   { key: 'reading', label: '阅读与预载入', scope: '画廊与阅读窗', icon: 'book', description: '目录无缝浏览、悬浮预览来源、阅读进度保护与图片预载入。' },
@@ -72,7 +72,6 @@ const settingsSections = [
   { key: 'data', label: '数据与备份', scope: '本机配置', icon: 'reset', description: '导出或导入个人配置、更新标签数据库，或恢复默认设置。' },
 ];
 const activeSettingsSection = computed(() => settingsSections.find(section => section.key === settingsCategory.value) ?? settingsSections[0]);
-const activeSectionNumber = computed(() => String(settingsSections.findIndex(section => section.key === settingsCategory.value) + 1).padStart(2, '0'));
 /* 设置项索引：只负责「这个名字在哪」，点击后跳到对应菜单并高亮所在分组。 */
 const settingsSearchIndex = [
   { label: '访问站点', section: 'connection', anchor: 'site', keywords: 'ex exhentai e-hentai 站点 源站 域名 切换' },
@@ -1462,7 +1461,7 @@ onUnmounted(() => {
   <div v-if="!settingsOnly" class="app-shell">
     <header class="site-header source-navigation-header">
       <a class="brand" :href="siteHomeUrl" aria-label="Gallery Lens，访问站点首页" @click="handleHomeClick">
-        <img class="brand-mark" src="/favicon.svg" width="40" height="40" alt="" />
+        <span class="brand-mark" aria-hidden="true"></span>
         <div><strong>Gallery Lens</strong><small>在线图库检索</small></div>
       </a>
       <nav class="header-actions" aria-label="页面导航">
@@ -1480,8 +1479,7 @@ onUnmounted(() => {
           <img v-if="heroImage" :key="heroImage" :src="heroImage" alt="" decoding="async" @error="failedHeroImages.push($event.currentTarget.getAttribute('src'))" />
         </div>
         <div class="hero-heading">
-          <span class="hero-eyebrow" aria-hidden="true">GALLERY / ARCHIVE</span>
-          <h1 id="search-title" class="hero-statement"><span class="hero-product">探索你感兴趣的图库</span></h1>
+          <h1 id="search-title" class="hero-statement">探索你感兴趣的图库</h1>
           <p class="hero-subtitle">更便捷的 E-Hentai 搜索与浏览体验</p>
         </div>
         <form class="search-form" data-onboarding="search" @submit.prevent="submitSearch">
@@ -1692,7 +1690,7 @@ onUnmounted(() => {
   </div>
 
     <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="dragItem" @pointerup="stopItemDrag" @pointercancel="stopItemDrag" @close="onSettingsClose">
-      <div class="dialog-content"><div class="dialog-heading"><div><p class="settings-eyebrow" aria-hidden="true">CONFIGURATION</p><h2 id="settings-title">系统配置</h2><p class="settings-heading-description">八个按用途划分的菜单，左侧直接切换；记不清在哪时，用搜索框找设置项。</p></div><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
+      <div class="dialog-content"><div class="dialog-heading"><h2 id="settings-title">系统配置</h2><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
           <div class="settings-layout">
             <nav class="settings-navigation" aria-label="配置分类">
               <div class="settings-nav-search">
@@ -1708,18 +1706,21 @@ onUnmounted(() => {
                 </template>
               </div>
               <div v-else class="settings-nav-list">
-                <button v-for="(section, index) in settingsSections" :key="section.key" type="button" :aria-pressed="settingsCategory === section.key" @click="selectSettingsSection(section.key)">
-                  <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span><em aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</em>
+                <button v-for="section in settingsSections" :key="section.key" type="button" :aria-pressed="settingsCategory === section.key" @click="selectSettingsSection(section.key)">
+                  <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span>
                 </button>
               </div>
             </nav>
             <div ref="settingsPanels" class="settings-panels">
-              <div class="settings-section-heading"><p class="settings-section-eyebrow"><span aria-hidden="true">{{ activeSectionNumber }}</span>{{ activeSettingsSection.scope }}</p><h3>{{ activeSettingsSection.label }}</h3><p class="settings-section-description">{{ activeSettingsSection.description }}</p></div>
+              <div class="settings-section-heading">
+                <div class="settings-section-title"><h3>{{ activeSettingsSection.label }}</h3><span>{{ activeSettingsSection.scope }}</span></div>
+                <p class="settings-section-description">{{ activeSettingsSection.description }}</p>
+              </div>
               <section v-show="settingsCategory === 'connection'" class="settings-category" aria-label="站点与连接设置">
-                <div class="settings-site-row" data-setting="site"><div><h4>访问站点</h4><p>关闭时使用 E-Hentai，开启后使用 ExHentai。</p></div><label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label></div>
+                <div class="settings-site-row" data-setting="site"><div><h4>访问站点</h4><p>默认访问 E-Hentai。开启后切换到 ExHentai。</p></div><label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label></div>
                         <section class="cookie-settings" data-setting="cookie" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
-        <p>Cookie 保存在当前浏览器中，仅供此浏览器的请求使用。未配置时，本地服务可从 <code>.env.local</code> 读取备用值。页面不会显示已保存的值。</p>
-        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后不会在输入框中回显；再次填写会覆盖旧值。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
+        <p>Cookie 仅保存在当前浏览器中。浏览器未保存 Cookie 时，本地服务可从 <code>.env.local</code> 读取备用值。</p>
+        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后隐藏内容。再次填写会覆盖已有 Cookie。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
 
         </section>
                 <div class="settings-debug-entry" data-setting="tools">
@@ -1733,13 +1734,13 @@ onUnmounted(() => {
                     <label id="theme-label" for="theme">外观</label>
                     <SettingsSelect v-if="settingsCategory === 'appearance'" id="theme" v-model="preferences.theme" :options="themeOptions" />
                   </div>
-                  <p class="settings-detail-note">浅色、深色与沉浸模式都会跟随系统自动切换；沉浸模式在明暗基准之上叠加主题渐变氛围。</p>
+                  <p class="settings-detail-note">沉浸模式跟随系统明暗，并增强背景色流。</p>
                   <div class="ambient-strength-setting">
                     <label id="ambient-strength-label" for="ambient-strength">氛围强度</label>
-                    <input id="ambient-strength" v-model.number="preferences.ambientStrength" type="range" :min="ambientStrengthRange.min" :max="ambientStrengthRange.max" step="5" :disabled="preferences.theme !== 'immersive'" :aria-valuetext="`${preferences.ambientStrength}%`" />
+                    <input id="ambient-strength" v-model.number="preferences.ambientStrength" type="range" :min="ambientStrengthRange.min" :max="ambientStrengthRange.max" step="5" :aria-valuetext="`${preferences.ambientStrength}%`" />
                     <output for="ambient-strength">{{ preferences.ambientStrength }}%</output>
                   </div>
-                  <p class="settings-detail-note">强度只作用于背景渐变装饰层；表格、正文与弹窗始终使用稳定的不透明表面。</p>
+                  <p class="settings-detail-note">调节液态背景的可见程度，设为 0% 可关闭。</p>
                 </div>
                 <div class="settings-preference-group" data-setting="palette"><h4>配色皮肤</h4>
                   <div class="palette-picker" role="radiogroup" aria-label="配色皮肤">
@@ -1750,7 +1751,7 @@ onUnmounted(() => {
                       <UiIcon v-if="preferences.palette === option.value" class="palette-card-check" name="check" :size="14" />
                     </button>
                   </div>
-                  <p class="settings-detail-note">石墨灰为默认中性皮肤；其余十套使用 0/25/50/75/100 五节点渐变，切换立即生效并随配置一同导出。</p>
+                  <p class="settings-detail-note">石墨灰为默认皮肤。切换皮肤会即时更新界面和站内标识，并随配置一同导出。</p>
                 </div>
                 <div class="settings-preference-group" data-setting="loading"><h4>加载反馈</h4>          <div class="loading-style-setting">
             <label id="loading-style-label" for="loading-style">加载动画</label>

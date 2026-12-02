@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/favicon.svg" width="80" height="80" alt="Gallery Lens 标志">
+  <img src="public/gallery-lens-gl.svg" width="80" height="80" alt="Gallery Lens 标志">
   <h1>Gallery Lens</h1>
   <p><strong>让搜索更顺手，让阅读更沉浸。</strong></p>
   <p>面向 E-Hentai / ExHentai 的第三方图库客户端：重新组织源站内容，提供标签增强、搜索与沉浸式阅读。</p>

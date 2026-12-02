@@ -1,6 +1,6 @@
 /* [INPUT]: 汇总项目全部全局样式文件。
  * [OUTPUT]: 产出唯一的 CSS 入口，文件顺序即层叠顺序。
- * [POS]: src/main.js 唯一引入的样式入口，system.css 永远位于最后。
+ * [POS]: 由主应用和调试台加载。布局层在隐私层之后，动效层位于最后。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
  * 依赖顺序不可调换：基础层 → 详情层 → 隐私层 → 系统层 → 动效层。

@@ -188,10 +188,10 @@ html:has(.onboarding-dialog[open]) { overflow: hidden; }
   box-shadow:  var(--elevation-3);
 }
 
-.onboarding-progress { margin: 0 0 var(--space-2); color: var(--curated-accent-text); font-family: var(--font-mono); font-size: var(--fs-caption); font-weight: 500; }
-.onboarding-panel h2 { margin: 0; font-family: var(--font-sans); font-size: var(--fs-lead); font-weight: 600; letter-spacing: -.01em; }
+.onboarding-progress { margin: 0 0 var(--space-2); color: var(--curated-accent-text); font-variant-numeric: tabular-nums; font-size: var(--fs-caption); font-weight: var(--weight-medium); }
+.onboarding-panel h2 { margin: 0; font-size: var(--fs-section); }
 .onboarding-panel h2:focus { outline: none; }
-#onboarding-description { margin: var(--space-2) 0 var(--space-4); color: var(--ink-700); font-size: var(--fs-body); line-height: 1.65; }
+#onboarding-description { margin: var(--space-2) 0 var(--space-4); color: var(--ink-700); font-size: var(--fs-body); line-height: var(--lh-reading); }
 .onboarding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .onboarding-actions button { min-height: 44px; }
 .onboarding-actions .primary-button { padding: var(--space-2) var(--space-4); font-size: var(--fs-body); }
@@ -203,7 +203,7 @@ html:has(.onboarding-dialog[open]) { overflow: hidden; }
   background: transparent;
   color: var(--ink-700);
   font: inherit;
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -229,12 +229,10 @@ html:has(.onboarding-dialog[open]) { overflow: hidden; }
   width: 64px;
   height: 64px;
   margin: 0 auto var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2);
-  background: center / contain no-repeat url('/favicon.svg'), var(--paper-1);
+  background: center / contain no-repeat var(--brand-icon, url('/gallery-lens-gl.svg'));
 }
 
-.onboarding-panel--welcome h2 { font-size: clamp(21px, 6vw, 28px); }
+.onboarding-panel--welcome h2 { font-size: var(--fs-page); }
 .onboarding-panel--welcome #onboarding-description { color: var(--ink-700); }
 .onboarding-panel--welcome .onboarding-actions { display: grid; justify-items: center; gap: var(--space-1); }
 .onboarding-panel--welcome .primary-button { width: 100%; justify-content: center; }

@@ -583,7 +583,7 @@ onUnmounted(() => {
 
 <template>
   <div class="detail-shell" :class="kind === 'gallery' ? 'gallery-page' : 'image-page'">
-    <header class="site-header source-navigation-header"><a class="brand" href="/" aria-label="Gallery Lens，返回主页"><img class="brand-mark" src="/favicon.svg" width="40" height="40" alt="" /><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
+    <header class="site-header source-navigation-header"><a class="brand" href="/" aria-label="Gallery Lens，返回主页"><span class="brand-mark" aria-hidden="true"></span><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
       <nav class="header-actions" aria-label="页面导航">
         <a v-if="fromSearch" href="/?return=1"><UiIcon name="previous" :size="15"/> 返回搜索</a>
         <a href="/"><UiIcon name="home" :size="15"/> 主页</a>

@@ -56,7 +56,7 @@ defineExpose({show, clear});
     color: var(--ink-900);
     box-shadow:  var(--elevation-2);
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     animation: gallery-message-in var(--dur-2) var(--ease-out) both;
 }
 .page-message svg { flex: none; color: var(--semantic-info-text); }

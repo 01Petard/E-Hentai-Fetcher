@@ -1,5 +1,5 @@
 // [INPUT]: 读取本地偏好与系统深浅色偏好。
-// [OUTPUT]: 把配色皮肤、外观模式（浅色/深色/沉浸）与氛围强度写进根元素数据集。
+// [OUTPUT]: 设置根元素的配色、外观、氛围强度和站内标识。
 // [POS]: 运行时主题控制器，与 public/theme-init.js 的预渲染逻辑保持一致。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import {ambientStrengthRange, preferencesKey} from './configuration.js';
@@ -42,7 +42,7 @@ export function readAmbientStrength(environment = globalThis) {
   catch { return defaultAmbientStrength; }
 }
 
-// 沉浸模式不另建第三套语义色：明暗基准跟随系统，只额外挂载渐变装饰层。
+// 沉浸模式沿用系统明暗作为语义色基准，由样式增强背景氛围。
 export function resolveTheme(preference, systemDark) {
   const value = normalizeTheme(preference);
   if (value === 'immersive' || value === 'system') return systemDark ? 'dark' : 'light';
@@ -70,6 +70,9 @@ export function createThemeController(environment) {
     root.dataset.palette = palette;
     root.style.colorScheme = theme;
     root.style.setProperty('--ambient-alpha', String(ambientStrength / 100));
+    const brandIcon = '/brand/' + palette + '.svg' + (theme === 'dark' ? '#dark' : '');
+    root.style.setProperty('--brand-icon', 'url("' + brandIcon + '")');
+    environment.document.querySelector('link[rel="icon"]')?.setAttribute('href', brandIcon);
     environment.document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paletteOptions.find(option => option.value === palette)[theme]);
   }
 
@@ -101,7 +104,7 @@ export function createThemeController(environment) {
     notify();
   }
 
-  function onSystemChange() { if (preference === 'system') apply(); }
+  function onSystemChange() { if (preference === 'system' || preference === 'immersive') apply(); }
   function onStorage(event) {
     if (event.key !== preferencesKey && event.key !== null) return;
     try { if (event.storageArea && event.storageArea !== environment.localStorage) return; } catch { return; }

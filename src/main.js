@@ -1,5 +1,5 @@
 // [INPUT]: 读取地址、配置与隐私偏好。
-// [OUTPUT]: 挂载首页、详情或订阅，并初始化主题和触屏隐私交互。
+// [OUTPUT]: 挂载首页、详情或订阅，并初始化主题、液态背景和触屏隐私交互。
 // [POS]: Gallery Lens 浏览器入口。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -13,6 +13,7 @@ import SubscriptionInbox from './components/SubscriptionInbox.vue';
 import {subscriptionsHref, subscriptionsPath} from './lib/subscriptionInbox.js';
 import {mountSettingsOverlay} from './settingsOverlay.js';
 import {dismissBootScreen, startImageReveal} from './lib/pageMotion.js';
+import {startLiquidBackground} from './lib/liquidBackground.js';
 import './styles/index.css';
 
 try { initializeConfiguration(localStorage); } catch { /* Browsing remains available when local storage is unavailable. */ }
@@ -21,6 +22,7 @@ watchEffect(() => document.documentElement.classList.toggle('privacy-mode', priv
 enableTouchPrivacy(document);
 
 initializeTheme();
+startLiquidBackground();
 
 const url = new URL(window.location.href);
 const legacySubscription = url.pathname === '/inbox' || (url.pathname === '/' && url.searchParams.get('inbox') === '1');

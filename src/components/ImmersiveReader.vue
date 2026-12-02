@@ -395,7 +395,7 @@ onUnmounted(() => {
           </div>
         </header>
         <div class="immersive-stage">
-          <button class="immersive-turn" type="button" aria-label="向左翻页" :disabled="first === 1" :inert="fullscreen && !controlsVisible" @click="previousPage">‹</button>
+          <button class="immersive-turn" type="button" aria-label="向左翻页" :disabled="first === 1" :inert="fullscreen && !controlsVisible" @click="previousPage"><UiIcon name="previous" :size="24"/></button>
           <div class="immersive-spread" :class="{'immersive-spread-single': pageCount === 1, 'immersive-spread-snapped': imageSnap && pageCount === 2}" @click="tapReader">
             <div v-for="(page, slot) in pages" :key="first + slot" class="immersive-page">
               <img :src="page.displayUrl" :alt="`第 ${first + slot} 页`" referrerpolicy="no-referrer" fetchpriority="high"/>
@@ -403,7 +403,7 @@ onUnmounted(() => {
             </div>
             <div v-if="pending && !pages.length" class="immersive-page-state" role="status"><LoadingIndicator :variant="loadingStyle" dark/>正在加载…</div>
           </div>
-          <button class="immersive-turn" type="button" aria-label="向右翻页" :disabled="first + pageCount > total" :inert="fullscreen && !controlsVisible" @click="nextPage">›</button>
+          <button class="immersive-turn" type="button" aria-label="向右翻页" :disabled="first + pageCount > total" :inert="fullscreen && !controlsVisible" @click="nextPage"><UiIcon name="next" :size="24"/></button>
         </div>
         <Transition name="immersive-hint">
           <div v-if="hintVisible" class="immersive-hint" role="status">

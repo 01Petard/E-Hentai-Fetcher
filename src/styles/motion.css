@@ -81,10 +81,6 @@
 
 /* ===== 3. 首屏与区块错峰入场 ===== */
 
-.hero-eyebrow {
-    animation: text-enter 520ms var(--ease-enter) 100ms backwards;
-}
-
 .hero-statement {
     animation: text-enter 640ms var(--ease-enter) 150ms backwards;
 }
@@ -297,7 +293,7 @@ dialog.gallery-download-dialog:not([open]) {
 
 @media (prefers-reduced-motion: reduce) {
     .app-shell, .detail-shell, .subscription-inbox, .site-header,
-    .hero-eyebrow, .hero-statement, .hero-subtitle, .hero-artwork, .search-hero .search-form,
+    .hero-statement, .hero-subtitle, .hero-artwork, .search-hero .search-form,
     .quick-searches, .results-section, .detail-overview, .detail-catalog, .detail-comments,
     .inbox-intro, .inbox-layout, .gallery, .gallery-item, .minimal-header,
     .immersive-backdrop, .immersive-reader,

@@ -1,5 +1,5 @@
-/* [INPUT]: 无外部依赖；节点色号来自 Chroma Themes 设计建议书（0/25/50/75/100，默认 180deg）。
-   [OUTPUT]: 十一套皮肤（石墨灰 + 十套五节点渐变）的原始色板、主题语义色与全局语义映射。
+/* [INPUT]: 无外部依赖；使用 Chroma Themes 色板与经典主题参考配色。
+   [OUTPUT]: 十二套皮肤的原始色板、主题语义色与全局语义映射。
    [POS]: 配色系统第一层（Primitive）与第二层（Semantic）；组件只消费 theme.css 里的语义变量。
    [PROTOCOL]: Update this header on change, then check AGENTS.md */
 
@@ -429,7 +429,7 @@
     --border-strong: color-mix(in srgb, var(--theme-accent) 60%, var(--theme-page));
     --shadow: color-mix(in srgb, var(--theme-accent) 16%, transparent);
     --header-shadow: color-mix(in srgb, var(--theme-accent) 9%, transparent);
-    --text-accent: var(--theme-accent);
+    --text-accent: color-mix(in srgb, var(--theme-accent) 70%, var(--text-primary));
     --action-bg: var(--theme-accent);
     --action-hover: var(--theme-accent-strong);
     --action-text: var(--theme-on-accent);
@@ -464,45 +464,57 @@
     --header-shadow: #00000033;
 }
 
-/* ===== 3. 外观模式 =====
- * data-theme 只保留 light / dark 两套基准语义，沉浸模式跟随系统的明暗基准。
- * 这里只负责氛围层与纸面的透明度；具体容器的着色写在 system.css 的沉浸外观段，
- * 那一层在 style.css / details.css 之后加载，才能压过组件的最终层规则。 */
-
-/* 氛围层：页面底色先压一层，渐变只承担氛围而不是整页底色。
-   浅色基准下正文直接落在氛围层上，压得更重以保证对比度；
-   深色基准本身够暗，压得轻一点渐变就会盖过卡片，卡片只剩描边能看见。 */
-:root[data-appearance="immersive"] {
-    --ambient-scrim: 70%;
+/* 经典主题取用米纸与酒红，沿用 Gallery Lens 的页面与控件结构。 */
+:root[data-theme][data-palette="classic"] {
+    --palette-0: #660611;
+    --palette-25: #985764;
+    --palette-50: #C5A7A1;
+    --palette-75: #E0DECE;
+    --palette-100: #EBE9DD;
+    --theme-gradient: linear-gradient(180deg, #660611, #985764, #C5A7A1, #E0DECE, #EBE9DD);
+    --theme-gradient-line: linear-gradient(90deg, #660611, #985764, #C5A7A1, #E0DECE, #EBE9DD);
+    --theme-gradient-soft: linear-gradient(180deg, #66061118, #EBE9DD40);
+    --theme-page: #E0DECE;
+    --theme-hero: #E6E2D3;
+    --theme-tint: #E5DFD1;
+    --theme-tint-strong: #D8C9BC;
+    --theme-accent: #660611;
+    --theme-accent-strong: #842432;
+    --theme-on-accent: #FFF4F2;
+    --theme-scroll: #985764;
+    --theme-decoration: #D3C0B3;
+    --page-bg: var(--theme-page);
+    --paper-0: #EBE9DD;
+    --paper-1: #E6E2D3;
+    --paper-2: #E0D9CA;
+    --paper-3: #D8C9BC;
+    --surface: var(--paper-0);
+    --surface-glass: #EBE9DDEB;
+    --border: #B69C96;
+    --border-strong: #985764;
+    --text-primary: #660611;
+    --text-secondary: #74424A;
+    --text-muted: var(--text-secondary);
 }
 
-:root[data-appearance="immersive"][data-theme="light"] {
-    --ambient-scrim: 78%;
-}
-
-:root[data-appearance="immersive"]::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    background:
-        linear-gradient(color-mix(in srgb, var(--page-bg) var(--ambient-scrim), transparent), color-mix(in srgb, var(--page-bg) var(--ambient-scrim), transparent)),
-        var(--theme-gradient);
-    opacity: calc(var(--ambient-alpha, .7) * .85);
-    pointer-events: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    :root {
-        transition: background-color var(--dur-3) var(--ease-out);
-    }
-    :root::before {
-        transition: opacity var(--dur-3) var(--ease-out);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    :root[data-appearance="immersive"]::before {
-        transition: none;
-    }
+:root[data-theme="dark"][data-palette="classic"][data-appearance] {
+    --theme-page: #21181A;
+    --theme-hero: #35262A;
+    --theme-tint: #38282C;
+    --theme-tint-strong: #51363D;
+    --theme-accent: #EAA6B4;
+    --theme-accent-strong: #FAC2CE;
+    --theme-on-accent: #30151D;
+    --theme-scroll: #AD7683;
+    --theme-decoration: #654C4E;
+    --paper-0: #2F2226;
+    --paper-1: #36272B;
+    --paper-2: #403034;
+    --paper-3: #503A3F;
+    --surface: var(--paper-0);
+    --surface-glass: #2F2226EB;
+    --border: #694851;
+    --border-strong: #AD7683;
+    --text-primary: #F4DDD8;
+    --text-secondary: #D3A7AC;
 }

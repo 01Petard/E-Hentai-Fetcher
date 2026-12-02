@@ -1,29 +1,20 @@
 /* [INPUT]: theme.css 的 token、style.css 与 details.css 的基础规则。
- * [OUTPUT]: 全站唯一的几何、字体、间距、材质与页面栅格规则。
+ * [OUTPUT]: 应用主题的字阶、间距与材质，统一组件和页面布局。
  * [POS]: 设计系统层，最后加载，覆盖首页、详情、订阅、浮层、阅读器与教程。
- * [PROTOCOL]: 修改前先读本文件顶部规则，新增样式只写在这里或组件 scoped。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
  * ===== 设计规则（唯一事实源）=====
  * R1 几何：所有矩形表面为直角（--radius-* = 0）。
  *           仅状态点、转圈允许正圆（--radius-round）。
  * R2 笔画：统一 1px 发丝线（--border）；强调态换 --border-strong，不加粗。
- * R3 字体：含中文的标题一律 sans；纯拉丁编号与标签用 mono；
- *           display（Instrument Serif）只允许用于纯拉丁装饰文本，
- *           因为其中文字形会回退到其他字族，混排必然断裂。
- * R4 字号：32 / 20 / 15 / 14 / 12 / 11 六档，不引入中间值。
+ * R3 字体：页面、弹窗与主要区块用宋体，正文和控件用无衬线，技术值用等宽。
+ * R4 字阶、字重与行高由 theme.css 提供。
  * R5 间距：4 8 12 16 24 32 48 64 96。
  * R6 控件：36（紧凑）/ 40（标准）/ 56（搜索）。
  * R7 投影：默认无；仅 dialog / toast / popover 保留一层。
  * ========================================================================== */
 
 /* ---------- 1. 全局基底 ---------- */
-
-body {
-    font-family: var(--font-sans);
-    font-size: var(--fs-body);
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-}
 
 .app-shell main,
 .detail-main,
@@ -37,35 +28,45 @@ body {
     padding-block: var(--space-1) var(--space-4);
 }
 
-/* 页面级标题：一律 sans，中文不再套纯拉丁衬线。 */
+/* 页面标题共用字阶和正文主题色。 */
 .app-shell h1,
 .detail-main h1,
 .subscription-inbox h1 {
-    font-family: var(--font-sans);
-    font-size: clamp(28px, 3vw, 36px);
-    font-weight: 600;
-    line-height: 1.16;
-    letter-spacing: -.02em;
+    font-size: var(--fs-page);
     color: var(--ink-900);
 }
 
 .app-shell h2,
 .detail-main h2,
 .subscription-inbox h2 {
-    font-family: var(--font-sans);
-    font-weight: 600;
-    letter-spacing: -.01em;
     color: var(--ink-900);
 }
 
-/* 纯拉丁的展签眉题与编号：mono + 大字距。 */
-.hero-eyebrow,
+/* 页面内各区域沿用与页面标题相同的字形。 */
+.brand strong,
+.settings-dialog .dialog-heading h2,
+.settings-section-title h3,
+.results-heading h2,
+.detail-catalog h2,
+.detail-comments-title,
+.inbox-feed-heading h2,
+.inbox-management-heading h2,
+.gallery-download-heading h2,
+.torrent-dialog-heading h2,
+.onboarding-panel h2,
+.debug-shell .section-heading h2 {
+    font-family: var(--font-heading);
+    font-weight: var(--weight-display);
+    line-height: var(--lh-display);
+    letter-spacing: var(--tracking-display);
+}
+
+/* 页码、计数与时间使用等宽数字。 */
 .detail-breadcrumb,
 .page-count,
 .total-pill,
 .detail-image-number,
 .inbox-source-meta {
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
 }
 
@@ -83,18 +84,12 @@ body {
 
 .site-header .brand strong,
 .source-navigation-header .brand strong {
-    font-family: var(--font-display);
-    font-size: var(--fs-lead);
-    font-weight: 400;
-    letter-spacing: .01em;
+    font-size: var(--fs-title);
 }
 
 .site-header .brand small,
 .source-navigation-header .brand small {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: .12em;
-    text-transform: uppercase;
+    font-size: var(--fs-caption);
     color: var(--ink-500);
 }
 
@@ -112,8 +107,8 @@ body {
     background: transparent;
     color: var(--ink-700);
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-weight: 500;
+    font-size: var(--fs-body);
+    font-weight: var(--weight-medium);
     text-decoration: none;
     transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
@@ -145,8 +140,8 @@ body {
     background: var(--paper-0);
     color: var(--ink-900);
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-weight: 500;
+    font-size: var(--fs-body);
+    font-weight: var(--weight-medium);
     line-height: 1;
     white-space: nowrap;
     box-shadow: none;
@@ -195,7 +190,7 @@ select {
     background: var(--paper-0);
     color: var(--ink-900);
     font-family: var(--font-sans);
-    font-size: var(--fs-input);
+    font-size: var(--fs-title);
     box-shadow: none;
 }
 
@@ -237,40 +232,18 @@ select:focus-visible {
     gap: var(--space-1);
 }
 
-.hero-eyebrow {
-    margin: 0;
-    color: var(--ink-500);
-    font-size: var(--fs-micro);
-    font-weight: 500;
-    letter-spacing: .18em;
-    text-transform: uppercase;
-}
-
-/* 首页大标题是展签，字体单独成一套：中文衬线、常规字重。 */
 .search-hero .hero-statement {
     margin: 0;
     color: var(--ink-900);
-    font-family: var(--font-serif);
-    font-size: clamp(28px, 2.6vw, 32px);
-    font-weight: 400;
-    line-height: 1.24;
-    letter-spacing: .02em;
-}
-
-/* 标题内层 span 完全继承展签字体，避免被子规则改回黑体。 */
-.search-hero .hero-product {
-    font: inherit;
-    letter-spacing: inherit;
-    color: inherit;
+    font-size: var(--fs-page);
 }
 
 .hero-subtitle {
     margin: 0;
     color: var(--ink-700);
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    line-height: 1.5;
-    letter-spacing: .01em;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
 }
 
 /* 首屏只保留纸面与展签文字，装饰图会让版面失序。 */
@@ -332,7 +305,7 @@ select:focus-visible {
     background: transparent;
     color: var(--ink-900);
     font-family: var(--font-sans);
-    font-size: var(--fs-input);
+    font-size: var(--fs-title);
 }
 
 .search-hero .search-form input::placeholder {
@@ -365,7 +338,7 @@ select:focus-visible {
     color: var(--ink-700);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     white-space: nowrap;
 }
 
@@ -383,7 +356,7 @@ select:focus-visible {
     color: var(--action-text);
     font-family: var(--font-sans);
     font-size: var(--fs-body);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     box-shadow: none;
 }
 
@@ -427,12 +400,9 @@ select:focus-visible {
     align-items: center;
     gap: var(--space-2);
     color: var(--ink-500);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-weight: 500;
-    letter-spacing: .16em;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-medium);
     line-height: 1;
-    text-transform: uppercase;
     white-space: nowrap;
 }
 
@@ -452,7 +422,7 @@ select:focus-visible {
     color: var(--ink-700);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 400;
+    font-weight: var(--weight-regular);
     box-shadow: none;
     transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
@@ -484,7 +454,7 @@ select:focus-visible {
     color: var(--ink-700);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     white-space: nowrap;
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -520,10 +490,7 @@ select:focus-visible {
 }
 
 .results-heading h2 {
-    font-family: var(--font-sans);
     font-size: var(--fs-section);
-    font-weight: 600;
-    letter-spacing: -.01em;
     color: var(--ink-900);
 }
 
@@ -533,8 +500,8 @@ select:focus-visible {
     border-radius: 0;
     background: transparent;
     color: var(--ink-700);
-    font-size: var(--fs-micro);
-    font-weight: 400;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-regular);
 }
 
 /* 订阅入口与左侧条数签同一形制：同高、同字号、同一圈发丝线。 */
@@ -551,9 +518,9 @@ select:focus-visible {
     background: var(--paper-1);
     color: var(--ink-700);
     font-family: var(--font-sans);
-    font-size: var(--fs-meta);
-    font-weight: 400;
-    line-height: 1.5;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-regular);
+    line-height: var(--lh-body);
 }
 
 .results-subscribe:hover {
@@ -564,8 +531,7 @@ select:focus-visible {
 .page-count {
     margin-top: var(--space-1);
     color: var(--ink-500);
-    font-size: var(--fs-micro);
-    letter-spacing: .04em;
+    font-size: var(--fs-caption);
 }
 
 .pagination,
@@ -585,8 +551,8 @@ select:focus-visible {
     border-radius: 0;
     background: var(--paper-0);
     color: var(--ink-700);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
     box-shadow: none;
 }
 
@@ -611,14 +577,14 @@ select:focus-visible {
     background: var(--action-bg);
     color: var(--action-text);
     box-shadow: none;
-    font-weight: 500;
+    font-weight: var(--weight-medium);
 }
 
 .pagination-current {
     border-color: var(--action-bg);
     background: var(--action-bg);
     color: var(--action-text);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
 }
 
 .page-position {
@@ -633,8 +599,8 @@ select:focus-visible {
     border-radius: 0;
     background: transparent;
     color: var(--ink-700);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
 }
 
 .page-position-track {
@@ -651,8 +617,7 @@ select:focus-visible {
 }
 
 .page-position-note {
-    font-size: var(--fs-micro);
-    letter-spacing: .04em;
+    font-size: var(--fs-caption);
 }
 
 /* ---------- 6. 画廊卡片：装裱 ---------- */
@@ -799,10 +764,9 @@ select:focus-visible {
     margin-top: var(--space-3);
     color: var(--ink-900);
     font-family: var(--font-sans);
-    font-size: clamp(11px, 6.4cqw, var(--fs-title));
-    font-weight: 600;
-    line-height: 1.45;
-    letter-spacing: 0;
+    font-size: var(--fs-title);
+    font-weight: var(--weight-semibold);
+    line-height: var(--lh-body);
 }
 
 .item-details,
@@ -812,8 +776,8 @@ select:focus-visible {
     padding-top: var(--space-2);
     border-top: 1px solid var(--border);
     color: var(--ink-500);
-    font-family: var(--font-mono);
-    font-size: clamp(9px, 4.4cqw, var(--fs-micro));
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
     gap: var(--space-1) var(--space-3);
 }
 
@@ -842,8 +806,8 @@ select:focus-visible {
 .minimal-date,
 .minimal-pages,
 .minimal-meta {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
 }
 
 /* ---------- 6.1 网格卡片分级 ---------- */
@@ -866,6 +830,10 @@ select:focus-visible {
 
 /* ≤185px：星级与图标让位，收藏浮到封面右上角；分类与一行元信息保留。 */
 @container (max-width: 185px) {
+    .gallery.thumbnail .item-title {
+        font-size: var(--fs-body);
+    }
+
     .gallery.thumbnail .gallery-item > .item-main {
         flex-wrap: nowrap;
         margin-top: auto;
@@ -900,7 +868,7 @@ select:focus-visible {
         padding-bottom: var(--space-2);
         border-top: 0;
         gap: var(--space-2);
-        font-size: clamp(10px, 5cqw, var(--fs-micro));
+        font-size: var(--fs-caption);
     }
 
     .gallery.thumbnail .item-details svg {
@@ -928,8 +896,8 @@ select:focus-visible {
         min-height: 0;
         max-height: none;
         -webkit-line-clamp: 3;
-        font-size: 12px;
-        line-height: 1.4;
+        font-size: var(--fs-caption);
+        line-height: var(--lh-body);
     }
 
     .gallery.thumbnail .gallery-item > .item-main {
@@ -982,12 +950,12 @@ select:focus-visible {
 
 .message strong {
     font-family: var(--font-sans);
-    font-size: var(--fs-lead);
-    font-weight: 600;
+    font-size: var(--fs-section);
+    font-weight: var(--weight-semibold);
 }
 
 .message p {
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     color: var(--ink-700);
 }
 
@@ -1007,7 +975,7 @@ select:focus-visible {
     backdrop-filter: blur(16px);
     color: var(--ink-900);
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     box-shadow: none;
 }
 
@@ -1079,8 +1047,8 @@ dialog.settings-dialog::backdrop {
     background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-weight: 400;
+    font-size: var(--fs-body);
+    font-weight: var(--weight-regular);
 }
 
 .settings-navigation button:hover {
@@ -1092,13 +1060,13 @@ dialog.settings-dialog::backdrop {
     background: color-mix(in srgb, var(--theme-accent) 14%, transparent);
     color: var(--ink-900);
     box-shadow: inset 2px 0 0 var(--text-accent);
-    font-weight: 600;
+    font-weight: var(--weight-medium);
 }
 
 .settings-panel h3,
 .settings-panel h4 {
     font-family: var(--font-sans);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     color: var(--ink-900);
 }
 
@@ -1108,7 +1076,6 @@ dialog.settings-dialog::backdrop {
 
 .settings-panel h4 {
     font-size: var(--fs-caption);
-    letter-spacing: .01em;
 }
 
 .settings-dialog .settings-section,
@@ -1158,17 +1125,13 @@ dialog.settings-dialog::backdrop {
 }
 
 .detail-overview-heading h1 {
-    font-family: var(--font-sans);
-    font-size: clamp(22px, 2.4vw, 30px);
-    font-weight: 600;
-    line-height: 1.24;
-    letter-spacing: -.02em;
+    font-size: var(--fs-page);
     color: var(--ink-900);
 }
 
 .detail-subtitle {
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     color: var(--ink-500);
 }
 
@@ -1178,12 +1141,15 @@ dialog.settings-dialog::backdrop {
     padding-top: var(--space-4);
 }
 
+.detail-comments-title {
+    color: var(--ink-900);
+}
+
 .detail-section-heading h2,
 .detail-metadata-panel h2,
-.detail-tags-panel h2,
-.detail-comments-title {
+.detail-tags-panel h2 {
     font-family: var(--font-sans);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     color: var(--ink-900);
 }
 
@@ -1195,11 +1161,9 @@ dialog.settings-dialog::backdrop {
 .detail-metadata-panel h2 small,
 .detail-tags-panel h2 small,
 .detail-catalog h2 small {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-weight: 400;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-regular);
     color: var(--ink-500);
-    letter-spacing: .04em;
 }
 
 .detail-metadata dt,
@@ -1228,7 +1192,7 @@ dialog.settings-dialog::backdrop {
 .detail-tags-panel .detail-tag-row strong {
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     color: var(--ink-500);
 }
 
@@ -1255,8 +1219,8 @@ dialog.settings-dialog::backdrop {
 .detail-rating,
 .detail-source-link {
     border-radius: 0;
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
 }
 
 .category {
@@ -1264,7 +1228,6 @@ dialog.settings-dialog::backdrop {
     border: 1px solid var(--border);
     background: transparent;
     color: var(--ink-700);
-    letter-spacing: .04em;
 }
 
 .detail-cover {
@@ -1285,7 +1248,7 @@ dialog.settings-dialog::backdrop {
     color: var(--paper-0);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     box-shadow: none;
 }
 
@@ -1310,9 +1273,7 @@ dialog.settings-dialog::backdrop {
 }
 
 .detail-catalog h2 {
-    font-family: var(--font-sans);
     font-size: var(--fs-section);
-    font-weight: 600;
 }
 
 /* 目录工具条：标签只做文字，控件交给浏览器原生渲染，不再套第二层边框。 */
@@ -1337,7 +1298,7 @@ dialog.settings-dialog::backdrop {
     color: var(--ink-500);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 400;
+    font-weight: var(--weight-regular);
     white-space: nowrap;
 }
 
@@ -1369,7 +1330,7 @@ dialog.settings-dialog::backdrop {
     color: var(--ink-900);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
     text-align: right;
     box-shadow: none;
@@ -1428,8 +1389,8 @@ dialog.settings-dialog::backdrop {
     border-radius: 0;
     background: var(--paper-0);
     color: var(--ink-700);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
     box-shadow: none;
 }
 
@@ -1462,12 +1423,11 @@ dialog.settings-dialog::backdrop {
 
 .detail-image-number {
     color: var(--ink-500);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
 }
 
 .detail-image-name {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
     color: var(--ink-500);
 }
 
@@ -1489,9 +1449,8 @@ dialog.settings-dialog::backdrop {
     margin-top: var(--space-2);
     padding: 0;
     color: var(--ink-700);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-weight: 400;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-regular);
     font-variant-numeric: tabular-nums;
 }
 
@@ -1501,7 +1460,7 @@ dialog.settings-dialog::backdrop {
     margin-top: var(--space-2);
     padding: 0;
     color: var(--ink-500);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1519,7 +1478,7 @@ dialog.settings-dialog::backdrop {
     border-radius: 0;
     background: var(--surface-glass);
     color: var(--ink-700);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
 }
 
 .detail-catalog-tail {
@@ -1567,19 +1526,17 @@ dialog.settings-dialog::backdrop {
 
 .detail-comment-header strong {
     font-family: var(--font-sans);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 }
 
 .detail-comment-header span {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
     color: var(--ink-500);
 }
 
 .detail-breadcrumb {
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
     color: var(--ink-500);
-    letter-spacing: .02em;
 }
 
 .detail-state {
@@ -1587,10 +1544,6 @@ dialog.settings-dialog::backdrop {
     border: 1px solid var(--border);
     border-radius: 0;
     background: var(--paper-0);
-}
-
-.detail-state h1 {
-    font-family: var(--font-sans);
 }
 
 /* ---------- 10. 订阅中心 ---------- */
@@ -1605,11 +1558,7 @@ dialog.settings-dialog::backdrop {
 }
 
 .inbox-intro h1 {
-    font-family: var(--font-sans);
-    font-size: clamp(26px, 2.8vw, 32px);
-    font-weight: 600;
-    letter-spacing: -.02em;
-    line-height: 1.2;
+    font-size: var(--fs-page);
 }
 
 .inbox-layout {
@@ -1619,14 +1568,11 @@ dialog.settings-dialog::backdrop {
 
 .inbox-feed-heading h2,
 .inbox-management-heading h2 {
-    font-family: var(--font-sans);
     font-size: var(--fs-body);
-    font-weight: 600;
-    letter-spacing: 0;
 }
 
 .inbox-management-heading h2 {
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
 }
 
 .inbox-filters {
@@ -1644,13 +1590,13 @@ dialog.settings-dialog::backdrop {
     color: var(--ink-500);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 400;
+    font-weight: var(--weight-regular);
 }
 
 .inbox-filters button[aria-pressed="true"] {
     border-bottom-color: var(--accent-ink);
     color: var(--ink-900);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 }
 
 .inbox-filters span {
@@ -1658,8 +1604,7 @@ dialog.settings-dialog::backdrop {
     border: 1px solid var(--border);
     border-radius: 0;
     background: transparent;
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
 }
 
 .inbox-entries li {
@@ -1677,7 +1622,7 @@ dialog.settings-dialog::backdrop {
 .inbox-entry-title {
     font-family: var(--font-sans);
     font-size: var(--fs-title);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     color: var(--ink-900);
 }
 
@@ -1685,10 +1630,9 @@ dialog.settings-dialog::backdrop {
 .inbox-entry-text small,
 .subscription-list small,
 .inbox-source-meta {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
     color: var(--ink-500);
-    letter-spacing: .02em;
 }
 
 .inbox-entry-new {
@@ -1696,10 +1640,8 @@ dialog.settings-dialog::backdrop {
     border: 1px solid var(--ink-900);
     border-radius: 0;
     color: var(--ink-900);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-weight: 400;
-    letter-spacing: .08em;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-regular);
 }
 
 .inbox-text-button {
@@ -1737,7 +1679,7 @@ dialog.settings-dialog::backdrop {
 .inbox-composer h3 {
     font-family: var(--font-sans);
     font-size: var(--fs-body);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 }
 
 .inbox-methods {
@@ -1802,8 +1744,8 @@ dialog.settings-dialog::backdrop {
 
 .subscription-list .inbox-source-title {
     font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-weight: 600;
+    font-size: var(--fs-body);
+    font-weight: var(--weight-semibold);
     color: var(--ink-900);
 }
 
@@ -1836,7 +1778,7 @@ dialog.settings-dialog::backdrop {
 .inbox-empty h3 {
     font-family: var(--font-sans);
     font-size: var(--fs-body);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 }
 
 .inbox-empty p {
@@ -1846,7 +1788,7 @@ dialog.settings-dialog::backdrop {
 
 .inbox-baseline,
 .inbox-no-sources {
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
     color: var(--ink-500);
 }
 
@@ -1854,7 +1796,7 @@ dialog.settings-dialog::backdrop {
 .inbox-notification-link {
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     color: var(--ink-900);
 }
 
@@ -1896,12 +1838,6 @@ dialog.settings-dialog::backdrop {
     box-shadow: var(--elevation-3);
 }
 
-.onboarding-panel h2 {
-    font-family: var(--font-sans);
-    font-weight: 600;
-    letter-spacing: -.01em;
-}
-
 .onboarding-panel .onboarding-actions button,
 .onboarding-panel button {
     border-radius: 0;
@@ -1923,9 +1859,7 @@ dialog.settings-dialog::backdrop {
     padding: var(--space-5) 0 var(--space-6);
     border-top: 1px solid var(--border);
     color: var(--ink-500);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: .04em;
+    font-size: var(--fs-caption);
 }
 
 .site-footer a {
@@ -1988,7 +1922,7 @@ dialog.settings-dialog::backdrop {
     }
 
     .search-hero .hero-statement {
-        font-size: clamp(26px, 7.4vw, 32px);
+        font-size: var(--fs-page);
     }
 
     .search-hero .search-form {
@@ -2025,10 +1959,6 @@ dialog.settings-dialog::backdrop {
     .quick-searches {
         gap: var(--space-2);
         padding: var(--space-2) 0 var(--space-1);
-    }
-
-    .quick-search-label {
-        letter-spacing: .1em;
     }
 
     .results-section {
@@ -2161,12 +2091,8 @@ dialog.settings-dialog::backdrop {
         font-size: var(--fs-body);
     }
 
-    .search-hero .hero-statement {
-        font-size: 26px;
-    }
-
     .results-heading h2 {
-        font-size: var(--fs-lead);
+        font-size: var(--fs-section);
     }
 
     .gallery.thumbnail {
@@ -2178,7 +2104,6 @@ dialog.settings-dialog::backdrop {
 /* ---------- 15. 降低动效 ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-    .hero-eyebrow,
     .hero-statement,
     .hero-subtitle,
     .search-form,
@@ -2322,7 +2247,6 @@ dialog.settings-dialog::backdrop {
 :root:not([data-palette="graphite"]) .subscription-inbox,
 :root:not([data-palette="graphite"]) .settings-dialog,
 :root:not([data-palette="graphite"]) .onboarding-dialog {
-    --text-accent: var(--theme-accent);
     --status-active: var(--theme-accent);
     --border-strong: var(--theme-accent-strong);
     --surface-selected: var(--theme-tint-strong);
@@ -2330,9 +2254,9 @@ dialog.settings-dialog::backdrop {
     --action-hover: var(--theme-accent-strong);
     --action-text: var(--theme-on-accent);
     --info-bg: var(--theme-tint);
-    --info-text: var(--theme-accent);
+    --info-text: var(--text-accent);
     --purple-bg: var(--theme-tint);
-    --purple-text: var(--theme-accent);
+    --purple-text: var(--text-accent);
     --surface: var(--paper-0);
     --surface-soft: var(--theme-tint);
     --surface-hover: var(--theme-tint-strong);
@@ -2426,7 +2350,7 @@ dialog.settings-dialog::backdrop {
     border-radius: var(--radius-2);
     background: var(--surface);
     color: var(--text-primary);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
     text-align: left;
     transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
@@ -2456,14 +2380,13 @@ dialog.settings-dialog::backdrop {
 .palette-card-name {
     margin-top: var(--space-1);
     font-size: var(--fs-caption);
-    font-weight: 600;
-    line-height: 1.4;
+    font-weight: var(--weight-semibold);
+    line-height: var(--lh-body);
 }
 
 .palette-card-tone {
     color: var(--text-secondary);
-    font-size: var(--fs-micro);
-    letter-spacing: .08em;
+    font-size: var(--fs-caption);
 }
 
 .palette-card-check {
@@ -2490,16 +2413,10 @@ dialog.settings-dialog::backdrop {
     accent-color: var(--focus);
 }
 
-.ambient-strength-setting input[type="range"]:disabled {
-    opacity: .45;
-    cursor: not-allowed;
-}
-
 .ambient-strength-setting output {
     min-width: 44px;
     color: var(--text-primary);
-    font-family: var(--font-mono);
-    font-size: var(--fs-meta);
+    font-size: var(--fs-caption);
     font-variant-numeric: tabular-nums;
     text-align: right;
 }
@@ -2556,14 +2473,13 @@ dialog.settings-dialog::backdrop {
     background-color: color-mix(in srgb, var(--glass-panel) 62%, var(--paper-0));
 }
 
-/* 详情页与单图页的信息卡：透出氛围，顶部压一条渐变品牌线当展签。 */
+/* 详情页与单图页的信息卡使用半透明底色。 */
 :root[data-appearance="immersive"] .detail-overview,
 :root[data-appearance="immersive"] .detail-catalog,
 :root[data-appearance="immersive"] .image-view-head {
     background-color: var(--glass-panel);
 }
 
-:root:not([data-palette="graphite"]) .gallery-page .detail-overview,
 :root:not([data-palette="graphite"]) .image-view-head,
 :root:not([data-palette="graphite"]) .settings-dialog {
     background-image: var(--theme-gradient-line);
@@ -2583,23 +2499,6 @@ dialog.settings-dialog::backdrop {
     background-color: color-mix(in srgb, var(--surface) 96%, transparent);
 }
 
-/* 首屏展签：换成强调色，并在文字后接一段渐变细线，替代原来的纯灰小字。 */
-:root[data-appearance="immersive"] .hero-eyebrow,
-:root:not([data-palette="graphite"]) .hero-eyebrow {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    color: var(--text-accent);
-}
-
-:root[data-appearance="immersive"] .hero-eyebrow::after,
-:root:not([data-palette="graphite"]) .hero-eyebrow::after {
-    content: '';
-    flex: none;
-    width: 40px;
-    height: 2px;
-    background: var(--theme-gradient-line);
-}
 
 /* 导航悬停改用强调色；原来的暖橙是石墨灰时代的点缀色，换皮肤后与整套配色冲突。 */
 :root:not([data-palette="graphite"]) .header-actions a:hover,
@@ -2641,17 +2540,14 @@ dialog.settings-dialog::backdrop {
 
 .filter-bar-title {
     color: var(--text-primary);
-    font-size: var(--fs-meta);
-    font-weight: 600;
-    letter-spacing: .08em;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-semibold);
 }
 
 .filter-bar-state {
     margin-left: auto;
     color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: .04em;
+    font-size: var(--fs-caption);
 }
 
 .filter-bar-state.active {
@@ -2666,8 +2562,8 @@ dialog.settings-dialog::backdrop {
     border: 0;
     background: none;
     color: var(--text-secondary);
-    font-size: var(--fs-micro);
-    font-weight: 600;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-semibold);
     cursor: pointer;
     transition: color var(--dur-2) var(--ease-out);
 }
@@ -2706,17 +2602,14 @@ dialog.settings-dialog::backdrop {
     margin: 0;
     color: var(--text-primary);
     font-size: var(--fs-caption);
-    font-weight: 600;
-    letter-spacing: .04em;
+    font-weight: var(--weight-semibold);
 }
 
 .filter-grid .filter-group h2 em {
-    font-family: var(--font-mono);
     font-style: normal;
-    font-size: var(--fs-micro);
-    font-weight: 400;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-regular);
     color: var(--text-muted);
-    letter-spacing: .08em;
 }
 
 /* 勾选行：整行可点，勾选框跟强调色走，不再用浏览器默认蓝。 */
@@ -2787,8 +2680,7 @@ dialog.settings-dialog::backdrop {
     flex-direction: column;
     gap: var(--space-1);
     color: var(--text-muted);
-    font-size: var(--fs-micro);
-    letter-spacing: .04em;
+    font-size: var(--fs-caption);
 }
 
 .range-field input {
@@ -2799,7 +2691,6 @@ dialog.settings-dialog::backdrop {
     border-radius: 0;
     background: var(--paper-1);
     color: var(--text-primary);
-    font-family: var(--font-mono);
     font-size: var(--fs-body);
     transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
 }
@@ -2824,7 +2715,6 @@ dialog.settings-dialog::backdrop {
 .range-field .range-divider {
     padding-bottom: calc(var(--control-md) / 2 - 8px);
     color: var(--text-muted);
-    font-family: var(--font-mono);
     font-size: var(--fs-caption);
 }
 
@@ -2832,8 +2722,8 @@ dialog.settings-dialog::backdrop {
     margin: 0;
     max-width: none;
     color: var(--text-muted);
-    font-size: var(--fs-meta);
-    line-height: 1.6;
+    font-size: var(--fs-caption);
+    line-height: var(--lh-reading);
 }
 
 /* 最低评分：五格分段，选中项用实心墨色，比原生下拉少一次点击。 */
@@ -2852,8 +2742,8 @@ dialog.settings-dialog::backdrop {
     border-radius: 0;
     background: var(--paper-0);
     color: var(--text-secondary);
-    font-family: var(--font-mono);
-    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
     cursor: pointer;
     transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
 }
@@ -2881,7 +2771,7 @@ dialog.settings-dialog::backdrop {
 .search-hero .filter-count {
     color: var(--action-text);
     background: var(--action-bg);
-    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 960px) {
@@ -2921,7 +2811,7 @@ dialog.settings-dialog::backdrop {
     }
 
     .range-field input {
-        font-size: var(--fs-small);
+        font-size: var(--fs-body);
     }
 }
 
@@ -2958,7 +2848,6 @@ dialog.settings-dialog::backdrop {
     margin-left: var(--space-1);
     color: var(--ink-500);
     font-variant-numeric: tabular-nums;
-    letter-spacing: 0;
 }
 
 /* 签条与快速导航的按钮同尺寸，但画廊跟踪项是站内画廊链接，所以用标题 + 箭头。 */
@@ -2975,7 +2864,7 @@ dialog.settings-dialog::backdrop {
     color: var(--ink-700);
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
-    font-weight: 400;
+    font-weight: var(--weight-regular);
     text-decoration: none;
     transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
@@ -3006,7 +2895,7 @@ dialog.settings-dialog::backdrop {
     border: 1px dashed var(--border);
     color: var(--ink-500);
     font-size: var(--fs-caption);
-    line-height: 1.5;
+    line-height: var(--lh-body);
 }
 
 @media (max-width: 680px) {
@@ -3061,7 +2950,7 @@ dialog.settings-dialog::backdrop {
     background: none;
     color: var(--text-primary);
     font: inherit;
-    font-size: var(--fs-meta);
+    font-size: var(--fs-body);
     box-shadow: none;
 }
 
@@ -3120,21 +3009,6 @@ dialog.settings-dialog::backdrop {
     box-shadow: inset 2px 0 0 var(--text-accent);
 }
 
-.settings-navigation button em {
-    margin-left: auto;
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-style: normal;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: .04em;
-    opacity: .6;
-}
-
-.settings-navigation button[aria-pressed="true"] em {
-    color: var(--text-accent);
-}
-
 .settings-search-results {
     display: flex;
     flex-direction: column;
@@ -3147,9 +3021,7 @@ dialog.settings-dialog::backdrop {
     margin: var(--space-2) 0 0;
     padding: 0 var(--space-2);
     color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: .06em;
+    font-size: var(--fs-caption);
 }
 
 .settings-search-results button {
@@ -3161,7 +3033,7 @@ dialog.settings-dialog::backdrop {
     padding: var(--space-1) var(--space-2);
     border: 1px solid transparent;
     border-radius: 0;
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
 }
 
 .settings-search-results button:hover {
@@ -3174,8 +3046,8 @@ dialog.settings-dialog::backdrop {
     margin: 0;
     padding: var(--space-2);
     color: var(--text-muted);
-    font-size: var(--fs-micro);
-    line-height: 1.6;
+    font-size: var(--fs-caption);
+    line-height: var(--lh-reading);
 }
 
 /* 检索跳转后的定位高亮：一闪而过，不改变分组本身的底色。 */
@@ -3206,7 +3078,7 @@ dialog.settings-dialog::backdrop {
 .settings-panels .quick-link-row .quick-link-name {
     border-color: transparent;
     background: color-mix(in srgb, var(--paper-1) 55%, transparent);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
 }
 
 .settings-panels .quick-link-row .quick-link-name:hover,
@@ -3234,9 +3106,8 @@ dialog.settings-dialog::backdrop {
 
 .settings-panels .quick-link-count {
     color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: .04em;
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption);
 }
 
 @media (max-width: 640px) {
@@ -3273,10 +3144,6 @@ dialog.settings-dialog::backdrop {
         gap: var(--space-2);
         padding-inline: var(--space-3);
         white-space: nowrap;
-    }
-
-    .settings-nav-list button em {
-        display: none;
     }
 
     /* 横滑签条留一点右侧渐隐，提示后面还有菜单。 */

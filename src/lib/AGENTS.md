@@ -8,6 +8,7 @@
 - `galleryLibrary.js` 保存本机收藏和最近阅读记录。
 - `immersiveCache.js` 预载阅读图片并维护内存缓存。
 - `immersiveProgress.js` 读写及清除本机阅读进度。
+- `liquidBackground.js` 采样主题色，绘制连续色流。
 - `loadingStyle.js` 定义各页面共用的加载动画偏好。
 - `ntfyNotifications.js` 读取和校验通知设置并向 ntfy.sh 发布摘要。
 - `palettes.js` 定义主题色板及默认色板。

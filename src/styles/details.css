@@ -3,8 +3,7 @@
  * [POS]: 详情页及其阅读界面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 .detail-shell {
-    min-height: 100vh;
-    background: var(--page-bg, #f5f5f1)
+    min-height: 100vh
 }
 
 .detail-shell .brand {
@@ -22,7 +21,7 @@
     gap: var(--space-3);
     align-items: center;
     color: var(--text-secondary, #66736f);
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     margin-bottom: var(--space-5)
 }
 
@@ -57,9 +56,7 @@
 }
 
 .detail-summary h1 {
-    font-size: clamp(25px, 3vw, 39px);
-    line-height: 1.23;
-    letter-spacing: -.025em;
+    font-size: var(--fs-page);
     margin: var(--space-4) 0 var(--space-2);
     overflow-wrap: anywhere
 }
@@ -91,7 +88,7 @@
 .detail-facts dd {
     margin: 0;
     font-size: var(--fs-title);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     overflow-wrap: anywhere
 }
 
@@ -105,8 +102,8 @@
 }
 
 .detail-section h2 small {
-    font-size: var(--fs-small);
-    font-weight: 500;
+    font-size: var(--fs-body);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary, #65746e);
     margin-left: var(--space-2)
 }
@@ -131,7 +128,7 @@
 }
 
 .detail-tag-row strong {
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     color: var(--text-secondary, #66736f);
     padding-top: var(--space-2)
 }
@@ -147,7 +144,7 @@
     color: var(--text-accent, #244b43);
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-2);
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-section-heading {
@@ -164,7 +161,7 @@
 
 .detail-section-heading p {
     color: var(--text-secondary, #65746e);
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     margin: 0
 }
 
@@ -181,7 +178,7 @@
     border: 1px solid var(--border, #dce5df);
     border-radius: var(--radius-2);
     color: var(--text-accent, #244b43);
-    font-weight: 600
+    font-weight: var(--weight-semibold)
 }
 
 .detail-pages a[aria-current=page] {
@@ -232,7 +229,7 @@
     display: block;
     color: var(--text-secondary, #57806e);
     font-size: var(--fs-caption);
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     padding: var(--space-3) var(--space-3) var(--space-1)
 }
 
@@ -293,9 +290,8 @@
     min-height: var(--control-xs);
     flex: none;
     color: var(--text-secondary);
-    font-size: var(--fs-micro);
-    font-weight: 500;
-    letter-spacing: .02em
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-medium)
 }
 
 .image-view-meta .detail-source-link:hover {
@@ -318,11 +314,7 @@
    与右侧页码同视觉重量，长标题靠字重与文本长度占据主导。 */
 .detail-main .image-view-title h1 {
     margin: 0;
-    font-family: var(--font-sans);
-    font-size: clamp(var(--fs-lead), 2vw, var(--fs-h2));
-    font-weight: 600;
-    line-height: 1.28;
-    letter-spacing: -.01em;
+    font-size: var(--fs-h2);
     color: var(--text-primary);
     overflow-wrap: anywhere
 }
@@ -341,7 +333,6 @@
     align-items: flex-end;
     gap: var(--space-2);
     margin: 0;
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums
 }
 
@@ -354,7 +345,7 @@
 
 .image-view-count strong {
     font-size: var(--fs-h2);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     color: var(--text-primary)
 }
 
@@ -410,7 +401,7 @@
     color: var(--text-accent);
     font-family: inherit;
     font-size: var(--fs-caption);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     text-decoration: none;
     cursor: pointer;
     transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out)
@@ -444,15 +435,14 @@
     min-height: var(--control-sm);
     padding: 0 var(--space-3);
     font-size: var(--fs-caption);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     text-decoration: none;
     transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out)
 }
 
 .image-download small {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-weight: 400;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-regular);
     opacity: .78
 }
 
@@ -525,7 +515,7 @@
     gap: var(--space-1);
     margin: 0 auto 0 0;
     color: var(--text-muted);
-    font-size: var(--fs-micro)
+    font-size: var(--fs-caption)
 }
 
 .image-view-hint kbd {
@@ -537,8 +527,7 @@
     border: 1px solid var(--border);
     background: var(--surface-soft);
     color: var(--text-secondary);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-caption);
     line-height: 1
 }
 
@@ -710,7 +699,7 @@
 }
 
 .detail-title-row { flex-wrap: wrap; }
-.gallery-download-entry { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: none; color: var(--text-accent, #17655a); font-size: var(--fs-small); font-weight: 700; cursor: pointer; }
+.gallery-download-entry { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: none; color: var(--text-accent, #17655a); font-size: var(--fs-body); font-weight: var(--weight-bold); cursor: pointer; }
 .gallery-download-entry:hover { text-decoration: underline; }
 .gallery-download-entry:focus-visible { outline: 2px solid var(--focus, #17655a); outline-offset: 3px; }
 
@@ -721,7 +710,7 @@
 }
 
 .detail-summary h1 {
-    font-size: clamp(var(--fs-h2), 2.4vw, var(--fs-h1));
+    font-size: var(--fs-page);
     margin: var(--space-3) 0 var(--space-1)
 }
 
@@ -735,8 +724,8 @@
 
 .detail-rating {
     color: var(--text-warm, #9a6430);
-    font-weight: 700;
-    font-size: var(--fs-small)
+    font-weight: var(--weight-bold);
+    font-size: var(--fs-body)
 }
 
 .detail-facts {
@@ -748,7 +737,7 @@
     border-top: 1px solid var(--border, #e5eae5);
     border-bottom: 1px solid var(--border, #e5eae5);
     color: var(--text-secondary, #66736f);
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-facts span {
@@ -757,7 +746,7 @@
 
 .detail-facts strong {
     color: var(--text-primary, #263d35);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     margin-left: var(--space-1)
 }
 
@@ -770,7 +759,7 @@
     align-items: center;
     gap: var(--space-2);
     cursor: pointer;
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     color: var(--text-accent, #274e43);
     list-style: none
 }
@@ -781,7 +770,7 @@
 
 .detail-tags summary span {
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     color: var(--text-secondary, #66736f)
 }
 
@@ -813,7 +802,7 @@
     border-radius: var(--radius-2);
     background: var(--surface, white);
     color: var(--text-accent, #244b43);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     cursor: pointer
 }
 
@@ -823,7 +812,7 @@
 }
 
 .detail-pages span {
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     color: var(--text-secondary, #5e7167);
     white-space: nowrap
 }
@@ -863,7 +852,7 @@
 .detail-comment p {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    line-height: 1.65;
+    line-height: var(--lh-reading);
     margin: var(--space-2) 0 0
 }
 
@@ -994,18 +983,17 @@
 }
 
 .detail-comments-title {
-    font-size: var(--fs-h2);
-    font-weight: 700
+    font-size: var(--fs-h2)
 }
 
 .detail-comments-title small {
-    font-size: var(--fs-small);
-    font-weight: 500;
+    font-size: var(--fs-body);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary, #65746e)
 }
 
 .detail-comments-toggle {
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     color: var(--text-secondary, #65746e)
 }
 
@@ -1065,8 +1053,7 @@
 }
 
 .detail-summary h1 {
-    font-size: clamp(21px, 2.1vw, 28px);
-    line-height: 1.2;
+    font-size: var(--fs-page);
     margin: var(--space-2) 0 var(--space-1)
 }
 
@@ -1091,7 +1078,7 @@
 }
 
 .detail-tags summary {
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-tag-groups {
@@ -1110,7 +1097,7 @@
 
 .detail-tag-row span {
     padding: 2px var(--space-2);
-    font-size: var(--fs-meta)
+    font-size: var(--fs-caption)
 }
 
 .detail-section {
@@ -1153,7 +1140,7 @@
     background: var(--surface, #fff);
     color: var(--text-accent, #244b43);
     font-size: var(--fs-caption);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     cursor: pointer
 }
 
@@ -1161,7 +1148,7 @@
     border-color: var(--border-strong, #91b6a4);
     background: var(--surface-selected, #eaf5ee);
     color: var(--text-accent, #17655a);
-    font-weight: 800
+    font-weight: var(--weight-bold)
 }
 
 .detail-gallery-controls { position: relative; }
@@ -1185,12 +1172,12 @@
 
 .detail-image-number {
     padding: var(--space-2) var(--space-2) 1px;
-    font-size: var(--fs-meta)
+    font-size: var(--fs-caption)
 }
 
 .detail-image-name {
     padding: 0 var(--space-2);
-    font-size: var(--fs-meta)
+    font-size: var(--fs-caption)
 }
 
 .detail-comments[open] .detail-comment-list, .detail-comments[open] .detail-comment-empty {
@@ -1206,9 +1193,9 @@
 }
 
 .detail-comment p {
-    line-height: 1.5;
+    line-height: var(--lh-body);
     margin-top: var(--space-2);
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 @media (max-width: 1120px) {
@@ -1301,13 +1288,12 @@
     }
 
     .detail-summary h1 {
-        font-size: var(--fs-lead);
-        line-height: 1.23
+        font-size: var(--fs-section)
     }
 
     .detail-facts {
         gap: var(--space-1) var(--space-2);
-        font-size: var(--fs-meta)
+        font-size: var(--fs-caption)
     }
 
     .detail-tags summary {
@@ -1339,7 +1325,7 @@
     background: var(--surface-selected, #eaf6f1);
     color: var(--text-accent, #17655a);
     font: inherit;
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     cursor: pointer
 }
 
@@ -1376,7 +1362,7 @@
     height: 98vh;
     height: 98dvh;
     min-height: 0;
-    color: #f4f6fa;
+    color: var(--reader-text);
     background: #191d26;
     border: 1px solid #4a5060;
     border-radius: var(--radius-4);
@@ -1536,7 +1522,7 @@
 .immersive-page-state {
     grid-column: 1 / -1;
     align-self: center;
-    color: #c5cad3;
+    color: var(--reader-text-secondary);
     text-align: center
 }
 
@@ -1548,13 +1534,15 @@
     padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-4);
     background: #171b25d9;
-    color: white;
-    font-size: var(--fs-small);
+    color: var(--reader-text);
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
     white-space: nowrap
 }
 
 .immersive-turn {
+    display: grid;
+    place-items: center;
     position: absolute;
     top: 50%;
     z-index: 2;
@@ -1564,9 +1552,7 @@
     border: 0;
     border-radius: var(--radius-3);
     background: #ffffff0d;
-    color: white;
-    font-size: 40px;
-    line-height: 1;
+    color: var(--reader-text);
     cursor: pointer
 }
 
@@ -1603,15 +1589,15 @@
 
 .immersive-progress strong {
     min-width: 58px;
-    font-size: var(--fs-small);
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
     white-space: nowrap
 }
 
 .immersive-progress strong span {
-    color: #c1c7d2;
+    color: var(--reader-text-secondary);
     font-size: var(--fs-caption);
-    font-weight: 400
+    font-weight: var(--weight-regular)
 }
 
 .immersive-progress input {
@@ -1650,7 +1636,7 @@
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-3);
     background: #171b25ec;
-    color: #f4f6fa;
+    color: var(--reader-text);
     box-shadow:  var(--elevation-2);
     font-size: var(--fs-caption);
     white-space: nowrap
@@ -1675,14 +1661,14 @@
 
 .immersive-error {
     margin: 0 0 var(--space-3);
-    color: #ffc1b8;
+    color: var(--reader-text-danger);
     text-align: center
 }
 
 .immersive-error button {
     border: 0;
     background: none;
-    color: #fff;
+    color: var(--reader-text);
     text-decoration: underline;
     cursor: pointer
 }
@@ -1693,9 +1679,9 @@
 }
 
 .immersive-settings-backdrop { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: var(--space-4); background: #080b12a6 }
-.immersive-settings-panel { width: min(100%, 360px); padding: var(--space-5); border: 1px solid #576071; border-radius: var(--radius-4); background: #252b36; box-shadow:  var(--elevation-3); color: #f4f6fa }
+.immersive-settings-panel { width: min(100%, 360px); padding: var(--space-5); border: 1px solid #576071; border-radius: var(--radius-4); background: #252b36; box-shadow:  var(--elevation-3); color: var(--reader-text) }
 .immersive-settings-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4) }
-.immersive-settings-heading h2 { margin: 0; font-size: var(--fs-lead) }
+.immersive-settings-heading h2 { margin: 0; font-size: var(--fs-section) }
 .immersive-settings-heading button { width: var(--fs-h1); height: 30px; border: 0; border-radius: var(--radius-2); background: transparent; color: inherit; font-size: var(--fs-h2); cursor: pointer }
 .immersive-settings-heading button:hover { background: #ffffff20 }
 .immersive-settings-option { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0; font-size: var(--fs-body) }
@@ -1708,9 +1694,9 @@
     border: 1px solid #687588;
     border-radius: var(--radius-2);
     background: #333b49;
-    color: #f4f6fa;
+    color: var(--reader-text);
     font: inherit;
-    font-weight: 400;
+    font-weight: var(--weight-regular);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: background-color .18s, border-color .18s
@@ -1718,10 +1704,10 @@
 .immersive-settings-option select:hover:not(:disabled) { border-color: #91b6f2; background-color: #3b4659 }
 .immersive-settings-option select:focus-visible { outline: 2px solid var(--reader-accent); outline-offset: 2px }
 .immersive-settings-option select:disabled { opacity: .5; cursor: not-allowed }
-.immersive-settings-cache { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid #465061; font-size: var(--fs-small) }
-.immersive-settings-cache button { padding: var(--space-2) var(--fs-micro); border: 1px solid #687588; border-radius: var(--radius-2); background: #343f50; color: inherit; cursor: pointer }
+.immersive-settings-cache { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid #465061; font-size: var(--fs-body) }
+.immersive-settings-cache button { padding: var(--space-2) var(--space-3); border: 1px solid #687588; border-radius: var(--radius-2); background: #343f50; color: inherit; cursor: pointer }
 .immersive-settings-cache button:disabled { opacity: .5; cursor: default }
-.immersive-settings-panel p { margin: var(--space-4) 0 0; color: #c1c9d5; font-size: var(--fs-caption) }
+.immersive-settings-panel p { margin: var(--space-4) 0 0; color: var(--reader-text-secondary); font-size: var(--fs-caption) }
 
 @media (max-width: 760px) {
     .immersive-backdrop {
@@ -1766,7 +1752,7 @@
     .immersive-page-number {
         bottom: 6px;
         padding: var(--space-1) var(--space-2);
-        font-size: var(--fs-meta)
+        font-size: var(--fs-caption)
     }
 
     .immersive-footer {
@@ -1800,8 +1786,7 @@
 }
 
 .detail-overview-heading h1 {
-    font-size: clamp(var(--fs-input), 3.2vw, var(--fs-h2));
-    line-height: 1.2;
+    font-size: var(--fs-page);
     margin: var(--space-2) 0 var(--space-1);
     overflow-wrap: anywhere
 }
@@ -1845,7 +1830,7 @@
     padding: var(--space-2) 0;
     border-bottom: 1px solid var(--border, #edf0ed);
     font-size: var(--fs-caption);
-    line-height: 1.4
+    line-height: var(--lh-body)
 }
 
 .detail-metadata > div:first-child {
@@ -1859,7 +1844,7 @@
 .detail-metadata dd {
     margin: 0;
     color: var(--text-primary, #263d35);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     overflow-wrap: anywhere
 }
 
@@ -1882,8 +1867,8 @@
 }
 
 .detail-tags-panel h2 small {
-    font-size: var(--fs-meta);
-    font-weight: 500;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary, #66736f);
     margin-left: var(--space-1)
 }
@@ -1930,7 +1915,7 @@
         grid-template-columns:1fr;
         gap: 1px;
         padding: var(--space-1) 0;
-        font-size: var(--fs-meta)
+        font-size: var(--fs-caption)
     }
 
     .detail-tags-panel {
@@ -1970,7 +1955,7 @@
 
 .catalog-preview-image img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
 .catalog-preview-image img.is-ready { opacity: 1; }
-.catalog-preview-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); color: var(--text-secondary, #50675b); font-size: var(--fs-small); text-align: center; }
+.catalog-preview-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); color: var(--text-secondary, #50675b); font-size: var(--fs-body); text-align: center; }
 
 .catalog-preview-caption {
     display: flex;
@@ -1984,10 +1969,6 @@
 .catalog-preview-caption span { color: var(--text-secondary, #50675b); }
 
 /* Gallery overview and catalog. Keep reader styles separate. */
-.detail-shell.gallery-page {
-    background: var(--page-bg, #f4f8f6)
-}
-
 .gallery-page .detail-main {
     width: min(1260px, calc(100% - 36px));
     max-width: none;
@@ -2017,8 +1998,8 @@
     min-height: 34px;
     color: var(--text-accent, #17655a);
     font-family: inherit;
-    font-size: var(--fs-small);
-    font-weight: 700;
+    font-size: var(--fs-body);
+    font-weight: var(--weight-bold);
     text-decoration: none
 }
 
@@ -2027,8 +2008,7 @@
 
 .detail-overview-heading h1 {
     margin: var(--space-2) 0 var(--space-1);
-    font-size: clamp(14px, 1.65vw, 18px);
-    line-height: 1.3;
+    font-size: var(--fs-page);
     color: var(--text-primary, #172a32)
 }
 
@@ -2043,7 +2023,7 @@
 
 .immersive-entry-wrap > span {
     color: var(--text-muted, #829096);
-    font-size: var(--fs-meta);
+    font-size: var(--fs-caption);
     white-space: nowrap
 }
 
@@ -2067,7 +2047,7 @@
 
 .detail-title-row .torrent-link {
     gap: var(--space-1);
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-title-row .no-torrent {
@@ -2076,7 +2056,7 @@
     gap: var(--space-1);
     min-height: 34px;
     color: var(--text-muted, #849487);
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-title-row .gallery-download-entry,
@@ -2126,7 +2106,7 @@
     gap: var(--space-3);
     margin: 0 0 var(--space-4);
     color: var(--text-primary, #172a32);
-    font-size: var(--fs-lead)
+    font-size: var(--fs-section)
 }
 
 .detail-metadata-panel h2 svg,
@@ -2144,7 +2124,7 @@
     grid-template-columns: 110px minmax(0, 1fr);
     gap: var(--space-3);
     padding: var(--space-1) 0;
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-metadata dt {
@@ -2193,7 +2173,7 @@
     background: var(--surface-selected, #eaf5f0);
     color: var(--text-accent, #17655a);
     font-size: var(--fs-caption);
-    line-height: 1.3
+    line-height: var(--lh-heading)
 }
 
 @media (min-width: 1051px) {
@@ -2259,7 +2239,7 @@
     margin-left: var(--space-1);
     color: var(--text-muted, #829096);
     font-size: var(--fs-caption);
-    font-weight: 500
+    font-weight: var(--weight-medium)
 }
 
 .detail-catalog .detail-image-grid {
@@ -2273,7 +2253,7 @@
     justify-items: center;
     margin-top: var(--space-4);
     color: var(--text-secondary, #52665a);
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-catalog-tail p { margin: 0; }
@@ -2329,8 +2309,8 @@
     background: var(--surface, #fff);
     box-shadow:  var(--elevation-1);
     color: var(--text-accent, #17655a);
-    font-size: var(--fs-meta);
-    font-weight: 700;
+    font-size: var(--fs-caption);
+    font-weight: var(--weight-bold);
     white-space: nowrap;
     cursor: pointer
 }
@@ -2343,7 +2323,7 @@
     display: block;
     padding: var(--space-1) var(--space-2) 0;
     color: var(--text-danger, #b14038);
-    font-size: var(--fs-meta);
+    font-size: var(--fs-caption);
     overflow-wrap: anywhere
 }
 
@@ -2399,7 +2379,7 @@
         grid-template-columns: 1fr;
         gap: 2px;
         padding: var(--space-1) 0;
-        font-size: var(--fs-meta)
+        font-size: var(--fs-caption)
     }
 
     .detail-tags-panel {
@@ -2452,7 +2432,7 @@
     align-items: center;
     gap: var(--space-3);
     color: var(--text-danger, #9b3527);
-    font-size: var(--fs-small)
+    font-size: var(--fs-body)
 }
 
 .detail-catalog-error button {
@@ -2491,11 +2471,10 @@
 .detail-cover { min-height: 220px; border-radius: var(--radius-1); box-shadow: none; }
 .detail-cover img { width: 100%; height: auto; }
 .detail-overview-heading h1, .detail-catalog h2, .detail-section h2, .detail-comments-title {
-    font-family: var(--font-sans);
     color: var(--ink-900);
 }
-.detail-overview-heading h1 { font-size: clamp(22px, 2.4vw, 30px); font-weight: 600; line-height: 1.24; letter-spacing: -.02em; }
-.detail-subtitle, .detail-uploader, .detail-section-heading p, .detail-catalog h2 small { color: var(--ink-700); font-family: var(--font-sans); font-size: var(--fs-small); }
+.detail-overview-heading h1 { font-size: var(--fs-page); }
+.detail-subtitle, .detail-uploader, .detail-section-heading p, .detail-catalog h2 small { color: var(--ink-700); font-family: var(--font-sans); font-size: var(--fs-body); }
 .detail-facts dd, .detail-metadata dd { color: var(--ink-900); font-family: var(--font-sans); font-size: var(--fs-body); }
 .detail-facts dt, .detail-metadata dt { color: var(--ink-700); font-family: var(--font-sans); font-size: var(--fs-caption); }
 .detail-section { margin-top: var(--space-8); }
@@ -2504,8 +2483,8 @@
 .gallery-page .detail-catalog { margin-top: 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-2); background: var(--paper-0); }
 .detail-catalog .detail-section-heading { margin-bottom: var(--space-4); }
 .detail-catalog-title { position: sticky; top: 72px; z-index: 5; min-height: 40px; padding: var(--space-2) 0; background: var(--paper-0); }
-.detail-catalog h2 { font-size: var(--fs-h2); font-weight: 600; }
-.detail-catalog h2 small { font-family: var(--font-mono); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.detail-catalog h2 { font-size: var(--fs-h2); }
+.detail-catalog h2 small { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .detail-catalog .detail-image-grid { grid-template-columns: repeat(var(--gallery-columns, 7), minmax(0, 1fr)); gap: var(--space-5); }
 .detail-catalog .detail-image-card {
     padding: var(--space-3);
@@ -2518,12 +2497,12 @@
 .detail-catalog .detail-image-card:hover,
 .detail-catalog .detail-image-card:focus-within { border-color: var(--border-strong); box-shadow: none; transform: none; }
 .detail-catalog .detail-sprite-frame { border-radius: var(--radius-1); background: var(--paper-1); }
-.detail-image-number { color: var(--ink-700); font-family: var(--font-mono); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
-.detail-catalog-tail { margin-top: var(--space-5); color: var(--ink-700); font-family: var(--font-sans); font-size: var(--fs-small); }
+.detail-image-number { color: var(--ink-700); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.detail-catalog-tail { margin-top: var(--space-5); color: var(--ink-700); font-family: var(--font-sans); font-size: var(--fs-body); }
 .detail-catalog-error { color: var(--semantic-warning-text); }
 .detail-image-link { position: relative; z-index: 2; display: block; }
 .detail-image-downloads { top: var(--space-1); right: var(--space-1); gap: var(--space-1); pointer-events: none; }
-.detail-image-downloads button { min-height: var(--control-xs); padding: 0 var(--space-1); font-size: var(--fs-micro); pointer-events: auto; }
+.detail-image-downloads button { min-height: var(--control-xs); padding: 0 var(--space-1); font-size: var(--fs-caption); pointer-events: auto; }
 
 @media (max-width: 1280px) and (max-height: 520px) {
     .gallery-page .detail-overview { padding: var(--space-5) var(--space-5) var(--space-4); }

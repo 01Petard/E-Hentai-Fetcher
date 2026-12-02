@@ -1,13 +1,19 @@
 <!doctype html>
+<!--
+  [INPUT]: 读取首屏主题和启动遮罩样式。
+  [OUTPUT]: 提供页面挂载点与启动反馈。
+  [POS]: Gallery Lens 首页、详情与订阅共用的 HTML 入口。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f8f7" />
+    <link rel="icon" type="image/svg+xml" href="/gallery-lens-gl.svg" />
     <script src="/theme-init.js"></script>
     <link rel="stylesheet" href="/src/styles/theme.css" />
     <meta name="description" content="更便捷的 E-Hentai 搜索与浏览体验" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Gallery Lens - E-Hentai 图库搜索与浏览</title>
     <!-- 首屏遮罩：样式表尚未加载，关键样式必须内联；底色由 theme-init 写入 --boot-bg。 -->
     <style>
@@ -26,10 +32,8 @@
       #boot-screen.is-done { opacity: 0; filter: blur(18px); }
       #boot-screen .boot-title {
         margin: 0;
-        color: #59626e;
-        font: 600 12px/1 -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-        letter-spacing: .38em;
-        text-indent: .38em;
+        color: var(--text-secondary, #44515f);
+        font: var(--weight-semibold, 600) var(--fs-caption, .75rem)/var(--lh-heading, 1.25) var(--font-sans, system-ui, sans-serif);
         opacity: 0;
         animation: boot-appear 420ms 160ms cubic-bezier(.22, .82, .2, 1) both;
       }
@@ -51,7 +55,6 @@
         transform-origin: 0 50%;
         animation: boot-run 1.15s cubic-bezier(.45, .05, .25, 1) 160ms infinite;
       }
-      html[data-theme="dark"] #boot-screen .boot-title { color: #9aa3af; }
       html[data-theme="dark"] #boot-screen .boot-track { background: #2a2f38; }
       html[data-theme="dark"] #boot-screen .boot-track::after { background: #c3cad4; }
       @keyframes boot-appear { to { opacity: 1 } }
@@ -68,7 +71,7 @@
   </head>
   <body>
     <div id="boot-screen" aria-hidden="true">
-      <p class="boot-title">GALLERY LENS</p>
+      <p class="boot-title">Gallery Lens</p>
       <span class="boot-track"></span>
     </div>
     <div id="app"></div>
