@@ -394,6 +394,12 @@ try {
   await product.page.waitForFunction(() => document.querySelector('button.quick-search-subscribe')?.disabled === false);
   assert.equal(product.state.requests.at(-1).hostname, 'exhentai.org');
   assert.equal(product.state.requests.at(-1).searchParams.get('f_search'), editedQuery);
+  await product.page.getByRole('button', {name: '移除条件 language:english'}).click();
+  await product.page.waitForFunction(() => !document.querySelector('[aria-label="移除条件 language:english"]'));
+  assert.ok(!product.state.requests.at(-1).searchParams.get('f_search').includes('language:english'));
+  await product.page.locator('#search-input').fill(editedQuery);
+  await product.page.getByRole('button', {name: '开始搜索'}).click();
+  await product.page.getByRole('button', {name: '移除条件 language:english'}).waitFor();
   await product.page.getByRole('button', {name: '高级筛选'}).click();
   await product.page.getByLabel('只显示有种子的图库').check();
   await product.page.getByRole('button', {name: '开始搜索'}).click();

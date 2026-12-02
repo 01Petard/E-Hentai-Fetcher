@@ -1183,6 +1183,19 @@ function isPageReload() {
   } catch { return false; }
 }
 
+const resultSearchTerms = computed(() => {
+  try {
+    const query = new URL(requestUrl.value).searchParams.get('f_search') || '';
+    return [...query.matchAll(/(?:[^\s"]+|"[^"]*")+/g)].map(match => ({text: match[0], start: match.index, end: match.index + match[0].length}));
+  } catch { return []; }
+});
+
+function removeResultSearchTerm(term) {
+  const query = new URL(requestUrl.value).searchParams.get('f_search') || '';
+  searchText.value = `${query.slice(0, term.start)} ${query.slice(term.end)}`.trim();
+  submitSearch();
+}
+
 function submitSearch() {
   pendingHandoffText = pendingHandoffMessage = false;
   inputError.value = '';
@@ -1590,6 +1603,11 @@ onUnmounted(() => {
               <button type="button" :aria-pressed="view === 'extended'" aria-label="扩展模式" @click="view = 'extended'"><UiIcon name="list" :size="17" /> <span>扩展</span></button>
               <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="view = 'minimal'"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
           </div>
+        </div>
+        <div v-if="result && resultSearchTerms.length" class="result-search-terms" aria-label="当前搜索条件">
+          <span>当前条件</span>
+          <button v-for="term in resultSearchTerms" :key="term.start" type="button" :disabled="loading" :aria-label="`移除条件 ${term.text}`" @click="removeResultSearchTerm(term)">{{ term.text }} <span aria-hidden="true">×</span></button>
+          <span v-if="result.items.length < 5">结果较少，可移除条件扩大范围</span>
         </div>
         <div v-if="pagePosition" class="page-position" role="group" :aria-label="`浏览进度约 ${pagePosition.start}% 到 ${pagePosition.end}%`">
           <span class="page-position-label">浏览进度 <strong>{{ pagePosition.start }}%–{{ pagePosition.end }}%</strong></span>
