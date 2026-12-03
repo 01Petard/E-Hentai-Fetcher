@@ -138,12 +138,8 @@ a {
     color: var(--text-secondary, #566966)
 }
 
-.header-actions a:hover, .site-footer a:hover {
+.site-footer a:hover {
     color: var(--text-warm, #ce7558)
-}
-
-.header-actions a[aria-current="page"] {
-    color: var(--text-accent, #2f5b40)
 }
 
 .settings-trigger {
@@ -155,10 +151,6 @@ a {
     border-radius: var(--radius-3);
     padding: var(--space-2) var(--space-3);
     color: var(--text-primary, #283d3d)
-}
-
-.settings-trigger:hover {
-    background: var(--surface-hover, #f2f6f3)
 }
 
 .status-light {
@@ -1022,16 +1014,6 @@ main {
 
 .header-actions a {
     min-height: 38px;
-}
-
-.settings-trigger {
-    min-height: 39px;
-    transition: border-color .2s, background-color .2s, transform .2s;
-}
-
-.settings-trigger:hover {
-    border-color: var(--border-strong, #a9bfb1);
-    transform: translateY(-1px);
 }
 
 .hero-index, .section-index {
@@ -2558,7 +2540,6 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     .source-navigation-header .header-actions { gap: var(--space-4); }
 }
 .header-actions .inbox-nav-link { gap: var(--space-2); padding-inline: var(--space-3); white-space: nowrap; }
-.header-actions .inbox-nav-link[aria-current='page'] { background: var(--surface-soft); border-color: var(--border-strong); }
 .inbox-nav-count { display: inline-grid; place-items: center; min-width: 18px; min-height: 18px; padding-inline: var(--space-1); border-radius: var(--radius-3); background: var(--surface-soft); color: var(--text-accent); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .handoff-notification { position: fixed; z-index: 20; top: 72px; inset-inline: 16px; display: grid; justify-content: center; pointer-events: none; }
 .handoff-notification p { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-3); border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); box-shadow:  var(--elevation-2); font-size: var(--fs-body); }
