@@ -434,6 +434,50 @@ try {
   await manual.context.close();
   console.log('PASS manual result append, top quick navigation controls, project link');
 
+  for (const [label, mode] of [['缩略图', 'thumbnail'], ['扩展', 'extended'], ['最小化', 'minimal']]) {
+    const layout = await fixture({viewport: {width: 1440, height: 780}, reducedMotion: 'reduce'});
+    await layout.page.goto(app);
+    await layout.page.getByRole('button', {name: `${label}模式`}).click();
+    const list = layout.page.locator(`.gallery.${mode}`);
+    await list.locator('article').first().waitFor();
+    if (mode === 'extended') {
+      const cards = list.locator('article');
+      await layout.page.waitForFunction(() => document.querySelectorAll('.gallery.extended article').length === 25);
+      await cards.first().evaluate(card => { card.style.paddingBottom = '80px'; });
+      const waterfall = await cards.evaluateAll(nodes => {
+        const first = nodes[0].getBoundingClientRect();
+        const second = nodes[1].getBoundingClientRect();
+        const nextColumn = nodes.find(node => node.getBoundingClientRect().left > first.left)?.getBoundingClientRect();
+        return !!nextColumn && second.left === first.left && second.top >= first.bottom && nextColumn.top < second.top;
+      });
+      assert.ok(waterfall, '扩展结果应沿各列独立排列');
+      for (const width of [1440, 1024, 768, 320]) {
+        await layout.page.setViewportSize({width, height: 780});
+        const contained = await cards.first().evaluate(card => {
+          const cover = card.querySelector('.item-image').getBoundingClientRect();
+          return [...card.querySelectorAll('.item-main, .item-title, .item-details, .item-extra')].every(element => {
+            const bounds = element.getBoundingClientRect();
+            return bounds.left >= cover.right && bounds.right <= card.getBoundingClientRect().right + 1;
+          });
+        });
+        assert.ok(contained, `扩展卡片的封面和文字在 ${width}px 下应分列显示`);
+      }
+      await layout.page.setViewportSize({width: 1440, height: 780});
+    }
+    await layout.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await layout.page.mouse.wheel(0, 500);
+    await list.getByRole('separator', {name: '第 2 页'}).waitFor();
+    assert.equal(await list.locator('article').count(), 50);
+    if (mode === 'extended') {
+      const boundary = await list.locator('.search-page-divider').boundingBox();
+      assert.ok(Math.abs(boundary.width - (await list.boundingBox()).width) < 1);
+      assert.ok((await list.locator('article').nth(25).boundingBox()).y >= boundary.y + boundary.height - 1);
+    }
+    assert.deepEqual(layout.state.errors, []);
+    await layout.context.close();
+  }
+  console.log('PASS automatic pagination and visible boundaries in all views');
+
   const product = await fixture({viewport: {width: 1250, height: 780}});
   await product.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(8, 'exhentai.org'))}`);
   await product.page.getByRole('button', {name: '找相似画廊'}).click();

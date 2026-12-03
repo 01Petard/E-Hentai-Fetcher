@@ -2814,7 +2814,6 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     overflow: hidden;
 }
 .gallery.thumbnail .item-image { width: 100%; height: auto; aspect-ratio: 3 / 4; }
-.gallery.extended .item-image { width: 176px; height: 232px; aspect-ratio: auto; }
 .item-image img { width: 100%; height: 100%; object-fit: contain; animation: gallery-fade var(--dur-2) var(--ease-out) both; transition: transform var(--dur-2) var(--ease-out); }
 .gallery-item:hover .item-image img { transform: scale(1.02); }
 .item-title, .gallery.thumbnail .item-title {

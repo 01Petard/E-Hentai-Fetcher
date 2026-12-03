@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索、源站连接验证、个人配置迁移和全站配置浮层。
+  [OUTPUT]: 提供首页搜索与续页分隔、连接验证、配置迁移和全站配置浮层。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -1167,6 +1167,8 @@ async function runSearch(url, targetIndex = null, options = {}) {
     visitedSearchPages.push(...sources.map(source => source.url));
     pageIndex.value = !pages.prev ? 0 : targetIndex ?? (!pages.next && total ? Math.ceil(total / size) - 1 : null);
     if (previous) {
+      previous.pageBreaks ||= {};
+      previous.pageBreaks[previous.items.length] = pageIndex.value === null ? '续载结果' : `第 ${pageIndex.value + 1} 页`;
       previous.items.push(...items);
       previous.pages.next = pages.next;
       previous.pages.last = pages.last;
@@ -1681,7 +1683,9 @@ onUnmounted(() => {
           <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试</p></div>
           <div v-else ref="resultsList" class="gallery" :class="view" :style="view === 'thumbnail' ? { '--thumb-columns': preferences.searchColumns } : undefined">
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
-            <article v-for="(item, index) in result.items" :key="item.url || index" class="gallery-item" :class="{'compare-selected': comparisonItems.some(entry => entry.url === item.url)}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
+            <template v-for="(item, index) in result.items" :key="item.url || index">
+              <div v-if="result.pageBreaks?.[index]" class="search-page-divider" role="separator" :aria-label="result.pageBreaks[index]">{{ result.pageBreaks[index] }}</div>
+            <article class="gallery-item" :class="{'compare-selected': comparisonItems.some(entry => entry.url === item.url)}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
               <span v-if="isSimilarOrigin(item)" class="similar-origin-badge">当前画廊</span>
               <template v-if="view === 'minimal'">
                 <div class="minimal-category"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span></div>
@@ -1728,9 +1732,10 @@ onUnmounted(() => {
               <div class="item-extra"><a v-if="item.uploaderUrl" :href="item.uploaderUrl" target="_blank" rel="noopener noreferrer">上传者：{{ item.uploader }}</a><div v-for="group in item.tagGroups" :key="group.label" class="tag-group"><span>{{ group.label }}</span><div><template v-for="tag in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag tag-detail-trigger" :title="tag.key" @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else class="tag" :title="tag.key || tag.original">{{ tagText(tag) }}</span></template></div></div></div>
               </template>
             </article>
+            </template>
           </div>
           <div v-if="result.items.length" ref="resultsEnd">
-            <p v-if="appendLoading" class="search-loading-note" role="status">正在加载下一页…</p>
+            <p v-if="appendLoading" class="search-loading-note search-page-divider" role="status">正在加载下一页…</p>
             <div v-else-if="appendError" class="search-loading-note">
               <p role="alert">下一页加载失败：{{ appendError }}</p>
               <button type="button" class="settings-action-button" @click="appendNextPage">重试加载</button>
