@@ -1211,23 +1211,55 @@ dialog.settings-dialog::backdrop {
     color: var(--ink-500);
 }
 
-.detail-tag-row span,
-.detail-tags-panel .detail-tag-row span,
-.detail-tags-panel .detail-tag-row a {
-    padding: 1px var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: 0;
-    background: transparent;
-    color: var(--ink-700);
-    font-family: var(--font-sans);
-    font-size: var(--fs-caption);
+.detail-panel-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 36px;
+    margin-bottom: var(--space-2);
 }
 
-.detail-tag-row span:hover,
-.detail-tags-panel .detail-tag-row a:hover {
-    border-color: var(--border-strong);
+.detail-panel-heading h2 { margin: 0; }
+.similar-search-entry {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-sm);
+    padding: 0 var(--space-3);
+    border: 0;
+    background: color-mix(in srgb, var(--text-accent) 8%, transparent);
+    color: var(--text-accent);
+    font: var(--weight-medium) var(--fs-caption)/1.25 var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.similar-search-entry:hover {
+    background: color-mix(in srgb, var(--text-accent) 14%, transparent);
+}
+
+@media (pointer: coarse) {
+    .detail-panel-heading,
+    .similar-search-entry { min-height: 44px; }
+}
+
+.detail-tags-panel .detail-tag-row {
+    grid-template-columns: 4em minmax(0, 1fr);
+    align-items: center;
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--border);
+}
+
+.detail-tags-panel .detail-tag-row:last-child { border-bottom: 0; }
+.detail-tags-panel .detail-tag-row span {
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-2);
     background: var(--paper-1);
     color: var(--ink-900);
+    overflow-wrap: anywhere;
 }
 
 .category,
@@ -1266,24 +1298,6 @@ dialog.settings-dialog::backdrop {
 
 .detail-cover img {
     border-radius: 0;
-}
-
-.immersive-entry {
-    height: var(--control-lg);
-    border: 1px solid var(--ink-900);
-    border-radius: 0;
-    background: var(--ink-900);
-    color: var(--paper-0);
-    font-family: var(--font-sans);
-    font-size: var(--fs-caption);
-    font-weight: var(--weight-medium);
-    box-shadow: none;
-}
-
-.immersive-entry:hover {
-    border-color: var(--ink-700);
-    background: var(--ink-700);
-    color: var(--paper-0);
 }
 
 .detail-catalog {
@@ -2189,6 +2203,62 @@ dialog.settings-dialog::backdrop {
 .detail-actions button:hover,
 .detail-actions a:hover {
     background: var(--paper-1);
+}
+
+.detail-title-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.detail-title-row .detail-title-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: auto;
+    min-height: max(36px, var(--control-sm));
+    padding: var(--space-1) var(--space-2);
+    font: var(--weight-medium) var(--fs-body)/1.3 var(--font-sans);
+    text-decoration: none;
+}
+
+.detail-title-row .category { justify-content: center; }
+
+.detail-title-row .detail-rating { display: inline-flex; align-items: center; }
+.detail-rating-fallback {
+    background: linear-gradient(90deg, #a86716 var(--rating-fill), var(--ink-500) var(--rating-fill));
+    background-clip: text;
+    color: transparent;
+    font-size: 16px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.detail-title-actions .detail-title-action svg { flex: none; width: 16px; height: 16px; }
+
+.detail-title-actions .detail-title-action:not(.primary-button) {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-700);
+}
+
+.detail-title-actions :is(a, button).detail-title-action:not(.primary-button):hover {
+    background: var(--paper-1);
+    color: var(--ink-900);
+}
+
+.detail-title-actions [aria-pressed="true"].detail-title-action:not(.primary-button) {
+    background: var(--surface-selected);
+    color: var(--text-accent);
+}
+
+.detail-title-actions [aria-disabled="true"].detail-title-action:not(.primary-button) { color: var(--text-muted); }
+.detail-title-actions button { cursor: pointer; }
+
+@media (pointer: coarse) {
+    .detail-title-row .detail-title-action { min-height: 44px; }
 }
 
 .detail-gallery-controls button,

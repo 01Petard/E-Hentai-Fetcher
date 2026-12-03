@@ -1,3 +1,8 @@
+// [INPUT]: 接收源站详情 HTML 和请求地址。
+// [OUTPUT]: 解析画廊、星级图和单图详情，生成本地阅读链接。
+// [POS]: 详情页和阅读器共用的源站详情解析。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 import {readExEnabled, sourceOrigin, sourceUrl} from './sourceSite.js';
 
 function detailSourceUrl(value, path, base = sourceOrigin(readExEnabled())) {
@@ -61,6 +66,11 @@ export function parseGalleryDetail(html, requestUrl) {
         url: galleryLink(row.querySelector('.gdt2 a')?.getAttribute('href'), requestUrl),
     })).filter(row => row.label && row.value);
     const rating = doc.querySelector('#rating_label')?.textContent.trim().replace(/^Average:\s*/i, '') || '';
+    const ratingImage = doc.querySelector('#rating_image');
+    const ratingPosition = ratingImage?.style.backgroundPosition || '';
+    const ratingSprite = ratingImage?.classList.contains('irr') ? 'rtr.png'
+        : ratingImage?.classList.contains('irb') ? 'rtb.png'
+        : ratingImage?.classList.contains('irg') ? 'rtg.png' : 'rt.png';
     const torrentAnchor = [...doc.querySelectorAll('#gd5 a')].find(anchor => /Torrent Download/i.test(anchor.textContent));
     const torrentTarget = torrentAnchor?.getAttribute('href') === '#'
         ? /popUp\(['"]([^'"]+)/.exec(torrentAnchor.getAttribute('onclick') || '')?.[1]
@@ -110,7 +120,9 @@ export function parseGalleryDetail(html, requestUrl) {
         category: doc.querySelector('#gdc .cs')?.textContent.trim() || '',
         uploader: doc.querySelector('#gdn a')?.textContent.trim() || '',
         uploaderUrl: uploaderLink(doc.querySelector('#gdn a')?.getAttribute('href'), requestUrl),
-        metadata, rating, torrentUrl, tags, images, comments,
+        metadata, rating, ratingSprite,
+        ratingPosition: /^-?\d+px\s+-?\d+px$/.test(ratingPosition) ? ratingPosition : '',
+        torrentUrl, tags, images, comments,
         imageRange: rangeText, totalImages,
         sourcePageSize,
         sourcePageCount: Math.max(...sourcePageNumbers, sourcePageSize ? Math.ceil(totalImages / sourcePageSize) : 1),

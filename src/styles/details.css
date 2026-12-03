@@ -699,9 +699,6 @@
 }
 
 .detail-title-row { flex-wrap: wrap; }
-.gallery-download-entry { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: none; color: var(--text-accent, #17655a); font-size: var(--fs-body); font-weight: var(--weight-bold); cursor: pointer; }
-.gallery-download-entry:hover { text-decoration: underline; }
-.gallery-download-entry:focus-visible { outline: 2px solid var(--focus, #17655a); outline-offset: 3px; }
 
 .detail-overview {
     grid-template-columns:140px minmax(0, 1fr);
@@ -721,12 +718,6 @@
 }
 
 .detail-metadata .detail-favorites { color: var(--text-warm); }
-
-.detail-rating {
-    color: var(--text-warm, #9a6430);
-    font-weight: var(--weight-bold);
-    font-size: var(--fs-body)
-}
 
 .detail-facts {
     display: flex;
@@ -1313,36 +1304,6 @@
     display: flow-root
 }
 
-.immersive-entry {
-    float: right;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    margin: 0 0 var(--space-2) var(--space-4);
-    border: 1px solid var(--border-strong, #17655a);
-    border-radius: var(--radius-3);
-    background: var(--surface-selected, #eaf6f1);
-    color: var(--text-accent, #17655a);
-    font: inherit;
-    font-weight: var(--weight-bold);
-    cursor: pointer
-}
-
-.immersive-entry svg {
-    width: 18px;
-    height: 18px
-}
-
-.immersive-entry:hover {
-    background: var(--surface-hover, #d9eee5)
-}
-
-.immersive-entry:focus-visible {
-    outline: 3px solid var(--focus, #64b6a5);
-    outline-offset: 2px
-}
-
 .immersive-backdrop {
     position: fixed;
     inset: 0;
@@ -1778,13 +1739,6 @@
     }
 }
 
-@media (max-width: 500px) {
-    .immersive-entry {
-        float: none;
-        margin: 0 0 var(--space-3)
-    }
-}
-
 .detail-overview-heading h1 {
     font-size: var(--fs-page);
     margin: var(--space-2) 0 var(--space-1);
@@ -1968,17 +1922,19 @@
 
 .catalog-preview-caption span { color: var(--text-secondary, #50675b); }
 
-/* Gallery overview and catalog. Keep reader styles separate. */
+/* 画廊详情以顶栏下方的留白统一页面边距和区块间距。 */
 .gallery-page .detail-main {
-    width: calc(100% - var(--page-gutter) * 2);
+    --gallery-gutter: var(--space-3);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gallery-gutter);
+    width: calc(100% - var(--gallery-gutter) * 2);
     max-width: none;
-    padding: var(--space-3) 0 60px
+    padding: var(--gallery-gutter) 0
 }
 
-@media (max-width: 760px) {
-    .gallery-page .detail-main {
-        width: calc(100% - var(--space-5))
-    }
+.gallery-page .detail-main > :is(.detail-overview, .detail-catalog, .detail-comments) {
+    margin: 0;
 }
 
 .detail-overview,
@@ -2012,76 +1968,9 @@
     color: var(--text-primary, #172a32)
 }
 
-.immersive-entry-wrap {
-    float: right;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-2) var(--space-5)
-}
-
-.immersive-entry-wrap > span {
-    color: var(--text-muted, #829096);
-    font-size: var(--fs-caption);
-    white-space: nowrap
-}
-
 .detail-overview-heading .detail-subtitle {
     color: var(--text-secondary, #71818a);
     font-size: var(--fs-body)
-}
-
-.detail-title-row .category {
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-3);
-    background: var(--surface-soft, #e3f0e9);
-    color: var(--text-accent, #17655a);
-    font-size: var(--fs-caption)
-}
-
-.detail-rating {
-    color: var(--text-warm, #bd681e);
-    font-size: var(--fs-title)
-}
-
-.detail-title-row .torrent-link {
-    gap: var(--space-1);
-    font-size: var(--fs-body)
-}
-
-.detail-title-row .no-torrent {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-height: 34px;
-    color: var(--text-muted, #849487);
-    font-size: var(--fs-body)
-}
-
-.detail-title-row .gallery-download-entry,
-.detail-title-row .torrent-link { min-height: 34px; font-family: inherit }
-
-.immersive-entry {
-    float: none;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    margin: 0;
-    border: 0;
-    border-radius: var(--radius-3);
-    background: var(--action-bg, #187867);
-    color: var(--action-text);
-    box-shadow:  var(--elevation-2);
-    font-size: var(--fs-title)
-}
-
-.immersive-entry:hover {
-    background: var(--action-hover, #116656)
-}
-
-.immersive-entry svg {
-    width: auto;
-    height: auto
 }
 
 .detail-overview-body {
@@ -2158,7 +2047,6 @@
 }
 
 .detail-tags-panel .detail-tag-row strong {
-    padding-top: var(--space-2);
     color: var(--text-secondary, #71818a);
     font-size: var(--fs-caption)
 }
@@ -2347,23 +2235,12 @@
 }
 
 @media (max-width: 700px) {
-    .gallery-page .detail-main {
-        width: calc(100% - 24px);
-        padding: var(--space-4) 0 var(--space-6)
-    }
-
     .detail-overview {
         padding: var(--space-4)
     }
 
     .detail-overview-heading h1 {
         font-size: var(--fs-section)
-    }
-
-    .immersive-entry-wrap {
-        float: none;
-        align-items: flex-start;
-        margin: 0 0 var(--space-4)
     }
 
     .detail-overview-body {
@@ -2465,7 +2342,6 @@
 }
 .gallery-page .detail-overview {
     padding: var(--space-5) var(--space-5) var(--space-4);
-    margin-bottom: var(--space-4);
 }
 .detail-overview-body { grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--space-7); }
 .detail-cover { min-height: 220px; border-radius: var(--radius-1); box-shadow: none; }
@@ -2480,7 +2356,7 @@
 .detail-section { margin-top: var(--space-8); }
 .detail-tags-panel .detail-tag-row span { border-radius: var(--radius-1); background: var(--paper-1); color: var(--ink-700); font-family: var(--font-sans); font-size: var(--fs-caption); }
 
-.gallery-page .detail-catalog { margin-top: 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-2); background: var(--paper-0); }
+.gallery-page .detail-catalog { padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-2); background: var(--paper-0); }
 .detail-catalog .detail-section-heading { margin-bottom: var(--space-4); }
 .detail-catalog-title { position: sticky; top: 72px; z-index: 5; min-height: 40px; padding: var(--space-2) 0; background: var(--paper-0); }
 .detail-catalog h2 { font-size: var(--fs-h2); }

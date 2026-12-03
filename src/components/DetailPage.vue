@@ -29,6 +29,13 @@ const GalleryDownloadDialog = shallowRef(null);
 
 const kind = window.location.pathname === '/image' ? 'image' : 'gallery';
 const data = ref(null);
+const ratingValue = computed(() => {
+  const value = data.value?.rating;
+  if (!value) return null;
+  const rating = Number(value);
+  return Number.isFinite(rating) && rating >= 0 && rating <= 5 ? rating : null;
+});
+const ratingLabel = computed(() => ratingValue.value === null ? '暂无评分' : `评分 ${ratingValue.value} / 5`);
 const loading = ref(true);
 const loadingStyle = ref(readLoadingStyle());
 const error = ref('');
@@ -656,24 +663,26 @@ onUnmounted(() => {
           <span v-if="!data" class="sr-only" role="status">正在加载画廊信息…</span>
           <div class="detail-overview-heading">
             <template v-if="data">
-            <div class="immersive-entry-wrap"><button type="button" class="immersive-entry" @click="immersiveOpen = true"><UiIcon name="book" :size="20"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} / ${data.totalImages} 页` : '沉浸式浏览' }}<UiIcon name="next" :size="17"/></button></div>
-            <div class="detail-title-row"><span class="category" :data-category="data.category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span><span v-if="data.rating" class="detail-rating">★ {{
-                data.rating
-              }}</span>
-              <a v-if="source" class="detail-source-link" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="14"/>原站页面</a>
-              <button type="button" class="gallery-favorite" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="15"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
-              <span v-if="favoriteError" role="alert">{{ favoriteError }}</span>
-              <button class="gallery-download-entry" type="button" @click="openGalleryDownload">
-                <UiIcon name="download" :size="14"/>
-                批量下载
-              </button>
-              <span v-if="downloadError" role="alert">{{ downloadError }}</span>
-              <button v-if="data.torrentUrl" class="torrent-link" type="button" @click="torrentDialog.open(data)">
-                <UiIcon :size="14" name="download"/>
-                下载种子
-              </button>
-              <span v-else class="no-torrent"><UiIcon :size="14" name="download"/>暂无种子</span>
+            <div class="detail-title-row">
+              <span class="category detail-title-action" :data-category="data.category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span>
+              <span class="detail-rating" role="img" :aria-label="ratingLabel" :title="ratingLabel">
+                <span v-if="ratingValue !== null && data.ratingPosition" class="rating-stars" :style="{backgroundImage: `url(https://ehgt.org/g/${data.ratingSprite || 'rt.png'})`, backgroundPosition: data.ratingPosition}"></span>
+                <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
+              </span>
+              <div class="detail-title-actions" role="group" aria-label="画廊操作">
+                <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
+                <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
+                <button type="button" class="detail-title-action" @click="openGalleryDownload"><UiIcon name="download" :size="16"/>批量下载</button>
+                <button v-if="data.torrentUrl" type="button" class="detail-title-action" @click="torrentDialog.open(data)"><UiIcon name="download" :size="16"/>下载种子</button>
+                <span v-else class="detail-title-action" aria-disabled="true"><UiIcon name="download" :size="16"/>暂无种子</span>
+                <button type="button" class="primary-button immersive-entry detail-title-action" @click="immersiveOpen = true">
+                  <UiIcon name="book" :size="16"/>
+                  {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} / ${data.totalImages} 页` : '沉浸式浏览' }}
+                </button>
+              </div>
             </div>
+            <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p>
+            <p v-if="downloadError" class="form-error" role="alert">{{ downloadError }}</p>
             <h1>{{ data.title }}</h1>
             <p v-if="data.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
             </template>
@@ -686,7 +695,7 @@ onUnmounted(() => {
           <div class="detail-overview-body">
             <template v-if="data">
             <div v-if="data.cover" class="detail-cover"><img :src="displayImageUrl(data.cover)" :alt="data.title"/></div>
-            <div :ref="observeMetadata" class="detail-metadata-panel"><h2><UiIcon name="info" :size="20"/>基本信息</h2><dl class="detail-metadata">
+            <div :ref="observeMetadata" class="detail-metadata-panel"><div class="detail-panel-heading"><h2><UiIcon name="info" :size="20"/>基本信息</h2></div><dl class="detail-metadata">
               <div v-if="data.uploader">
                 <dt>上传者</dt>
                 <dd><a v-if="data.uploaderUrl" :href="`/?url=${encodeURIComponent(data.uploaderUrl)}`">{{ data.uploader }}</a><span v-else>{{ data.uploader }}</span></dd>
@@ -697,7 +706,13 @@ onUnmounted(() => {
               </div>
             </dl></div>
             <div v-if="data.tags.length" class="detail-tags-panel">
-              <div class="similar-tags-heading"><h2><UiIcon name="tag" :size="20"/>标签 <small>{{ tagCount }} 项</small></h2><button v-if="similarOptions.length" type="button" class="settings-action-button" @click="configureSimilarSearch"><UiIcon name="search" :size="15" /> 找相似画廊</button></div>
+              <div class="detail-panel-heading">
+                <h2><UiIcon name="tag" :size="20"/>标签 <small>{{ tagCount }} 项</small></h2>
+                <button v-if="similarOptions.length" type="button" class="similar-search-entry" @click="configureSimilarSearch">
+                  <UiIcon name="search" :size="15" />
+                  找相似画廊
+                </button>
+              </div>
               <div class="detail-tag-groups" tabindex="0" aria-label="画廊标签，可滚动查看更多">
                 <div v-for="group in data.tags" :key="group.label" class="detail-tag-row"><strong>{{ namespaceLabels[group.label] || group.label }}</strong>
                   <div><span v-for="tag in group.values" :key="tag.key || tag.name" :title="tag.name">{{ translatedTag(tag) }}</span></div>
@@ -707,10 +722,10 @@ onUnmounted(() => {
             </template>
             <template v-else>
               <div class="detail-cover detail-cover-skeleton detail-placeholder" aria-hidden="true"></div>
-              <div class="detail-metadata-panel"><h2><UiIcon name="info" :size="20"/>基本信息</h2>
+              <div class="detail-metadata-panel"><div class="detail-panel-heading"><h2><UiIcon name="info" :size="20"/>基本信息</h2></div>
                 <div class="detail-metadata-skeleton" aria-hidden="true"><div v-for="row in 9" :key="row"><span class="detail-placeholder"></span><span class="detail-placeholder"></span></div></div>
               </div>
-              <div class="detail-tags-panel"><h2><UiIcon name="tag" :size="20"/>标签</h2>
+              <div class="detail-tags-panel"><div class="detail-panel-heading"><h2><UiIcon name="tag" :size="20"/>标签</h2></div>
                 <div class="detail-tags-skeleton" aria-hidden="true"><span v-for="tag in 12" :key="tag" class="detail-placeholder"></span></div>
               </div>
             </template>
@@ -842,8 +857,6 @@ onUnmounted(() => {
 
 
 <style scoped>
-.similar-tags-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.similar-tags-heading h2 { margin-block: 0; }
 .similar-dialog { width: min(540px, calc(100% - 28px)); }
 .similar-form { display: grid; gap: var(--space-3); padding: var(--space-4); }
 .similar-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-3); margin: 0; padding: var(--space-3); }
