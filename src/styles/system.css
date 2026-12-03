@@ -633,7 +633,7 @@ select:focus-visible {
 /* 列数由系统配置「每行展示数量」决定，默认 5 列。 */
 .gallery.thumbnail {
     grid-template-columns: repeat(var(--thumb-columns, 5), minmax(0, 1fr));
-    gap: var(--space-5) var(--space-4);
+    gap: var(--space-3) var(--space-2);
 }
 
 /* 高列数时卡片变窄，内距按卡片自身宽度收敛。 */
@@ -1309,12 +1309,30 @@ dialog.settings-dialog::backdrop {
 }
 
 .detail-catalog-title {
-    background: var(--paper-0);
-    border-bottom: 1px solid var(--border);
-    padding-bottom: var(--space-3);
+    flex: 1 1 auto;
+}
+
+.detail-catalog .detail-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--paper-1);
+}
+
+.detail-catalog .detail-gallery-controls {
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0 0 0 auto;
 }
 
 .detail-catalog h2 {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
     font-size: var(--fs-section);
 }
 
@@ -1363,11 +1381,11 @@ dialog.settings-dialog::backdrop {
 .detail-gallery-settings select {
     height: var(--control-sm);
     min-height: 0;
-    min-width: 68px;
+    min-width: 60px;
     margin: 0;
     padding: 0 calc(var(--space-2) + 22px) 0 var(--space-3);
     border: 1px solid var(--border);
-    border-radius: 0;
+    border-radius: 6px;
     background: var(--paper-0);
     color: var(--ink-900);
     font-family: var(--font-sans);
@@ -1405,6 +1423,10 @@ dialog.settings-dialog::backdrop {
         margin-top: var(--space-4);
     }
 
+    .detail-catalog .detail-gallery-controls {
+        margin-left: 0;
+    }
+
     .detail-gallery-settings {
         justify-content: flex-start;
     }
@@ -1418,7 +1440,7 @@ dialog.settings-dialog::backdrop {
 @media (max-width: 600px) {
     .detail-catalog .detail-image-grid {
         grid-template-columns: repeat(min(var(--gallery-columns, 7), 2), minmax(0, 1fr));
-        gap: var(--space-3);
+        gap: var(--space-1);
     }
 }
 
@@ -1928,7 +1950,7 @@ dialog.settings-dialog::backdrop {
 
     .gallery.thumbnail {
         grid-template-columns: repeat(min(var(--thumb-columns, 5), 3), minmax(0, 1fr));
-        gap: var(--space-4) var(--space-3);
+        gap: var(--space-2) var(--space-1);
     }
 
     /* 小屏即使单列卡片很宽，星级与种子仍属次要信息，先收起减少噪音。 */
@@ -2010,10 +2032,6 @@ dialog.settings-dialog::backdrop {
 
     .detail-catalog {
         padding: var(--space-3);
-    }
-
-    .detail-catalog-title {
-        position: static;
     }
 
     .inbox-layout {
@@ -2135,7 +2153,6 @@ dialog.settings-dialog::backdrop {
 
     .gallery.thumbnail {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-4) var(--space-3);
     }
 }
 
@@ -2268,6 +2285,16 @@ dialog.settings-dialog::backdrop {
     border-color: var(--border-strong);
     background: var(--paper-1);
     color: var(--ink-900);
+}
+
+.detail-catalog .detail-pages button {
+    border-radius: 6px;
+}
+
+.detail-catalog .detail-pages button[aria-current="page"] {
+    border-color: var(--border-strong);
+    background: var(--paper-0);
+    color: var(--text-accent);
 }
 
 .detail-seamless-toggle input,
@@ -3254,7 +3281,12 @@ dialog.settings-dialog::backdrop {
 
 /* 搜索结果密度和续页边界。 */
 .gallery.thumbnail .gallery-item > .item-title {
-    font-size: clamp(11px, 7cqw, var(--fs-body));
+    font-size: clamp(11px, 6.5cqw, calc(var(--fs-body) - 1px));
+}
+
+.gallery.thumbnail .gallery-item > .item-details,
+.gallery.thumbnail .item-main .category {
+    font-size: calc(var(--fs-caption) - 1px);
 }
 
 .gallery.extended {
