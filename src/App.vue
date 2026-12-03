@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索与续页分隔、连接验证、配置迁移和全站配置浮层。
+  [OUTPUT]: 提供首页搜索与续页分隔、连接验证、配置迁移和全站配置浮层。浮层按访问站点提供源站个人设置入口。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -89,6 +89,7 @@ const activeSettingsSection = computed(() => settingsSections.find(section => se
 /* 设置项索引：只负责「这个名字在哪」，点击后跳到对应菜单并高亮所在分组。 */
 const settingsSearchIndex = [
   { label: '访问站点', section: 'connection', anchor: 'site', keywords: 'ex exhentai e-hentai 站点 源站 域名 切换' },
+  { label: '源站个人设置', section: 'connection', anchor: 'site', keywords: 'uconfig' },
   { label: 'Cookie', section: 'connection', anchor: 'cookie', keywords: 'cookie cf_clearance ipb_member_id 登录 凭据 会话' },
   { label: '上手教程', section: 'connection', anchor: 'tools', keywords: '教程 引导 新手 上手 帮助 步骤' },
   { label: '调试控制台', section: 'connection', anchor: 'tools', keywords: '调试 debug 日志 控制台 排查' },
@@ -1539,7 +1540,6 @@ onUnmounted(() => {
       </a>
       <nav class="header-actions" aria-label="页面导航">
         <a :href="siteHomeUrl" @click="handleHomeClick"><UiIcon name="home" :size="15" /> 主页</a>
-        <a :href="`${sourceOrigin(preferences.useEx)}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15" /> 个人设置</a>
         <a :href="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
         <InboxNavLink :back="fromSubscription" />
         <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 系统配置</button>
@@ -1801,7 +1801,13 @@ onUnmounted(() => {
                 <p class="settings-section-description">{{ activeSettingsSection.description }}</p>
               </div>
               <section v-show="settingsCategory === 'connection'" class="settings-category" aria-label="站点与连接设置">
-                <div class="settings-site-row" data-setting="site"><div><h4>访问站点</h4><p>默认访问 E-Hentai。开启后切换到 ExHentai。</p></div><label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label></div>
+                <div data-setting="site">
+                  <div class="settings-site-row">
+                    <div><h4>访问站点</h4><p>默认访问 E-Hentai。开启后切换到 ExHentai。</p></div>
+                    <label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label>
+                  </div>
+                  <a class="settings-action-button settings-source-link" :href="`${siteHomeUrl}uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 源站个人设置</a>
+                </div>
                         <section class="cookie-settings" data-setting="cookie" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
         <p>Cookie 仅保存在当前浏览器中。浏览器未保存 Cookie 时，本地服务可从 <code>.env.local</code> 读取备用值。</p>
         <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后隐藏内容。再次填写会覆盖已有 Cookie。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>

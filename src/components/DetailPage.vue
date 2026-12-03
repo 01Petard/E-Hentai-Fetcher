@@ -633,7 +633,6 @@ onUnmounted(() => {
       <nav class="header-actions" aria-label="页面导航">
         <a v-if="fromSearch" href="/?return=1" @click="returnToSearch"><UiIcon name="previous" :size="15"/> 返回搜索</a>
         <a href="/"><UiIcon name="home" :size="15"/> 主页</a>
-        <a :href="`${detailOrigin}/uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="settings" :size="15"/> 个人设置</a>
         <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>
         <InboxNavLink :back="fromInbox" />
         <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 系统配置</button></nav>

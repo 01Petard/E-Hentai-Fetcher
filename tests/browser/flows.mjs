@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证目录续载、订阅筛选返回、连接引导、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证目录续载、订阅筛选返回、连接引导、源站设置入口、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -205,20 +205,28 @@ try {
   assert.equal(await page.getByLabel('画廊跟踪').getByRole('link').count(), 0);
   console.log('PASS thumbnail-first turns, background upgrade, resume and favorite removal');
 
-  // 系统配置已重构为八个一级菜单，连接自检入口随之移除；这里验证默认面板与站点切换。
+  // 验证默认连接面板，以及源站个人设置入口随访问站点切换。
+  assert.equal(await page.getByRole('navigation', {name: '页面导航'}).getByText('个人设置').count(), 0);
   await page.getByRole('button', {name: '系统配置', exact: true}).click();
   const settings = page.getByRole('dialog', {name: '系统配置'});
   const connectionPanel = settings.getByRole('region', {name: '站点与连接设置'});
   await connectionPanel.waitFor();
-  assert.equal(await connectionPanel.isVisible(), true);
+  const sourceSettings = connectionPanel.locator('[data-setting="site"]').getByRole('link', {name: '源站个人设置'});
+  assert.equal(await sourceSettings.getAttribute('href'), 'https://e-hentai.org/uconfig.php');
+  assert.equal(await sourceSettings.getAttribute('target'), '_blank');
+  await settings.getByRole('button', {name: '外观与主题'}).click();
+  await settings.getByRole('searchbox', {name: '搜索设置项'}).fill('个人设置');
+  await settings.getByRole('button', {name: '源站个人设置 · 站点与连接'}).click();
+  await sourceSettings.waitFor();
   state.mode = 'success';
   const switchedSearch = page.waitForResponse(response => response.url().endsWith('/fetch') && response.request().method() === 'POST');
   await settings.getByLabel('启用 EX（ExHentai）').check();
   await switchedSearch;
   assert.equal(state.requests.at(-1).hostname, 'exhentai.org');
+  assert.equal(await sourceSettings.getAttribute('href'), 'https://exhentai.org/uconfig.php');
   await settings.getByRole('button', {name: '关闭配置'}).click();
   assert.deepEqual(state.errors, []);
-  console.log('PASS first-level settings navigation and ExHentai site switch');
+  console.log('PASS source settings location, search and ExHentai site switch');
   await context.close();
 
   const mobile = await fixture({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
@@ -807,13 +815,12 @@ try {
   for (const path of ['/debug', '/gallery?url=' + encodeURIComponent(galleryUrl(1))]) {
     await mobileInbox.page.goto(app + path);
     await mobileInbox.page.getByRole('link', {name: '订阅中心', exact: true}).waitFor();
-    if (path === '/debug') {
-      await mobileInbox.page.getByRole('button', {name: '系统配置', exact: true}).click();
-      const debugSettings = mobileInbox.page.getByRole('dialog', {name: '系统配置'});
-      await debugSettings.waitFor();
-      await debugSettings.getByRole('button', {name: '关闭配置'}).click();
-      assert.equal(new URL(mobileInbox.page.url()).pathname, '/debug');
-    }
+    assert.equal(await mobileInbox.page.getByRole('navigation', {name: '页面导航'}).getByText('个人设置').count(), 0);
+    await mobileInbox.page.getByRole('button', {name: '系统配置', exact: true}).click();
+    const pageSettings = mobileInbox.page.getByRole('dialog', {name: '系统配置'});
+    await pageSettings.getByRole('region', {name: '站点与连接设置'}).getByRole('link', {name: '源站个人设置'}).waitFor();
+    await pageSettings.getByRole('button', {name: '关闭配置'}).click();
+    assert.equal(mobileInbox.page.url(), app + path);
   }
   await mobileInbox.page.getByRole('link', {name: '订阅中心', exact: true}).click();
   await mobileInbox.page.getByRole('heading', {name: '订阅中心', exact: true}).waitFor();

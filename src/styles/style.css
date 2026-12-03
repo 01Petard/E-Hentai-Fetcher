@@ -1842,6 +1842,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 .settings-site-row h4 { margin-bottom: var(--space-1); }
 .settings-site-row p { margin: 0; color: var(--text-secondary); font-size: var(--fs-body); line-height: var(--lh-reading); }
 .settings-site-row .source-site-setting { flex: none; gap: var(--space-2); min-height: 36px; margin-top: 0; font-size: var(--fs-body); }
+.settings-source-link { margin-top: var(--space-3); text-decoration: none; }
 .settings-category .cookie-settings { margin-top: var(--space-5); padding: var(--space-4) 0 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); background: transparent; }
 /* 通知面板是首组：去掉线与上留白，表单宽度与其它面板一致。 */
 .settings-category .ntfy-settings { margin-top: 0; padding-top: 0; border-top: 0; }

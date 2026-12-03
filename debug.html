@@ -292,7 +292,6 @@
     <a class="brand" href="/" aria-label="Gallery Lens，返回主页"><span class="brand-mark" aria-hidden="true"></span><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
     <nav class="header-actions debug-nav" aria-label="页面导航">
       <a href="/"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Z"/><path d="M9 21v-7h6v7"/></svg> 主页</a>
-      <a id="source-user-settings" href="https://e-hentai.org/uconfig.php" target="_blank" rel="noopener noreferrer">个人设置</a>
       <a id="source-home" href="https://e-hentai.org/" target="_blank" rel="noopener noreferrer">返回源站</a>
       <a class="settings-trigger" href="/subscriptions">订阅中心</a>
       <button id="debug-settings" class="settings-trigger" type="button" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8h4l.7 2.1 1.7.7 2-.9 2.8 2.8-.9 2 .7 1.7 2.1.8v4l-2.1.7-.7 1.7.9 2-2.8 2.8-2-.9-1.7.7-.7 2.1h-4l-.7-2.1-1.7-.7-2 .9-2.8-2.8.9-2-.7-1.7-2.1-.7v-4l2.1-.8.7-1.7-.9-2 2.8-2.8 2 .9 1.7-.7z" transform="translate(0 -1) scale(.92) translate(1 1)"/><circle cx="12" cy="12" r="2.8"/></svg> 系统配置 <span class="settings-dot" aria-hidden="true"></span></button>
@@ -376,7 +375,6 @@
 
     function refreshDebugSettings() {
         document.documentElement.classList.toggle('privacy-mode', readPrivacyMode());
-        document.querySelector('#source-user-settings').href = sourceUrl('/uconfig.php');
         document.querySelector('#source-home').href = sourceUrl('/');
         fetch('/api/config').then(response => response.json()).then(data => {
             settingsButton.querySelector('.settings-dot').classList.toggle('active', Boolean(data.configured));
