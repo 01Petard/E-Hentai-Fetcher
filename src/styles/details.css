@@ -1316,6 +1316,12 @@
 }
 
 .immersive-reader {
+    --reader-stage: #0b0e14;
+    --reader-ui-accent: color-mix(in srgb, var(--reader-accent) 65%, var(--reader-text));
+    --reader-chrome: color-mix(in srgb, var(--reader-stage) 90%, var(--reader-ui-accent));
+    --reader-control: color-mix(in srgb, var(--reader-stage) 78%, var(--reader-ui-accent));
+    --reader-line: color-mix(in srgb, var(--reader-stage) 66%, var(--reader-ui-accent));
+    color-scheme: dark;
     display: flex;
     flex-direction: column;
     position: relative;
@@ -1324,8 +1330,8 @@
     height: 98dvh;
     min-height: 0;
     color: var(--reader-text);
-    background: #191d26;
-    border: 1px solid #4a5060;
+    background: var(--reader-stage);
+    border: 1px solid var(--reader-line);
     border-radius: var(--radius-4);
     box-shadow:  var(--elevation-3);
     overflow: hidden
@@ -1336,7 +1342,7 @@
     height: 100%;
     border: 0;
     border-radius: 0;
-    background: #080a0e
+    background: var(--reader-stage)
 }
 
 .immersive-reader:fullscreen .immersive-stage {
@@ -1356,7 +1362,7 @@
 .immersive-spread-snapped .immersive-page:nth-child(2) img { object-position: left center }
 
 .immersive-reader:fullscreen .immersive-page {
-    background: #080a0e
+    background: var(--reader-stage)
 }
 
 .immersive-reader:fullscreen .immersive-footer {
@@ -1366,7 +1372,7 @@
     left: 0;
     z-index: 3;
     padding: var(--space-4) var(--space-5) var(--space-5);
-    background: linear-gradient(transparent, #080a0edf)
+    background: linear-gradient(transparent, var(--reader-chrome))
 }
 
 .immersive-reader:fullscreen .immersive-header,
@@ -1410,8 +1416,7 @@
     display: flex;
     gap: var(--space-1);
     padding: var(--space-1);
-    border-radius: var(--radius-3);
-    background: #10141ac7
+    border-radius: var(--radius-3)
 }
 
 .immersive-actions button {
@@ -1427,10 +1432,10 @@
 }
 
 .immersive-actions button:hover {
-    background: #ffffff25
+    background: var(--reader-control)
 }
 
-.immersive-actions button[aria-pressed="true"] { background: color-mix(in srgb, var(--reader-accent) 20%, transparent) }
+.immersive-actions button[aria-pressed="true"] { background: var(--reader-control); color: var(--reader-ui-accent) }
 
 .immersive-actions svg {
     width: 23px;
@@ -1465,8 +1470,16 @@
     position: relative;
     min-width: 0;
     min-height: 0;
-    background: #11151d;
+    background: var(--reader-stage);
     overflow: hidden
+}
+
+.immersive-page .immersive-thumbnail {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    aspect-ratio: auto;
+    background: var(--reader-stage);
 }
 
 .immersive-page img {
@@ -1494,7 +1507,7 @@
     transform: translateX(-50%);
     padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-4);
-    background: #171b25d9;
+    background: var(--reader-chrome);
     color: var(--reader-text);
     font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
@@ -1512,7 +1525,7 @@
     height: 60px;
     border: 0;
     border-radius: var(--radius-3);
-    background: #ffffff0d;
+    background: var(--reader-chrome);
     color: var(--reader-text);
     cursor: pointer
 }
@@ -1526,7 +1539,7 @@
 }
 
 .immersive-turn:hover:not(:disabled) {
-    background: #ffffff26
+    background: var(--reader-control)
 }
 
 .immersive-turn:disabled {
@@ -1537,7 +1550,7 @@
 .immersive-footer {
     flex: none;
     padding: var(--space-3) var(--space-5) var(--space-4);
-    background: #191d26
+    background: var(--reader-chrome)
 }
 
 .immersive-progress {
@@ -1568,7 +1581,7 @@
     margin: 0;
     appearance: none;
     border-radius: var(--radius-3);
-    background: linear-gradient(to right, var(--reader-accent) var(--progress), #636b79 var(--progress));
+    background: linear-gradient(to right, var(--reader-ui-accent) var(--progress), var(--reader-line) var(--progress));
     cursor: pointer
 }
 
@@ -1578,12 +1591,12 @@
     height: 16px;
     border: 0;
     border-radius: var(--radius-round);
-    background: #f4f7ff;
+    background: var(--reader-ui-accent);
     box-shadow:  var(--elevation-2);
     height: 16px;
     border: 0;
     border-radius: var(--radius-round);
-    background: #f4f7ff
+    background: var(--reader-ui-accent)
 }
 
 .immersive-hint {
@@ -1596,7 +1609,7 @@
     gap: var(--space-4);
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-3);
-    background: #171b25ec;
+    background: var(--reader-chrome);
     color: var(--reader-text);
     box-shadow:  var(--elevation-2);
     font-size: var(--fs-caption);
@@ -1606,7 +1619,7 @@
 .immersive-hint kbd {
     display: inline-block;
     padding: 2px var(--space-2);
-    border: 1px solid #697383;
+    border: 1px solid var(--reader-line);
     border-radius: var(--radius-2);
     font: inherit
 }
@@ -1635,26 +1648,26 @@
 }
 
 .immersive-reader button:focus-visible, .immersive-reader input:focus-visible {
-    outline: 3px solid var(--reader-accent);
+    outline: 3px solid var(--reader-ui-accent);
     outline-offset: 3px
 }
 
 .immersive-settings-backdrop { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: var(--space-4); background: #080b12a6 }
-.immersive-settings-panel { width: min(100%, 360px); padding: var(--space-5); border: 1px solid #576071; border-radius: var(--radius-4); background: #252b36; box-shadow:  var(--elevation-3); color: var(--reader-text) }
+.immersive-settings-panel { width: min(100%, 360px); padding: var(--space-5); border: 1px solid var(--reader-line); border-radius: var(--radius-4); background: var(--reader-chrome); box-shadow:  var(--elevation-3); color: var(--reader-text) }
 .immersive-settings-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4) }
 .immersive-settings-heading h2 { margin: 0; font-size: var(--fs-section) }
 .immersive-settings-heading button { width: var(--fs-h1); height: 30px; border: 0; border-radius: var(--radius-2); background: transparent; color: inherit; font-size: var(--fs-h2); cursor: pointer }
-.immersive-settings-heading button:hover { background: #ffffff20 }
+.immersive-settings-heading button:hover { background: var(--reader-control) }
 .immersive-settings-option { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0; font-size: var(--fs-body) }
-.immersive-settings-option input { accent-color: var(--reader-accent) }
+.immersive-settings-option input { accent-color: var(--reader-ui-accent) }
 .immersive-settings-option select {
     width: 98px;
     min-height: 32px;
     margin-left: auto;
     padding: 0 var(--space-2);
-    border: 1px solid #687588;
+    border: 1px solid var(--reader-line);
     border-radius: var(--radius-2);
-    background: #333b49;
+    background: var(--reader-control);
     color: var(--reader-text);
     font: inherit;
     font-weight: var(--weight-regular);
@@ -1662,11 +1675,11 @@
     cursor: pointer;
     transition: background-color .18s, border-color .18s
 }
-.immersive-settings-option select:hover:not(:disabled) { border-color: #91b6f2; background-color: #3b4659 }
-.immersive-settings-option select:focus-visible { outline: 2px solid var(--reader-accent); outline-offset: 2px }
+.immersive-settings-option select:hover:not(:disabled) { border-color: var(--reader-ui-accent); background-color: var(--reader-control) }
+.immersive-settings-option select:focus-visible { outline: 2px solid var(--reader-ui-accent); outline-offset: 2px }
 .immersive-settings-option select:disabled { opacity: .5; cursor: not-allowed }
-.immersive-settings-cache { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid #465061; font-size: var(--fs-body) }
-.immersive-settings-cache button { padding: var(--space-2) var(--space-3); border: 1px solid #687588; border-radius: var(--radius-2); background: #343f50; color: inherit; cursor: pointer }
+.immersive-settings-cache { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--reader-line); font-size: var(--fs-body) }
+.immersive-settings-cache button { padding: var(--space-2) var(--space-3); border: 1px solid var(--reader-line); border-radius: var(--radius-2); background: var(--reader-control); color: inherit; cursor: pointer }
 .immersive-settings-cache button:disabled { opacity: .5; cursor: default }
 .immersive-settings-panel p { margin: var(--space-4) 0 0; color: var(--reader-text-secondary); font-size: var(--fs-caption) }
 
@@ -1699,7 +1712,7 @@
         width: 44px;
         height: 46px;
         font-size: var(--fs-h1);
-        background: #151922aa
+        background: var(--reader-chrome)
     }
 
     .immersive-turn:first-child {

@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收画廊目录、图片请求和本机阅读偏好。
-  [OUTPUT]: 提供翻页、失败页重试、窄屏单页和阅读进度。
+  [OUTPUT]: 先显示目录缩略图，再更新阅读图片，提供翻页和进度。
   [POS]: 详情页的沉浸阅读窗口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -48,6 +48,18 @@ let preloadVersion = 0;
 let unsubscribeCache;
 let queuedTurns = 0;
 let pendingTurn;
+const thumbnailObserver = new ResizeObserver(entries => {
+  for (const {target, contentRect} of entries) {
+    const sprite = target.firstElementChild;
+    if (!sprite?.offsetWidth || !sprite.offsetHeight) continue;
+    const scale = Math.min(contentRect.width / sprite.offsetWidth, contentRect.height / sprite.offsetHeight);
+    sprite.style.transform = `scale(${scale})`;
+  }
+});
+const vFitThumbnail = {
+  mounted: element => thumbnailObserver.observe(element),
+  unmounted: element => thumbnailObserver.unobserve(element),
+};
 
 function sourcePageUrl(index) {
   const url = new URL(props.gallery.source);
@@ -56,7 +68,7 @@ function sourcePageUrl(index) {
   return url.href;
 }
 
-async function imageAt(number) {
+async function catalogImageAt(number) {
   if (number > total.value) return null;
   const sourceIndex = Math.floor((number - 1) / props.gallery.sourcePageSize);
   if (!sourcePages.has(sourceIndex)) {
@@ -72,6 +84,12 @@ async function imageAt(number) {
   const image = props.gallery.images.find(item => item.number === number)
       || (await sourcePages.get(sourceIndex)).find(item => item.number === number);
   if (!image) throw new Error(`找不到第 ${number} 页的图片地址`);
+  return {...image, width: parseFloat(image.width), height: parseFloat(image.height)};
+}
+
+async function imageAt(number) {
+  if (imagePages.has(number)) return imagePages.get(number);
+  const image = await catalogImageAt(number);
   if (!imagePages.has(number)) {
     imagePages.set(number, props.fetchSource(image.url).then(html => parseImageDetail(html, image.url)).catch(failure => {
       imagePages.delete(number);
@@ -84,7 +102,7 @@ async function imageAt(number) {
 function decodeImage(url) {
   const image = new Image();
   image.referrerPolicy = 'no-referrer';
-  image.fetchPriority = 'high';
+  image.fetchPriority = 'low';
   image.src = url;
   return image.decode();
 }
@@ -100,6 +118,19 @@ async function prepareImage(page, number) {
   }
   await decodeImage(page.image);
   return {...page, displayUrl: page.image};
+}
+
+async function upgradePage(number, current) {
+  try {
+    const detail = await imageAt(number);
+    if (current !== version) return;
+    const {displayUrl} = await prepareImage(detail, number);
+    if (current !== version) return;
+    const slot = number - first.value;
+    if (pages.value[slot]) pages.value[slot] = {...pages.value[slot], displayUrl};
+  } catch {
+    // 低保真升级失败时保留缩略图，翻页无需等待。
+  }
 }
 
 function storeProgress() {
@@ -120,13 +151,13 @@ async function show(number, navigation = '', retryCompanion = false) {
   pending.value = true;
   let changed = false;
   try {
-    const left = retryCompanion ? pages.value[0] : await imageAt(target);
+    const left = retryCompanion ? pages.value[0] : await catalogImageAt(target);
     const rightNumber = target + 1;
     if (current !== version) return;
     const companion = !singlePage.value && rightNumber <= total.value && !isWide(left)
-      ? imageAt(rightNumber).then(page => isWide(page) ? null : prepareImage(page, rightNumber)).catch(() => false)
+      ? catalogImageAt(rightNumber).then(page => isWide(page) ? null : page).catch(() => false)
       : null;
-    const prepared = [retryCompanion ? left : await prepareImage(left, target)];
+    const prepared = [left];
     const right = await companion;
     if (current !== version) return;
     if (right) prepared.push(right);
@@ -139,6 +170,9 @@ async function show(number, navigation = '', retryCompanion = false) {
     else if (navigation === 'jump') backStack.length = 0;
     first.value = target;
     pages.value = prepared;
+    prepared.forEach((page, slot) => {
+      if (!page.displayUrl) void upgradePage(target + slot, current);
+    });
     storeProgress();
     changed = true;
   } catch {
@@ -356,6 +390,7 @@ onBeforeUnmount(() => {
 onUnmounted(() => {
   version++;
   preloadVersion++;
+  thumbnailObserver.disconnect();
   clearImmersiveCache();
   unsubscribeCache?.();
   clearTimeout(jumpTimer);
@@ -398,7 +433,10 @@ onUnmounted(() => {
           <button class="immersive-turn" type="button" aria-label="向左翻页" :disabled="first === 1" :inert="fullscreen && !controlsVisible" @click="previousPage"><UiIcon name="previous" :size="24"/></button>
           <div class="immersive-spread" :class="{'immersive-spread-single': pageCount === 1, 'immersive-spread-snapped': imageSnap && pageCount === 2}" @click="tapReader">
             <div v-for="(page, slot) in pages" :key="first + slot" class="immersive-page">
-              <img :src="page.displayUrl" :alt="`第 ${first + slot} 页`" referrerpolicy="no-referrer" fetchpriority="high"/>
+              <img v-if="page.displayUrl" :src="page.displayUrl" :alt="`第 ${first + slot} 页`" referrerpolicy="no-referrer"/>
+              <div v-else v-fit-thumbnail class="detail-sprite-frame immersive-thumbnail" role="img" :aria-label="`第 ${first + slot} 页`">
+                <div class="detail-sprite" :style="{width: `${page.width}px`, height: `${page.height}px`, backgroundImage: `url('${page.sprite}')`, backgroundPosition: page.position}"></div>
+              </div>
               <span class="immersive-page-number">{{ first + slot }} / {{ total }}</span>
             </div>
             <div v-if="pending && !pages.length" class="immersive-page-state" role="status"><LoadingIndicator :variant="loadingStyle" dark/>正在加载…</div>

@@ -6,7 +6,7 @@
 - `DetailPage.vue` 按传入站点打开画廊详情，编排目录分页、无缝续载、收藏、续读、订阅返回和相似画廊搜索。
 - `GalleryCompare.vue` 读取两个画廊的详情，并并排比较标签。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示打包进度。
-- `ImmersiveReader.vue` 编排单双页阅读、失败页重试、预载和进度。
+- `ImmersiveReader.vue` 先显示目录缩略图，再加载低保真图。提供翻页、预载和进度。
 - `InboxNavLink.vue` 提供订阅中心入口、未查看画廊计数与筛选位置返回。
 - `LoadingIndicator.vue` 渲染加载动画。
 - `NtfySettings.vue` 在系统配置保存主题和凭据，并发送测试通知。

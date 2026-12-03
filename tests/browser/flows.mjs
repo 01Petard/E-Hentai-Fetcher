@@ -44,6 +44,7 @@ async function fixture(options, {seen = true, configured = true} = {}) {
   state.failedSearches = new Set();
   state.catalogFailures = new Set();
   state.catalogTotal = 6;
+  state.heldImagePages = new Map();
   state.configured = configured;
   await context.addInitScript(({privacy, seen}) => {
     if (localStorage.getItem('gallery-lens.preferences')) return;
@@ -73,6 +74,7 @@ async function fixture(options, {seen = true, configured = true} = {}) {
       }
       if (target.pathname.startsWith('/s/')) {
         const number = Number(target.pathname.split('-').at(-1));
+        if (state.heldImagePages.has(number)) await state.heldImagePages.get(number);
         if (state.pageFailures.delete(number)) return json({status: 503, body: ''});
         return json({status: 200, body: `<img id="img" src="https://ehgt.org/page/${number}.svg" style="width:80px;height:120px">`});
       }
@@ -169,18 +171,18 @@ try {
   await card.getByRole('heading').getByRole('link').click();
   await page.getByRole('button', {name: '沉浸式浏览'}).click();
   await reader.getByRole('img', {name: '第 2 页'}).waitFor();
-  state.pageFailures.add(3);
-  await reader.getByRole('button', {name: '向右翻页'}).click();
-  await reader.getByText('第 3 页加载失败').waitFor();
-  await reader.getByRole('img', {name: '第 1 页'}).waitFor();
+  const slowImage = Promise.withResolvers();
+  state.heldImagePages.set(3, slowImage.promise);
   state.imageFailures.add(4);
-  await reader.getByRole('button', {name: '重试'}).click();
-  await reader.getByText('第 4 页加载失败').waitFor();
-  await reader.getByRole('img', {name: '第 3 页'}).waitFor();
-  const pageThreeRequests = state.requests.filter(url => url.pathname.endsWith('-3')).length;
-  await reader.getByRole('button', {name: '重试'}).click();
-  await reader.getByRole('img', {name: '第 4 页'}).waitFor();
-  assert.equal(state.requests.filter(url => url.pathname.endsWith('-3')).length, pageThreeRequests);
+  await reader.getByRole('button', {name: '向右翻页'}).click();
+  await reader.locator('.immersive-thumbnail[aria-label="第 3 页"]').waitFor();
+  await reader.getByRole('button', {name: '向右翻页'}).click();
+  await reader.getByRole('img', {name: '第 5 页'}).waitFor();
+  slowImage.resolve();
+  await reader.locator('.immersive-page img[alt="第 5 页"]').waitFor();
+  assert.equal(await reader.getByRole('img', {name: '第 3 页'}).count(), 0);
+  await reader.getByRole('button', {name: '向左翻页'}).click();
+  await reader.locator('.immersive-page img[alt="第 3 页"]').waitFor();
   await reader.getByRole('button', {name: '关闭沉浸式浏览'}).click();
   await page.getByRole('button', {name: '继续阅读 · 第 3 / 6 页'}).waitFor();
   await page.getByRole('link', {name: '返回搜索', exact: true}).click();
@@ -201,7 +203,7 @@ try {
   await page.reload();
   await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
   assert.equal(await page.getByLabel('画廊跟踪').getByRole('link').count(), 0);
-  console.log('PASS failed target retry, partial spread, detail resume, direct resume and persistent favorite removal');
+  console.log('PASS thumbnail-first turns, background upgrade, resume and favorite removal');
 
   // 系统配置已重构为八个一级菜单，连接自检入口随之移除；这里验证默认面板与站点切换。
   await page.getByRole('button', {name: '系统配置', exact: true}).click();
@@ -239,7 +241,7 @@ try {
   assert.equal(await image.getAttribute('alt'), '第 1 页');
   await mobile.page.touchscreen.tap(x, y);
   await mobile.page.getByRole('img', {name: '第 2 页'}).waitFor();
-  assert.equal(await image.count(), 1);
+  assert.equal(await mobile.page.locator('.immersive-page').count(), 1);
   await mobile.page.touchscreen.tap(Math.floor(box.x + box.width * 0.25), y);
   await mobile.page.getByRole('img', {name: '第 1 页'}).waitFor();
   await mobile.page.getByRole('button', {name: '沉浸式浏览配置', exact: true}).tap();

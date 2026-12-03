@@ -1848,16 +1848,12 @@ dialog.settings-dialog::backdrop {
     border-radius: 0;
 }
 
-/* ---------- 11. 沉浸式阅读（ink 暗场，保持独立色彩） ---------- */
-
-.immersive-reader {
-    background: #0b0e14;
-}
+/* ---------- 11. 沉浸式阅读（中性暗场，控件随配色变化） ---------- */
 
 .immersive-header,
 .immersive-footer {
     border-radius: 0;
-    background: rgb(11 14 20 / .92);
+    background: color-mix(in srgb, var(--reader-chrome) 94%, transparent);
     backdrop-filter: blur(12px);
 }
 
