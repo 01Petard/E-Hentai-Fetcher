@@ -1104,27 +1104,6 @@ dialog.settings-dialog::backdrop {
     border-top: 0;
 }
 
-.quick-link-toolbar {
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
-}
-
-/* 行本身是栅格容器，不描边；地址格只有外层容器一圈发丝线，内层输入框不重复描边。 */
-.quick-link-item {
-    border: 1px solid var(--border);
-    border-radius: 0;
-    background: var(--paper-0);
-}
-
-.quick-link-url .quick-link-address {
-    border: 0;
-    background: transparent;
-}
-
-.quick-link-row {
-    border: 0;
-    background: transparent;
-}
-
 /* ---------- 9. 详情页 ---------- */
 
 .detail-main {
@@ -3025,10 +3004,7 @@ dialog.settings-dialog::backdrop {
 }
 
 /* ---------- 24. 系统配置：一个用途一个一级菜单 ---------- */
-/* 原先把外观、隐私、迁移、标签库塞进「系统设置」「数据维护」两个杂物抽屉，
-   快捷导航与画廊跟踪还要先进管理页再返回，等于隐形的二级菜单。
-   现在按使用场景切成 8 个同级菜单：管理器升为一级，导航顶部加设置项检索，
-   记不住名字时不必猜菜单，直接搜「Cookie」「预载」即可跳转并高亮。 */
+/* 导航与链接共用一级入口，设置检索可以直接定位其中一组。 */
 
 /* 导航变成「检索 + 菜单」两段；条目多时自己滚动，不挤压右侧面板。 */
 .settings-navigation {
@@ -3184,50 +3160,194 @@ dialog.settings-dialog::backdrop {
     100% { background-color: transparent; }
 }
 
-/* 快捷导航与画廊跟踪改为面板内编辑：工具条吸顶，长列表滚动时保存按钮不丢。 */
+/* ---------- 快捷导航与画廊跟踪 ---------- */
+
+.settings-link-jumps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
+}
+
+.settings-link-jumps button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) 0;
+    margin-right: var(--space-3);
+    border: 0;
+    background: transparent;
+    color: var(--text-accent);
+    font: inherit;
+    font-size: var(--fs-body);
+    cursor: pointer;
+}
+
+.settings-link-jumps button:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
 .settings-panels .quick-link-manager {
     margin-top: 0;
 }
 
-/* 管理器是逐条编辑的列表：输入框退成浅底无框，行线也压淡，
-   避免整屏只剩一圈圈等权重的方框。 */
-.settings-panels .quick-link-editor {
-    border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent);
+.quick-link-manager + .quick-link-manager {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
 }
 
-.settings-panels .quick-link-row .quick-link-name {
+.quick-link-toolbar .quick-link-title {
+    align-items: baseline;
+    color: var(--text-muted);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+}
+
+.quick-link-title h4 {
+    margin: 0;
+    font-size: var(--fs-section);
+}
+
+.quick-link-toolbar .settings-action-button:not(.is-primary) {
     border-color: transparent;
-    background: color-mix(in srgb, var(--paper-1) 55%, transparent);
+    color: var(--text-accent);
+}
+
+.quick-link-manager-note strong {
+    margin-right: var(--space-3);
+    color: var(--text-primary);
     font-weight: var(--weight-medium);
 }
 
-.settings-panels .quick-link-row .quick-link-name:hover,
-.settings-panels .quick-link-row .quick-link-name:focus {
-    border-color: color-mix(in srgb, var(--border) 70%, transparent);
-    background: var(--paper-0);
-}
-
-.settings-panels .quick-link-url {
-    border-color: color-mix(in srgb, var(--border) 70%, transparent);
-    background: var(--paper-0);
-}
-
-.settings-panels .quick-link-toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding-bottom: var(--space-3);
-    background: var(--surface);
-}
-
 .settings-panels .quick-link-scroll {
-    padding: 0 2px var(--space-4);
+    padding: 0 0 var(--space-4);
 }
 
-.settings-panels .quick-link-count {
+.link-columns {
+    display: grid;
+    gap: var(--space-2);
+    align-items: center;
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--border);
     color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
     font-size: var(--fs-caption);
+}
+
+.link-columns span {
+    padding-inline: var(--space-2);
+}
+
+.link-columns span:first-child {
+    grid-column: 2;
+}
+
+.quick-link-editor {
+    border-bottom-color: color-mix(in srgb, var(--border) 48%, transparent);
+}
+
+.quick-link-editor:hover,
+.quick-link-editor:focus-within {
+    background: color-mix(in srgb, var(--paper-1) 45%, transparent);
+}
+
+.quick-link-row {
+    padding-block: 6px;
+}
+
+.quick-link-row .quick-link-url {
+    border: 0;
+    background: transparent;
+    outline: none;
+}
+
+.quick-link-editor .quick-link-row input[type="text"] {
+    padding-inline: var(--space-2);
+    border: 1px solid transparent;
+    background: transparent;
+    font-size: var(--fs-body);
+    text-overflow: ellipsis;
+}
+
+.quick-link-row .quick-link-base {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    padding: var(--space-2);
+    border: 1px solid color-mix(in srgb, var(--text-muted) 25%, transparent);
+    background: color-mix(in srgb, var(--text-muted) 8%, transparent);
+    color: color-mix(in srgb, var(--text-muted) 65%, var(--surface));
+    font-size: var(--fs-caption);
+}
+
+.quick-link-editor input.quick-link-address[type="text"] {
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+}
+
+.quick-link-editor .quick-link-row input[type="text"]:hover {
+    background: var(--paper-0);
+    border-bottom-color: var(--border);
+}
+
+.quick-link-editor .quick-link-row input[type="text"]:focus {
+    outline: none;
+    border-bottom-color: var(--focus);
+    background: var(--paper-0);
+    color: var(--text-primary);
+    text-overflow: clip;
+}
+
+.quick-link-editor button {
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.quick-link-empty {
+    margin: 0;
+    border: 1px dashed var(--border);
+    background: var(--paper-0);
+}
+
+@media (min-width: 761px) {
+    .link-columns,
+    .quick-link-row {
+        grid-template-columns: 36px minmax(0, 2fr) minmax(0, 3fr) 36px;
+    }
+}
+
+@media (max-width: 760px) {
+    .link-columns { display: none; }
+}
+
+@media (max-width: 480px) {
+    .quick-link-manager-note strong {
+        display: block;
+    }
+
+    .settings-panels .quick-link-toolbar button {
+        padding-inline: var(--space-2);
+    }
+
+    .quick-link-row {
+        padding-inline: var(--space-1);
+    }
+
+    .quick-link-row .quick-link-drag,
+    .quick-link-row .quick-link-delete {
+        grid-row: 1;
+    }
+
+    .quick-link-url {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (pointer: coarse) {
+    .quick-link-editor .quick-link-row input[type="text"] {
+        font-size: max(16px, var(--fs-body));
+    }
 }
 
 @media (max-width: 640px) {

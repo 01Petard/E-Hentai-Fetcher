@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索与续页分隔、连接验证、配置迁移和全站配置浮层。浮层按访问站点提供源站个人设置入口。
+  [OUTPUT]: 提供首页搜索与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -73,15 +73,12 @@ const migrationCategories = {favorites: '画廊跟踪', subscriptions: '订阅�
 const settingsCategory = ref('connection');
 const settingsQuery = ref('');
 const settingsPanels = ref(null);
-/* 一级导航即全部入口：每个菜单对应一个使用场景，菜单内不再分层。
-   「快捷导航」「画廊跟踪」原先需要再进一层管理器，现在直接作为一级菜单。 */
 const settingsSections = [
   { key: 'connection', label: '站点与连接', scope: '全站', icon: 'lock', description: '切换访问站点，或更新浏览器中的 Cookie。' },
   { key: 'appearance', label: '外观与主题', scope: '所有页面', icon: 'image', description: '明暗外观、氛围强度、配色皮肤与加载动画，以及图片隐私模糊。' },
   { key: 'search', label: '搜索与结果', scope: '搜索页', icon: 'search', description: '结果网格、分页方式，以及标签汉化、标签详情与搜索联想。' },
   { key: 'reading', label: '阅读与预载入', scope: '画廊与阅读窗', icon: 'book', description: '目录无缝浏览、悬浮预览来源、阅读进度保护与图片预载入。' },
-  { key: 'quick-links', label: '快捷导航', scope: '首页', icon: 'list', description: '编辑首页快速导航的链接与顺序，保存后立即生效。' },
-  { key: 'favorites', label: '画廊跟踪', scope: '首页', icon: 'bookmark', description: '编辑跟踪的画廊与顺序，跟踪项显示在首页快速导航下方。' },
+  { key: 'links', label: '导航与链接', scope: '首页', icon: 'list', description: '管理首页的快捷导航和画廊跟踪。每组单独保存。' },
   { key: 'notify', label: '订阅通知', scope: '订阅', icon: 'bell', description: '配置 ntfy 推送主题与访问令牌；订阅规则在订阅中心管理。' },
   { key: 'data', label: '数据与备份', scope: '本机配置', icon: 'reset', description: '导出或导入个人配置、更新标签数据库，或恢复默认设置。' },
 ];
@@ -111,8 +108,8 @@ const settingsSearchIndex = [
   { label: '图片吸附', section: 'reading', anchor: 'reader', keywords: '吸附 双页 缝隙 间距 贴合' },
   { label: '图片预载入', section: 'reading', anchor: 'reader', keywords: '预载 预加载 缓存 提前 张数' },
   { label: '清理图片缓存', section: 'reading', anchor: 'reader', keywords: '缓存 清理 释放 内存' },
-  { label: '快捷导航', section: 'quick-links', anchor: 'quick-links', keywords: '快捷 导航 链接 常用 搜索链接 编辑' },
-  { label: '画廊跟踪', section: 'favorites', anchor: 'favorites', keywords: '画廊跟踪 跟踪 收藏 书签 画廊 保存 管理' },
+  { label: '快捷导航', section: 'links', anchor: 'quick-links', keywords: '快捷 导航 链接 常用 搜索链接 编辑' },
+  { label: '画廊跟踪', section: 'links', anchor: 'favorites', keywords: '画廊跟踪 跟踪 收藏 书签 画廊 保存 管理' },
   { label: 'ntfy 通知', section: 'notify', anchor: 'ntfy', keywords: '通知 推送 摘要 ntfy 订阅 提醒 令牌' },
   { label: '个人配置迁移', section: 'data', anchor: 'migration', keywords: '导出 导入 备份 迁移 恢复 配置文件 json' },
   { label: '标签数据库', section: 'data', anchor: 'tagdb', keywords: '标签 数据库 更新 译名 版本 检查' },
@@ -141,6 +138,8 @@ let quickLinkDragStartY = 0;
 let quickLinkDragGrabY = 0;
 let quickLinkDragHeight = 0;
 let quickLinkDragPointerId = null;
+let quickLinkDragList = null;
+let quickLinkDragItems = null;
 const activeQuickLink = ref('');
 const searchSessionKey = 'gallery-lens.search-session';
 const filters = reactive({...defaultSearchDisplay.filters});
@@ -631,8 +630,8 @@ async function loadConfig() {
   }
 }
 
-/** 打开系统配置，target 为 settingsSections 的 key；快捷导航需要先等数据加载完。 */
-async function openSettings(target = 'connection') {
+/** 打开系统配置。首页编辑入口可指定导航与链接中的分组。 */
+async function openSettings(target = 'connection', linkGroup = '') {
   const known = settingsSections.some(section => section.key === target);
   settingsCategory.value = known ? target : 'connection';
   settingsQuery.value = '';
@@ -641,7 +640,7 @@ async function openSettings(target = 'connection') {
   cookieDraft.value = '';
   quickLinkError.value = '';
   quickLinkMessage.value = '';
-  if (settingsCategory.value === 'quick-links') await quickLinksLoaded;
+  if (linkGroup === 'quick-links') await quickLinksLoaded;
   quickLinkDrafts.value = quickLinks.value.map(item => ({ ...item, dragId: ++quickLinkDraftId }));
   favoriteError.value = '';
   favoriteMessage.value = '';
@@ -654,6 +653,10 @@ async function openSettings(target = 'connection') {
     if ([0, 5, 10, 20].includes(Number(saved?.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
   } catch { /* Keep the current settings if storage is unavailable. */ }
   if (!settingsDialog.value.open) settingsDialog.value.showModal();
+  if (linkGroup) {
+    await nextTick();
+    revealSetting(linkGroup, true);
+  }
 }
 
 function selectSettingsSection(key) {
@@ -666,16 +669,19 @@ function selectSettingsSection(key) {
 /** 从检索结果跳到设置项所在菜单，并短暂高亮该分组。 */
 function jumpToSetting(entry) {
   selectSettingsSection(entry.section);
-  void nextTick(() => {
-    const target = settingsPanels.value?.querySelector(`[data-setting="${entry.anchor}"]`);
-    if (!target) return;
-    target.scrollIntoView({block: 'center'});
-    target.classList.remove('is-highlight');
-    void target.offsetWidth;
-    target.classList.add('is-highlight');
-    clearTimeout(settingsHighlightTimer);
-    settingsHighlightTimer = window.setTimeout(() => target.classList.remove('is-highlight'), 1600);
-  });
+  void nextTick(() => revealSetting(entry.anchor, entry.section === 'links'));
+}
+
+function revealSetting(anchor, focusHeading = false) {
+  const target = settingsPanels.value?.querySelector(`[data-setting="${anchor}"]`);
+  if (!target) return;
+  if (focusHeading) target.focus({preventScroll: true});
+  target.scrollIntoView({block: focusHeading ? 'start' : 'center'});
+  target.classList.remove('is-highlight');
+  void target.offsetWidth;
+  target.classList.add('is-highlight');
+  clearTimeout(settingsHighlightTimer);
+  settingsHighlightTimer = window.setTimeout(() => target.classList.remove('is-highlight'), 1600);
 }
 
 async function openSettingsSection(section) {
@@ -718,9 +724,24 @@ function configureFromTour() {
   void openSettings('connection').then(() => cookieInput.value?.focus());
 }
 
-/** 画廊跟踪与快捷导航共用同一套编辑器，当前编辑哪一份由 settingsCategory 决定。 */
-const managingFavorites = computed(() => settingsCategory.value === 'favorites');
-const activeDrafts = computed(() => managingFavorites.value ? favoriteDrafts.value : quickLinkDrafts.value);
+const linkSettings = computed(() => [
+  {
+    key: 'quick-links', formId: 'quick-link-manager', label: '快捷导航', addLabel: '添加链接',
+    nameKey: 'label', fieldLabel: '名称', addressExample: '/?f_search=example',
+    note: '可粘贴完整链接。访问站点随 EX 模式切换。',
+    empty: '暂无快捷导航，可以添加链接，或在「数据与备份」中导入个人配置。',
+    items: quickLinkDrafts.value, error: quickLinkError.value, message: quickLinkMessage.value,
+    useSitePrefix: true, save: saveQuickLinks,
+  },
+  {
+    key: 'favorites', formId: 'favorite-manager', label: '画廊跟踪', addLabel: '添加跟踪',
+    nameKey: 'title', fieldLabel: '标题', addressExample: 'https://e-hentai.org/g/123456/abcdef/',
+    note: '支持路径或完整画廊地址。列表顺序决定首页的跟踪顺序。',
+    empty: '暂无跟踪项，可以添加画廊链接，或在搜索结果、画廊详情中收藏。',
+    items: favoriteDrafts.value, error: favoriteError.value, message: favoriteMessage.value,
+    useSitePrefix: false, save: saveFavorites,
+  },
+]);
 
 function closeSettingsOnBackdrop(event) {
   if (event.target !== settingsDialog.value) return;
@@ -731,25 +752,27 @@ function closeSettingsOnBackdrop(event) {
   }
 }
 
-function moveItem(from, to) {
-  if (from === to || from < 0 || to < 0 || to >= activeDrafts.value.length) return;
-  activeDrafts.value.splice(to, 0, activeDrafts.value.splice(from, 1)[0]);
+function moveItem(items, from, to) {
+  if (from === to || from < 0 || to < 0 || to >= items.length) return;
+  items.splice(to, 0, items.splice(from, 1)[0]);
 }
 
-async function addManagerItem() {
-  activeDrafts.value.push(managingFavorites.value
-    ? { title: '', url: '', dragId: ++favoriteDraftId }
-    : { label: '', url: '', dragId: ++quickLinkDraftId });
+async function addManagerItem(event, group) {
+  const form = event.currentTarget.form;
+  const dragId = group.key === 'favorites' ? ++favoriteDraftId : ++quickLinkDraftId;
+  group.items.push({[group.nameKey]: '', url: '', dragId});
   await nextTick();
-  settingsDialog.value.querySelector('.quick-link-editor:last-child .quick-link-name')?.focus();
+  form.querySelector('.quick-link-editor:last-child .quick-link-name')?.focus();
 }
 
-function startItemDrag(event, index) {
-  if (event.button !== 0) return;
-  draggingQuickLink.value = activeDrafts.value[index];
+function startItemDrag(event, items, index) {
+  if (event.button !== 0 || draggingQuickLink.value) return;
+  const row = event.currentTarget.closest('.quick-link-editor');
+  quickLinkDragItems = items;
+  quickLinkDragList = row.closest('.quick-link-items');
+  draggingQuickLink.value = items[index];
   quickLinkDragPointerId = event.pointerId;
   quickLinkDragStartY = event.clientY;
-  const row = event.currentTarget.closest('.quick-link-editor');
   const bounds = row.getBoundingClientRect();
   quickLinkDragGrabY = event.clientY - bounds.top;
   quickLinkDragHeight = bounds.height;
@@ -758,22 +781,22 @@ function startItemDrag(event, index) {
   quickLinkDragPreview.querySelectorAll('input').forEach((input, inputIndex) => { input.value = inputs[inputIndex].value; });
   quickLinkDragPreview.classList.remove('is-dragging');
   quickLinkDragPreview.classList.add('quick-link-preview');
+  quickLinkDragPreview.inert = true;
   Object.assign(quickLinkDragPreview.style, { left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px` });
-  document.body.appendChild(quickLinkDragPreview);
+  settingsDialog.value.appendChild(quickLinkDragPreview);
   settingsDialog.value.setPointerCapture(event.pointerId);
 }
 
 function dragItem(event) {
   if (!draggingQuickLink.value || event.pointerId !== quickLinkDragPointerId) return;
   quickLinkDragPreview.style.transform = `translateY(${event.clientY - quickLinkDragStartY}px)`;
-  const container = settingsDialog.value.querySelector('.quick-link-items');
-  const currentIndex = activeDrafts.value.indexOf(draggingQuickLink.value);
-  const dragCenterY = event.clientY - quickLinkDragGrabY + quickLinkDragHeight / 2 - container.getBoundingClientRect().top;
+  const currentIndex = quickLinkDragItems.indexOf(draggingQuickLink.value);
+  const dragCenterY = event.clientY - quickLinkDragGrabY + quickLinkDragHeight / 2 - quickLinkDragList.getBoundingClientRect().top;
   let targetIndex = 0;
-  for (const row of container.children) {
+  for (const row of quickLinkDragList.children) {
     if (Number(row.dataset.index) !== currentIndex && dragCenterY > row.offsetTop + row.offsetHeight / 2) targetIndex++;
   }
-  moveItem(currentIndex, targetIndex);
+  moveItem(quickLinkDragItems, currentIndex, targetIndex);
 }
 
 function stopItemDrag(event) {
@@ -782,6 +805,8 @@ function stopItemDrag(event) {
   quickLinkDragPreview = null;
   draggingQuickLink.value = null;
   quickLinkDragPointerId = null;
+  quickLinkDragList = null;
+  quickLinkDragItems = null;
 }
 
 function saveFavorites() {
@@ -1344,7 +1369,8 @@ onMounted(async () => {
   quickLinksLoaded = readQuickLinks().then(links => {
     if (!disposed) {
       quickLinks.value = links;
-      if (settingsDialog.value?.open && settingsCategory.value === 'quick-links') {
+      if (settingsDialog.value?.open) {
+        if (quickLinkDragItems === quickLinkDrafts.value) stopItemDrag();
         quickLinkDrafts.value = links.map(item => ({...item, dragId: ++quickLinkDraftId}));
       }
     }
@@ -1614,7 +1640,7 @@ onUnmounted(() => {
       <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
         <div class="quick-search-heading">
           <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
-          <button class="quick-search-edit" type="button" @click="openSettings('quick-links')">编辑</button>
+          <button class="quick-search-edit" type="button" @click="openSettings('links', 'quick-links')">编辑</button>
         </div>
         <div class="quick-search-list">
           <button v-for="(item, index) in quickLinks" :key="`${item.url}-${index}`" type="button" :disabled="loading" :title="sourceUrl(item.url, preferences.useEx)" :aria-pressed="activeQuickLink === item.label" @click="openQuickLink(item)">{{ item.label }}<UiIcon name="arrow-right" :size="12" /></button>
@@ -1625,7 +1651,7 @@ onUnmounted(() => {
       <nav class="quick-searches favorite-galleries" aria-label="画廊跟踪">
         <div class="quick-search-heading">
           <span class="quick-search-label"><UiIcon name="book" :size="15" /> 画廊跟踪<span v-if="visibleFavorites.length" class="quick-search-count" aria-hidden="true">{{ visibleFavorites.length }}</span></span>
-          <button class="quick-search-edit" type="button" @click="openSettings('favorites')">编辑</button>
+          <button class="quick-search-edit" type="button" @click="openSettings('links', 'favorites')">编辑</button>
         </div>
         <div class="quick-search-list">
           <a v-for="item in visibleFavorites" :key="item.url" class="favorite-link" :href="localGalleryUrl(item.url)" :title="item.title"><span class="favorite-title">{{ item.title }}</span><UiIcon name="arrow-right" :size="12" /></a>
@@ -2000,56 +2026,59 @@ onUnmounted(() => {
                   <a class="settings-action-button" :href="subscriptionsHref('all')">打开订阅中心<UiIcon name="arrow-right" :size="14" /></a>
                 </div>
               </section>
-          <form v-show="settingsCategory === 'quick-links'" id="quick-link-manager" class="quick-link-manager settings-category" data-setting="quick-links" aria-label="快捷导航设置" @submit.prevent="saveQuickLinks">
-            <div class="quick-link-toolbar">
-              <div>
-                <button class="settings-action-button" type="button" @click="addManagerItem">添加链接</button>
-                <button class="settings-action-button is-primary" type="submit">保存设置</button>
-              </div>
-              <span class="quick-link-count">{{ quickLinkDrafts.length }} 项</span>
-            </div>
-            <p v-if="quickLinkError" class="form-error" role="alert">{{ quickLinkError }}</p><p v-else-if="quickLinkMessage" class="settings-message" role="status">{{ quickLinkMessage }}</p>
-            <p class="quick-link-manager-note">填写路径和查询参数，完整链接会自动去掉域名。访问时跟随 EX 模式切换站点；修改后需保存生效。</p>
-            <div class="quick-link-scroll">
-              <TransitionGroup name="quick-link" tag="div" class="quick-link-items">
-                <div v-for="(item, index) in quickLinkDrafts" :key="item.dragId" class="quick-link-editor" :class="{ 'is-dragging': draggingQuickLink === item }" :data-index="index">
-                  <div class="quick-link-row">
-                    <button class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" title="按住拖动调整顺序" @pointerdown.prevent="startItemDrag($event, index)" @keydown.up.prevent="moveItem(index, index - 1)" @keydown.down.prevent="moveItem(index, index + 1)"><UiIcon name="list" :size="16" /></button>
-                    <input v-model="item.label" class="quick-link-name" type="text" :aria-label="`第 ${index + 1} 项名称`" :title="item.label" placeholder="名称" />
-                    <div class="quick-link-url"><span class="quick-link-base">{{ sourceOrigin(preferences.useEx) }}</span><input v-model="item.url" class="quick-link-address" type="text" :aria-label="`第 ${index + 1} 项地址`" :title="item.url" placeholder="/?f_search=AHY" /></div>
-                    <button class="quick-link-delete" type="button" :aria-label="`删除第 ${index + 1} 项`" @click="quickLinkDrafts.splice(index, 1)"><UiIcon name="x" :size="16" /></button>
+              <div v-show="settingsCategory === 'links'" class="settings-category">
+                <nav class="settings-link-jumps" aria-label="导航与链接分组">
+                  <button v-for="group in linkSettings" :key="group.key" type="button" @click="revealSetting(group.key, true)">
+                    {{ group.label }}<UiIcon name="chevron-down" :size="13" />
+                  </button>
+                </nav>
+                <form
+                  v-for="group in linkSettings" :id="group.formId" :key="group.key"
+                  class="quick-link-manager" :aria-label="`${group.label}设置`" @submit.prevent="group.save()"
+                >
+                  <div class="quick-link-toolbar">
+                    <div class="quick-link-title"><h4 :data-setting="group.key" tabindex="-1">{{ group.label }}</h4><span>{{ group.items.length }} 项</span></div>
+                    <div>
+                      <button class="settings-action-button" type="button" @click="addManagerItem($event, group)"><UiIcon name="plus" />{{ group.addLabel }}</button>
+                      <button class="settings-action-button is-primary" type="submit">保存设置</button>
+                    </div>
                   </div>
-
-                </div>
-              </TransitionGroup>
-              <p v-if="!quickLinkDrafts.length" class="quick-link-empty">暂无快捷导航，可以添加链接，或在「数据与备份」中导入个人配置。</p>
-            </div>
-          </form>
-          <form v-show="settingsCategory === 'favorites'" id="favorite-manager" class="quick-link-manager settings-category" data-setting="favorites" aria-label="画廊跟踪设置" @submit.prevent="saveFavorites">
-            <div class="quick-link-toolbar">
-              <div>
-                <button class="settings-action-button" type="button" @click="addManagerItem">添加跟踪</button>
-                <button class="settings-action-button is-primary" type="submit">保存设置</button>
-              </div>
-              <span class="quick-link-count">{{ favoriteDrafts.length }} 项</span>
-            </div>
-            <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p><p v-else-if="favoriteMessage" class="settings-message" role="status">{{ favoriteMessage }}</p>
-            <p class="quick-link-manager-note">跟踪项需要标题和完整的画廊地址（形如 <code>/g/123456/abcdef/</code>）。顺序决定首页「画廊跟踪」的排列，修改后需保存生效。</p>
-            <div class="quick-link-scroll">
-              <TransitionGroup name="quick-link" tag="div" class="quick-link-items">
-                <div v-for="(item, index) in favoriteDrafts" :key="item.dragId" class="quick-link-editor" :class="{ 'is-dragging': draggingQuickLink === item }" :data-index="index">
-                  <div class="quick-link-row">
-                    <button class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" title="按住拖动调整顺序" @pointerdown.prevent="startItemDrag($event, index)" @keydown.up.prevent="moveItem(index, index - 1)" @keydown.down.prevent="moveItem(index, index + 1)"><UiIcon name="list" :size="16" /></button>
-                    <input v-model="item.title" class="quick-link-name" type="text" :aria-label="`第 ${index + 1} 项标题`" :title="item.title" placeholder="标题" />
-                    <div class="quick-link-url"><input v-model="item.url" class="quick-link-address" type="text" :aria-label="`第 ${index + 1} 项地址`" :title="item.url" placeholder="https://e-hentai.org/g/123456/abcdef/" /></div>
-                    <button class="quick-link-delete" type="button" :aria-label="`删除第 ${index + 1} 项`" @click="favoriteDrafts.splice(index, 1)"><UiIcon name="x" :size="16" /></button>
+                  <p v-if="group.error" class="form-error" role="alert">{{ group.error }}</p>
+                  <p v-else-if="group.message" class="settings-message" role="status">{{ group.message }}</p>
+                  <p class="quick-link-manager-note">{{ group.note }}</p>
+                  <div class="quick-link-scroll">
+                    <div v-if="group.items.length" class="link-columns" aria-hidden="true">
+                      <span>{{ group.fieldLabel }}</span>
+                      <span>画廊地址</span>
+                    </div>
+                    <TransitionGroup name="quick-link" tag="div" class="quick-link-items">
+                      <div v-for="(item, index) in group.items" :key="item.dragId" class="quick-link-editor" :class="{'is-dragging': draggingQuickLink === item}" :data-index="index">
+                        <div class="quick-link-row">
+                          <button
+                            class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" title="按住拖动调整顺序"
+                            @pointerdown.prevent="startItemDrag($event, group.items, index)"
+                            @keydown.up.prevent="moveItem(group.items, index, index - 1)"
+                            @keydown.down.prevent="moveItem(group.items, index, index + 1)"
+                          ><UiIcon name="list" :size="16" /></button>
+                          <input v-model="item[group.nameKey]" class="quick-link-name" type="text" :aria-label="`第 ${index + 1} 项${group.fieldLabel}`" :title="item[group.nameKey]" :placeholder="group.fieldLabel" />
+                          <div class="quick-link-url">
+                            <span class="quick-link-base">{{ group.useSitePrefix ? sourceOrigin(preferences.useEx) : (/^https?:\/\/(?:e-hentai\.org|exhentai\.org)(?=\/|$)/i.exec(item.url)?.[0] || sourceOrigin(preferences.useEx)) }}</span>
+                            <input
+                              class="quick-link-address" type="text"
+                              :value="item.url.replace(/^https?:\/\/(?:e-hentai\.org|exhentai\.org)(?=\/|$)/i, '')"
+                              :aria-label="`第 ${index + 1} 项地址`" :title="item.url"
+                              :placeholder="group.useSitePrefix ? '/?f_search=example' : '/g/123456/abcdef/'"
+                              @input="item.url = group.useSitePrefix || /^https?:\/\//i.test($event.target.value) ? $event.target.value : (/^https?:\/\/(?:e-hentai\.org|exhentai\.org)(?=\/|$)/i.exec(item.url)?.[0] || sourceOrigin(preferences.useEx)) + $event.target.value"
+                            />
+                          </div>
+                          <button class="quick-link-delete" type="button" :aria-label="`删除第 ${index + 1} 项`" @click="group.items.splice(index, 1)"><UiIcon name="x" :size="16" /></button>
+                        </div>
+                      </div>
+                    </TransitionGroup>
+                    <p v-if="!group.items.length" class="quick-link-empty">{{ group.empty }}</p>
                   </div>
-
-                </div>
-              </TransitionGroup>
-              <p v-if="!favoriteDrafts.length" class="quick-link-empty">暂无跟踪项，可以添加画廊链接，或在搜索结果、画廊详情点收藏图标</p>
-            </div>
-          </form>
+                </form>
+              </div>
             </div>
           </div>
           <div class="settings-save-note"><UiIcon name="check" :size="15" /><span>偏好设置自动保存；Cookie、快捷导航、画廊跟踪与通知设置需单独保存。</span></div>

@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证目录续载、订阅筛选返回、连接引导、源站设置入口、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证目录续载、订阅筛选返回、连接引导、导航与链接设置、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -194,8 +194,13 @@ try {
   await page.getByLabel('画廊跟踪').getByRole('link', {name: 'Fixture 40'}).waitFor();
   // 画廊跟踪改由系统配置管理：删除后重新载入也不应再出现。
   await page.getByRole('button', {name: '系统配置', exact: true}).click();
-  await page.getByRole('button', {name: '画廊跟踪', exact: true}).click();
-  const favoriteManager = page.getByRole('form', {name: '画廊跟踪设置'});
+  const linkSettings = page.getByRole('dialog', {name: '系统配置'});
+  const linkMenu = linkSettings.getByRole('navigation', {name: '配置分类'});
+  await linkMenu.getByRole('button', {name: '导航与链接', exact: true}).click();
+  await linkSettings.getByRole('form', {name: '快捷导航设置'}).waitFor();
+  const favoriteManager = linkSettings.getByRole('form', {name: '画廊跟踪设置'});
+  await linkSettings.getByRole('navigation', {name: '导航与链接分组'}).getByRole('button', {name: '画廊跟踪'}).click();
+  assert.equal(await favoriteManager.getByRole('heading', {name: '画廊跟踪'}).evaluate(heading => document.activeElement === heading), true);
   await favoriteManager.getByRole('button', {name: '删除第 1 项'}).click();
   await favoriteManager.locator('.quick-link-toolbar').getByRole('button', {name: '保存设置'}).click();
   await favoriteManager.locator('.settings-message').getByText('跟踪已清空', {exact: true}).waitFor();
@@ -436,6 +441,17 @@ try {
   await links.getByLabel('第 1 项地址').fill('/?f_search=monitor+one');
   await links.locator('.quick-link-toolbar').getByRole('button', {name: '保存设置'}).click();
   await links.locator('.settings-message').getByText('快捷导航已保存', {exact: true}).waitFor();
+  await manualSettings.getByRole('searchbox', {name: '搜索设置项'}).fill('画廊跟踪');
+  await manualSettings.getByRole('button', {name: '画廊跟踪 · 导航与链接'}).click();
+  const tracking = manualSettings.getByRole('form', {name: '画廊跟踪设置'});
+  await tracking.getByRole('button', {name: '添加跟踪'}).click();
+  const firstTitle = tracking.getByLabel('第 1 项标题');
+  assert.equal(await firstTitle.evaluate(input => document.activeElement === input), true);
+  await firstTitle.fill('跟踪画廊');
+  await tracking.getByLabel('第 1 项地址').fill(galleryUrl(44));
+  await tracking.getByRole('button', {name: '保存设置'}).click();
+  await tracking.getByRole('status').getByText('已保存 1 个跟踪项').waitFor();
+  assert.equal(await links.getByLabel('第 1 项名称').inputValue(), '收藏的搜索');
   await manual.page.getByRole('button', {name: '关闭配置'}).click();
   await manualSettings.waitFor({state: 'hidden'});
   assert.deepEqual(manual.state.errors, []);
