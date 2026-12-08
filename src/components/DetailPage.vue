@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、目录分页、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -427,6 +427,7 @@ function saveSeamlessBrowse() {
 function jumpToComments() {
   catalogAutoPaused.value = true;
   cancelCatalogAppend();
+  commentsCollapsed.value = false;
   commentsSection.value?.querySelector('summary')?.focus({preventScroll: true});
   commentsSection.value?.scrollIntoView({block: 'start', behavior: 'instant'});
 }
@@ -674,7 +675,7 @@ onUnmounted(() => {
                 <button type="button" class="detail-title-action" @click="openGalleryDownload"><UiIcon name="download" :size="16"/>批量下载</button>
                 <button v-if="data.torrentUrl" type="button" class="detail-title-action" @click="torrentDialog.open(data)"><UiIcon name="download" :size="16"/>下载种子</button>
                 <span v-else class="detail-title-action" aria-disabled="true"><UiIcon name="download" :size="16"/>暂无种子</span>
-                <button type="button" class="primary-button immersive-entry detail-title-action" @click="immersiveOpen = true">
+                <button type="button" class="detail-title-action" @click="immersiveOpen = true">
                   <UiIcon name="book" :size="16"/>
                   {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} / ${data.totalImages} 页` : '沉浸式浏览' }}
                 </button>
@@ -741,7 +742,8 @@ onUnmounted(() => {
               </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label class="detail-seamless-toggle"><input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览</label></div>
             </div>
             <div v-if="data" class="detail-gallery-controls">
-              <nav class="detail-pages" aria-label="图片目录分页">
+              <nav class="detail-pages" aria-label="图片目录分页与评论">
+                <button type="button" @click="jumpToComments">查看评论</button>
                 <button type="button" :disabled="pageIndex === 0" @click="navigateGallery(pageIndex - 1)">上一页</button>
                 <template v-for="item in paginationItems" :key="item">
                   <button v-if="typeof item === 'number'" type="button" :aria-current="item === pageIndex + 1 ? 'page' : undefined" :aria-label="`第 ${item} 页`" @click="navigateGallery(item - 1)">{{ item }}</button>
@@ -749,7 +751,6 @@ onUnmounted(() => {
                 </template>
                 <button type="button" :disabled="pageIndex >= totalPages - 1" @click="navigateGallery(pageIndex + 1)">下一页</button>
               </nav>
-              <button v-if="seamlessBrowse && hasMoreCatalogImages" type="button" class="settings-action-button" @click="jumpToComments">查看评论</button>
               <div v-if="jumpOpen" id="gallery-page-jump" class="detail-page-jump">
                 <form @submit.prevent="submitPageJump">
                   <label class="sr-only" for="gallery-jump-page">跳转到第几页</label>

@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证目录续载、订阅筛选返回、连接引导、导航与链接设置、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证目录续载和评论跳转、订阅筛选返回、连接引导、导航与链接设置、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -888,6 +888,20 @@ try {
   await tiles.nth(0).getByRole('link').waitFor();
   assert.equal(await tiles.nth(0).locator('.detail-image-number').innerText(), '21');
   assert.equal(await tiles.count(), 20);
+  await directory.getByRole('button', {name: '下一页'}).click();
+  await tiles.nth(12).getByRole('link').waitFor();
+  assert.equal(await directory.getByRole('button', {name: '下一页'}).isDisabled(), true);
+  const comments = catalog.page.locator('.detail-comments');
+  const commentSummary = comments.locator('summary');
+  if (await comments.getAttribute('open') !== null) await commentSummary.click();
+  const commentsButton = directory.getByRole('button', {name: '查看评论'});
+  const previousPageButton = directory.getByRole('button', {name: '上一页'});
+  assert.ok((await commentsButton.boundingBox()).x < (await previousPageButton.boundingBox()).x);
+  await commentsButton.click();
+  assert.equal(await commentSummary.evaluate(element => element === document.activeElement), true);
+  await comments.locator('.detail-comment-empty').waitFor();
+  await previousPageButton.click();
+  await tiles.nth(19).getByRole('link').waitFor();
   await catalog.page.reload();
   assert.equal(await seamless.isChecked(), false);
   await seamless.check();
