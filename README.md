@@ -56,7 +56,7 @@ Gallery Lens 与 E-Hentai / ExHentai 官方无关，不托管图库内容。源�
 
 Cookie 保存在当前站点的 HttpOnly `eh_cookie` 中，前端不会直接读取或回显；服务端会使用它请求源站。**使用公共实例意味着信任实例运营者**，长期使用建议自行部署。不要把 Cookie 放进 Git、日志或问题反馈。
 
-<details>
+<details open>
 <summary>查看原有配置示意</summary>
 
 <img src="https://cdn.jsdelivr.net/gh/01Petard/imageURL@main/img/202609281017332.jpg" width="640" alt="Gallery Lens Cookie 配置示意">
@@ -69,7 +69,7 @@ Cookie 保存在当前站点的 HttpOnly `eh_cookie` 中，前端不会直接读
 
 在 **系统配置 → 搜索与结果 → 结果分页** 中设置每次搜索数量和自动续页。默认每页 25 条，滚到结果底部继续向下滚动时自动追加下一页。两项设置随系统配置导入和导出。
 
-<details>
+<details open>
 <summary>查看 Extended 设置位置</summary>
 
 <img src="https://cdn.jsdelivr.net/gh/01Petard/imageURL@main/img/202609290859512.png" width="500" alt="源站 Extended 展示模式设置">

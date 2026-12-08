@@ -5,8 +5,8 @@
     "format": "gallery-lens.configuration",
     "version": 1,
     "preferences": {
-      "searchPageSize": 50,
-      "searchColumns": 7,
+      "searchPageSize": 25,
+      "searchColumns": 8,
       "searchAutoLoad": true,
       "translateTags": true,
       "tagDetails": true,
@@ -16,14 +16,14 @@
       "updateHours": 24,
       "gallerySeamlessBrowse": true,
       "immersivePreload": true,
-      "immersivePreloadCount": 20,
-      "immersivePreloadBeforeCount": 10,
+      "immersivePreloadCount": 40,
+      "immersivePreloadBeforeCount": 5,
       "immersiveSaveProgress": false,
       "immersiveImageSnap": true,
       "loadingStyle": "progress",
-      "theme": "system",
-      "palette": "cotton-candy",
-      "ambientStrength": 45,
+      "theme": "immersive",
+      "palette": "graphite",
+      "ambientStrength": 40,
       "useEx": false,
       "privacyMode": false,
       "useLowFidelityPreview": true
@@ -110,24 +110,34 @@
         "sortOrder": 16
       },
       {
+        "label": "onei_deshou",
+        "url": "/?f_search=onei_deshou",
+        "sortOrder": 17
+      },
+      {
+        "label": "moriaaa",
+        "url": "/?f_search=moriaaa",
+        "sortOrder": 18
+      },
+      {
         "label": "上传者 bb2333",
         "url": "/uploader/bb2333",
-        "sortOrder": 17
+        "sortOrder": 19
       },
       {
         "label": "上传者demo1997",
         "url": "/uploader/demo1997",
-        "sortOrder": 18
+        "sortOrder": 20
       },
       {
         "label": "上传者JeffreyMa",
         "url": "/uploader/JeffreyMa",
-        "sortOrder": 19
+        "sortOrder": 21
       },
       {
         "label": "自定义",
         "url": "/?f_search=f:%22big+ass%24%22%3Bf:stockings%24%3Bf:%22big+breasts%24%22%3Bf:blowjob%24%3Bo:%22ai+generated%24%E2%80%9D&f_srdd=4&advsearch=1",
-        "sortOrder": 20
+        "sortOrder": 22
       }
     ],
     "gallery": {
@@ -142,7 +152,16 @@
   "personalData": {
     "format": "gallery-lens.personal-data",
     "version": 1,
-    "favorites": [],
+    "favorites": [
+      {
+        "url": "https://e-hentai.org/g/4376283/f55db623e3/",
+        "title": "[Patreon] ChocoPizza (66) [AI Generated]"
+      },
+      {
+        "url": "https://e-hentai.org/g/4375321/35b1f251af/",
+        "title": "[Haruto] イレイナ elaina bundle [AI Generated]"
+      }
+    ],
     "subscriptions": [
       {
         "url": "https://e-hentai.org/?f_search=AHY",
@@ -181,5 +200,5 @@
       }
     ]
   },
-  "exportedAt": "2026-12-02T11:13:36.921Z"
+  "exportedAt": "2026-12-08T06:49:06.728Z"
 }
