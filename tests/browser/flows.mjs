@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证目录续载和评论跳转、订阅筛选返回、连接引导、导航与链接设置、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -25,7 +25,10 @@ const results = (target, newResult) => {
     if (key === 'next' || key === 'last') next.searchParams.set('next', '25');
     return `<a id="u${key}" href="${next.href.replaceAll('&', '&amp;')}">${key}</a>`;
   });
-  const rows = ids.map(id => `<tr><td><img src="https://ehgt.org/cover/${id}.svg"></td><td><div class="gl3e"><div>6 pages</div></div><div class="gl4e"><a href="${galleryUrl(id, target.hostname)}"><span class="glink">Fixture ${id}</span></a></div></td></tr>`);
+  const rows = ids.map(id => {
+    const published = id < 99 ? '2026-06-15 08:42' : '2026-12-01 16:20';
+    return `<tr><td><img src="https://ehgt.org/cover/${id}.svg"></td><td><div class="gl3e"><div id="posted_${id}">${published}</div><div>6 pages</div></div><div class="gl4e"><a href="${galleryUrl(id, target.hostname)}"><span class="glink">Fixture ${id}</span></a></div></td></tr>`;
+  });
   return `<div class="searchtext"><p>Found 50 results</p></div><div class="searchnav">${(target.searchParams.has('next') ? nav.slice(0, 2) : nav.slice(2)).join('')}</div><table class="itg glte">${rows.join('')}</table>`;
 };
 const gallery = (target, total = 6) => {
@@ -42,6 +45,7 @@ async function fixture(options, {seen = true, configured = true} = {}) {
   state.pushes = [];
   state.pushStatus = 200;
   state.failedSearches = new Set();
+  state.heldSearches = new Map();
   state.catalogFailures = new Set();
   state.catalogTotal = 6;
   state.heldImagePages = new Map();
@@ -81,6 +85,7 @@ async function fixture(options, {seen = true, configured = true} = {}) {
       if (state.mode === 'auth') return json({code: 'EX_SESSION_REJECTED'}, 400);
       if (state.mode === 'cookie') return json({code: 'COOKIE_REQUIRED'}, 400);
       if (state.mode === 'offline') return json({status: 503, body: ''});
+      if (state.heldSearches.has(target.searchParams.get('f_search'))) await state.heldSearches.get(target.searchParams.get('f_search'));
       if (state.failedSearches.has(target.searchParams.get('f_search'))) return json({status: 503, body: ''});
       if (state.mode === 'format') return json({status: 200, body: '<p>Unexpected fixture</p>'});
       if (state.mode === 'empty') return json({status: 200, body: '<div class="ido"><div><p>No hits found</p></div></div>'});
@@ -616,7 +621,7 @@ try {
     }
   });
   await monitoring.page.goto(`${app}/inbox?view=unread`);
-  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && url.searchParams.get('view') === 'unseen');
+  await monitoring.page.waitForURL(`${app}/subscriptions`);
   await monitoring.page.goto(`${app}/?inbox=1`);
   await monitoring.page.waitForURL(`${app}/subscriptions`);
   assert.equal(await monitoring.page.getByRole('dialog').count(), 0);
@@ -645,14 +650,41 @@ try {
   await subscriptionInput.fill('https://exhentai.org/?f_search=monitor+two');
   await inbox.getByRole('button', {name: '添加订阅'}).click();
   await inbox.getByText('2 条启用').waitFor();
+  await inbox.getByRole('button', {name: '收起订阅表单'}).click();
+  const management = inbox.getByRole('region', {name: '管理订阅'});
+  assert.deepEqual(await management.locator('.inbox-list-heading span').allTextContents(), ['订阅名称', '最近更新', '最近检查', '操作']);
+  const managementBox = await management.boundingBox();
+  const feedBox = await inbox.getByRole('region', {name: '画廊更新'}).boundingBox();
+  assert.equal(managementBox.x, feedBox.x);
+  assert.equal(managementBox.width, feedBox.width);
+  assert.ok(managementBox.y > feedBox.y + feedBox.height);
+  assert.equal(await inbox.getByRole('link', {name: '管理订阅', exact: true}).count(), 0);
+  assert.equal(await inbox.getByRole('button', {name: '筛选', exact: true}).count(), 0);
+  assert.equal(await inbox.getByRole('button', {name: '通知设置', exact: true}).count(), 0);
+  assert.equal(await management.getByRole('searchbox').count(), 0);
+  const subscriptions = management.getByRole('listitem');
+  const subscription = subscriptions.filter({hasText: 'monitor two'});
+  const cancelSubscription = subscription.getByRole('button', {name: '取消订阅', exact: true});
+  const rowHeight = await subscription.evaluate(row => row.offsetHeight);
+  await cancelSubscription.click();
+  const confirmation = subscription.getByRole('dialog', {name: '取消订阅确认'});
+  await confirmation.getByText('取消订阅「monitor two」？', {exact: true}).waitFor();
+  assert.equal(await subscription.evaluate(row => row.offsetHeight), rowHeight);
+  const anchorBox = await cancelSubscription.boundingBox();
+  const popoverBox = await confirmation.boundingBox();
+  assert.ok(Math.abs(anchorBox.x + anchorBox.width - popoverBox.x - popoverBox.width) < 5);
+  await subscription.getByRole('button', {name: '保留订阅'}).click();
+  await subscription.getByRole('button', {name: '确认取消'}).waitFor({state: 'hidden'});
+  assert.equal(await subscriptions.count(), 2);
   const refreshBox = await refresh.boundingBox();
   const newBox = await openComposer.boundingBox();
   assert.equal(refreshBox.y, newBox.y);
   assert.equal(refreshBox.height, newBox.height);
   const subscriptionPageUrl = monitoring.page.url();
-  await inbox.getByRole('button', {name: '通知设置'}).click();
+  await monitoring.page.getByRole('button', {name: '系统配置', exact: true}).click();
   assert.equal(monitoring.page.url(), subscriptionPageUrl);
   const monitoringConfig = monitoring.page.getByRole('dialog', {name: '系统配置'});
+  await monitoringConfig.getByRole('button', {name: '订阅通知', exact: true}).click();
   const notifications = monitoringConfig.getByRole('region', {name: 'ntfy 浏览器通知'});
   await notifications.getByLabel('有新增时发送摘要').check();
   await notifications.getByLabel('ntfy.sh 主题').fill('synthetic-test');
@@ -667,26 +699,39 @@ try {
   await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
   await monitoringConfig.waitFor({state: 'hidden'});
   assert.equal(monitoring.page.url(), subscriptionPageUrl);
+  const heldFirstScan = Promise.withResolvers();
+  monitoring.state.heldSearches.set('monitor one', heldFirstScan.promise);
+  const scansStarted = Promise.all(['monitor one', 'monitor two'].map(name =>
+    monitoring.page.waitForRequest(request => request.url() === `${app}/fetch` &&
+      new URL(request.postDataJSON().url).searchParams.get('f_search') === name, {timeout: 5000})));
   await refresh.click();
+  try {
+    await scansStarted;
+  } finally {
+    monitoring.state.heldSearches.delete('monitor one');
+    heldFirstScan.resolve();
+  }
   const summary = monitoring.page.locator('body > .page-messages').getByText('2 条检查成功，0 条失败，新增 0 个画廊');
   await summary.waitFor();
+  assert.deepEqual(await management.getByRole('group', {name: '最近更新', exact: true}).locator('time').allTextContents(),
+    ['2026-06-15 08:42', '2026-06-15 08:42']);
   await summary.waitFor({state: 'hidden'});
   assert.equal(monitoring.state.pushes.length, 1);
   monitoring.state.newResult = 99;
   await refresh.click();
   await monitoring.page.getByText('新增摘要已发送').waitFor();
   const entry = inbox.locator('.inbox-entries li').filter({hasText: 'Fixture 99'});
-  await inbox.getByLabel('获取时间从').fill('2999-01-01');
-  await inbox.getByText('没有符合筛选条件的更新').waitFor();
-  await inbox.getByRole('button', {name: '清除筛选'}).click();
-  await entry.waitFor();
-  await inbox.getByLabel('标签', {exact: true}).fill('missing-tag');
-  await inbox.getByText('没有符合筛选条件的更新').waitFor();
-  await inbox.getByRole('button', {name: '清除筛选'}).click();
+  const cover = entry.locator('.item-image img');
+  await cover.scrollIntoViewIfNeeded();
+  await monitoring.page.waitForFunction(() => document.querySelector('.inbox-entries img')?.naturalWidth > 0);
+  assert.equal(await cover.getAttribute('src'), 'https://ehgt.org/cover/99.svg');
+  assert.deepEqual(await management.getByRole('group', {name: '最近更新', exact: true}).locator('time').allTextContents(),
+    ['2026-12-01 16:20', '2026-12-01 16:20']);
   assert.equal(await entry.count(), 1);
   assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
-  await entry.getByRole('button', {name: '稍后看', exact: true}).click();
-  await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: /^未查看/}).click();
+  const entryTitle = entry.getByRole('link', {name: 'Fixture 99', exact: true});
+  const unreadWeight = await entryTitle.evaluate(link => Number(getComputedStyle(link).fontWeight));
+  assert.equal(await inbox.getByRole('group', {name: '画廊筛选'}).count(), 0);
   await inbox.getByRole('link', {name: '查看最新画廊'}).click();
   await monitoring.page.getByRole('heading', {name: 'Fixture 99', exact: true}).waitFor();
   const galleryDetailUrl = monitoring.page.url();
@@ -703,11 +748,11 @@ try {
   await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
   assert.equal(monitoring.page.url(), singleImageUrl);
   await monitoring.page.getByRole('link', {name: '返回订阅中心', exact: true}).click();
-  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && url.searchParams.get('view') === 'unseen');
-  await inbox.getByText('暂无未查看的画廊').waitFor();
-  await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: '稍后看', exact: true}).click();
-  await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
-  const subscription = inbox.locator('.subscription-list li').filter({hasText: 'monitor two'});
+  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && !url.searchParams.has('view'));
+  await entryTitle.waitFor();
+  const readWeight = await entryTitle.evaluate(link => Number(getComputedStyle(link).fontWeight));
+  assert.ok(unreadWeight > readWeight);
+  await entry.getByRole('button', {name: '标为已查看'}).waitFor({state: 'hidden'});
   await subscription.getByRole('button', {name: '暂停订阅'}).click();
   await subscription.getByRole('button', {name: '恢复订阅'}).waitFor();
   const previousChecks = monitoring.state.requests.filter(url => url.searchParams.get('f_search') === 'monitor two').length;
@@ -739,22 +784,17 @@ try {
   assert.ok(monitoring.state.requests.slice(beforeRetry).every(url => url.searchParams.get('f_search') === 'monitor two'));
   await monitoring.page.reload();
   await monitoring.page.getByRole('link', {name: '订阅中心，1 个未查看'}).waitFor();
-  await inbox.getByRole('button', {name: 'monitor two', exact: true}).click();
-  await inbox.getByText('来源 · monitor two', {exact: true}).waitFor();
-  await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: /^全部/}).click();
-  assert.equal(await inbox.locator('.inbox-entries li').filter({hasText: 'Fixture 100'}).count(), 0);
-  await inbox.getByRole('button', {name: '查看全部来源'}).click();
-  await inbox.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: '稍后看', exact: true}).click();
-  await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
-  await inbox.getByRole('link', {name: '打开搜索：收藏的搜索', exact: true}).click();
+  await entryTitle.waitFor();
+  await inbox.getByRole('link', {name: '收藏的搜索', exact: true}).click();
+  await monitoring.page.waitForURL(url => url.pathname === '/' && new URL(url.searchParams.get('url')).searchParams.get('f_search') === 'monitor one');
   await monitoring.page.getByRole('link', {name: '返回订阅中心，1 个未查看'}).click();
-  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && url.searchParams.get('view') === 'later');
+  await monitoring.page.waitForURL(url => url.pathname === '/subscriptions' && !url.searchParams.has('view'));
   assert.deepEqual(monitoring.state.errors, []);
   await entry.getByRole('button', {name: '删除画廊更新'}).click();
   await entry.waitFor({state: 'detached'});
   await monitoring.page.locator('.page-messages').getByText('已删除画廊更新', {exact: true}).waitFor();
   await monitoring.page.locator('.page-messages').getByRole('button', {name: '撤销'}).click();
-  await entry.getByRole('button', {name: '移出稍后看'}).waitFor();
+  await entryTitle.waitFor();
   assert.equal(await entry.getByRole('button', {name: '标为已查看'}).count(), 0);
   await entry.getByRole('button', {name: '删除画廊更新'}).click();
   await entry.waitFor({state: 'detached'});
@@ -770,12 +810,11 @@ try {
   monitoring.state.failedSearches.clear();
   await refresh.click();
   await monitoring.page.getByText('2 条检查成功，0 条失败，新增 0 个画廊').waitFor();
-  await inbox.getByRole('button', {name: '全部', exact: true}).click();
   assert.equal(await inbox.locator('.inbox-entries li').count(), 0);
   assert.equal(await inbox.locator('.subscription-list li').count(), 2);
   await monitoring.context.close();
 
-  const filtered = await fixture({viewport: {width: 1280, height: 620}});
+  const filtered = await fixture({viewport: {width: 1280, height: 620}, reducedMotion: 'reduce'});
   const source = 'https://e-hentai.org/?f_search=fixture';
   const otherSource = 'https://e-hentai.org/?f_search=other';
   await filtered.context.addInitScript(({source, otherSource}) => {
@@ -790,7 +829,6 @@ try {
     for (const [id, patch] of [
       [240, {tags: ['portrait']}],
       [241, {sources: [otherSource]}],
-      [242, {later: false}],
       [243, {receivedAt: Date.UTC(2025, 5, 1)}],
     ]) {
       entries.push({id: `/g/${id}/abc/`, title: `Fixture ${id}`,
@@ -801,35 +839,39 @@ try {
       .map(item => ({...item, known: [], checkedAt: null, paused: false}));
     localStorage.setItem(key, JSON.stringify({version: 1, entries, subscriptions}));
   }, {source, otherSource});
-  await filtered.page.goto(`${app}/subscriptions`);
-  await filtered.page.getByRole('button', {name: '风景', exact: true}).click();
-  const laterTab = filtered.page.getByRole('group', {name: '画廊筛选'}).getByRole('button', {name: '稍后看', exact: true});
-  await laterTab.click();
-  await filtered.page.getByLabel('获取时间从').fill('2026-01-01');
-  await filtered.page.getByLabel('标签', {exact: true}).fill('Landscape');
+  await filtered.page.goto(`${app}/subscriptions?view=later&date=2999-01-01&tag=missing-tag`);
+  await filtered.page.waitForURL(`${app}/subscriptions`);
+  await filtered.page.getByRole('link', {name: 'Fixture 241', exact: true}).waitFor();
+  await filtered.page.goto(`${app}/subscriptions?source=${encodeURIComponent(source)}`);
+  await filtered.page.getByRole('link', {name: 'Fixture 241', exact: true}).waitFor({state: 'hidden'});
+  await filtered.page.getByRole('link', {name: 'Fixture 243', exact: true}).waitFor();
   const latest = filtered.page.getByRole('link', {name: '查看最新画廊'});
-  assert.equal(new URL(await latest.getAttribute('href'), app).searchParams.get('url'), galleryUrl(229));
-  await filtered.page.getByLabel('标签', {exact: true}).fill('no match');
-  await latest.waitFor({state: 'detached'});
-  await filtered.page.getByLabel('标签', {exact: true}).fill('Landscape');
+  assert.equal(new URL(await latest.getAttribute('href'), app).searchParams.get('url'), galleryUrl(240));
   const older = filtered.page.getByRole('link', {name: 'Fixture 210', exact: true});
+  await older.locator('xpath=ancestor::li').getByText('无封面').waitFor();
+  const subscriptionBounds = await filtered.page.getByRole('main').boundingBox();
   await older.evaluate(link => link.scrollIntoView({block: 'center'}));
   const scroll = await filtered.page.evaluate(() => Math.round(scrollY));
   assert.ok(scroll > 500);
   await older.click();
   await filtered.page.getByRole('heading', {name: 'Fixture 210', exact: true}).waitFor();
+  const detailBounds = await filtered.page.getByRole('main').boundingBox();
+  assert.equal(detailBounds.x, subscriptionBounds.x);
+  assert.equal(detailBounds.width, subscriptionBounds.width);
   await filtered.page.locator('.detail-image-link').first().click();
   await filtered.page.waitForURL(url => url.pathname === '/image');
   await filtered.page.getByRole('link', {name: /返回订阅中心/}).click();
-  await filtered.page.waitForURL(url => url.pathname === '/subscriptions');
-  assert.equal(await filtered.page.getByLabel('标签', {exact: true}).inputValue(), 'Landscape');
-  assert.equal(await filtered.page.getByLabel('获取时间从').inputValue(), '2026-01-01');
-  assert.equal(await laterTab.getAttribute('aria-pressed'), 'true');
+  await filtered.page.waitForURL(url => url.pathname === '/subscriptions' && url.searchParams.get('source') === source);
   await filtered.page.getByText('来源 · 风景', {exact: true}).waitFor();
   await filtered.page.waitForFunction(y => Math.abs(scrollY - y) < 4, scroll);
+  await filtered.page.goto(app);
+  await filtered.page.getByRole('heading', {name: '探索你感兴趣的图库'}).waitFor();
+  const homeBounds = await filtered.page.getByRole('main').boundingBox();
+  assert.equal(homeBounds.x, subscriptionBounds.x);
+  assert.equal(homeBounds.width, subscriptionBounds.width);
   assert.deepEqual(filtered.state.errors, []);
   await filtered.context.close();
-  console.log('PASS subscription latest respects all filters and return restores scroll after single image');
+  console.log('PASS subscription source selection, legacy filter URLs and return scroll after single image');
   const mobileInbox = await fixture({viewport: {width: 360, height: 780}, isMobile: true, hasTouch: true, colorScheme: 'dark'});
   for (const path of ['/debug', '/gallery?url=' + encodeURIComponent(galleryUrl(1))]) {
     await mobileInbox.page.goto(app + path);
@@ -843,6 +885,26 @@ try {
   }
   await mobileInbox.page.getByRole('link', {name: '订阅中心', exact: true}).click();
   await mobileInbox.page.getByRole('heading', {name: '订阅中心', exact: true}).waitFor();
+  await mobileInbox.page.evaluate(() => {
+    const subscriptions = Array.from({length: 11}, (_, index) => ({
+      url: `https://e-hentai.org/?f_search=mobile+${index}`,
+      label: index === 0 ? '用于验证窄屏换行与操作对齐的订阅名称'.repeat(3) : `移动端测试 ${index + 1}`,
+      checkedAt: Date.UTC(2026, 11, 9, 8, 29),
+      limited: index === 0,
+      paused: false,
+      known: [],
+    }));
+    localStorage.setItem('gallery-lens.subscription-inbox', JSON.stringify({version: 1, entries: [], subscriptions}));
+  });
+  await mobileInbox.page.reload();
+  const mobileManagement = mobileInbox.page.getByRole('region', {name: '管理订阅'});
+  await mobileManagement.getByText('11 条启用').waitFor();
+  assert.equal(await mobileManagement.getByText(/e-hentai\.org/).count(), 1);
+  const mobileSubscriptions = mobileManagement.locator('.subscription-list li');
+  assert.equal(await mobileSubscriptions.count(), 11);
+  const mobileLastSubscription = mobileSubscriptions.filter({hasText: '移动端测试 11'});
+  await mobileLastSubscription.getByRole('button', {name: '暂停订阅'}).click();
+  await mobileLastSubscription.getByRole('button', {name: '恢复订阅'}).waitFor();
   const dimensions = await mobileInbox.page.evaluate(() => ({
     width: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,
@@ -853,7 +915,7 @@ try {
   assert.ok(dimensions.managementTop > dimensions.feedBottom);
   assert.deepEqual(mobileInbox.state.errors, []);
   await mobileInbox.context.close();
-  console.log('PASS subscriptions, legacy URLs, keyboard import, in-place settings, unseen return, ntfy and mobile layout');
+  console.log('PASS subscription timestamps, covers, read weights, legacy URLs, manual deletion, ntfy and mobile layout');
 
   const catalog = await fixture({viewport: {width: 1280, height: 500}});
   catalog.state.catalogTotal = 53;

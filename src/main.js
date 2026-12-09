@@ -28,7 +28,7 @@ const url = new URL(window.location.href);
 const legacySubscription = url.pathname === '/inbox' || (url.pathname === '/' && url.searchParams.get('inbox') === '1');
 const pages = {'/gallery': DetailPage, '/image': DetailPage, [subscriptionsPath]: SubscriptionInbox};
 const page = pages[legacySubscription ? subscriptionsPath : url.pathname] ?? App;
-if (legacySubscription) history.replaceState(history.state, '', subscriptionsHref(url.searchParams.get('view')) + url.hash);
+if (legacySubscription) history.replaceState(history.state, '', subscriptionsHref() + url.hash);
 if (page !== App) mountSettingsOverlay();
 startImageReveal();
 try {

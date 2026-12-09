@@ -2050,17 +2050,6 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     .settings-trigger { min-height: 34px; padding: var(--space-2) var(--space-2); gap: var(--space-2); font-size: var(--fs-caption); }
 }
 
-.app-shell > main {
-    width: calc(100% - var(--page-gutter) * 2);
-    padding-inline: 0
-}
-
-@media (max-width: 560px) {
-    .app-shell > main {
-        width: calc(100% - var(--space-5))
-    }
-}
-
 /* The three result modes share the same data, with density set by the selected view. */
 .results-heading h2 {
     font-size: var(--fs-section);
@@ -2884,9 +2873,6 @@ dialog.settings-dialog:not([open]) {
 }
 .settings-debug-entry, .quick-link-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-body .subscription-inbox { width: calc(100% - var(--page-gutter) * 2); }
-body .inbox-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-7); align-items: start; margin-top: var(--space-6); }
-body .inbox-entries li.inbox-unread { border-inline-start: 3px solid var(--semantic-new); background: var(--paper-0); }
 body .subscription-list li { border-bottom: 1px solid var(--border); }
 body .page-messages .page-message { min-height: 44px; border-left: 3px solid var(--semantic-info); border-radius: var(--radius-3); font-family: var(--font-sans); font-size: var(--fs-body); animation: gallery-message-in var(--dur-2) var(--ease-out) both; }
 body .page-messages .page-message.success { border-left-color: var(--semantic-success); }
@@ -2918,9 +2904,6 @@ body .page-messages .page-message-action { border-radius: var(--radius-1); }
     .results-heading:has(.results-subscribe) > .view-switch { grid-column: 2; grid-row: 1; }
     .results-heading > .pagination,
     .results-heading:has(.results-subscribe) > .pagination { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
-    body .inbox-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
-    body .inbox-management { order: 2; padding: 0; border: 0; }
-    body .inbox-feed { order: 1; min-width: 0; }
 }
 
 @media (max-width: 400px) {

@@ -7,7 +7,7 @@
 - `GalleryCompare.vue` 读取两个画廊的详情，并并排比较标签。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示打包进度。
 - `ImmersiveReader.vue` 先显示目录缩略图，再加载低保真图。提供翻页、预载和进度。
-- `InboxNavLink.vue` 提供订阅中心入口、未查看画廊计数与筛选位置返回。
+- `InboxNavLink.vue` 提供订阅中心入口和未查看计数，返回时恢复来源与滚动位置。
 - `LoadingIndicator.vue` 渲染加载动画。
 - `NtfySettings.vue` 在系统配置保存主题和凭据，并发送测试通知。
 - `OnboardingTour.vue` 展示五步引导的欢迎卡和蒙版，第一步可进入连接配置。
@@ -15,7 +15,7 @@
 - `SearchSkeleton.vue` 按搜索结果布局渲染加载占位。
 - `SettingsSelect.vue` 提供系统配置和订阅中心的下拉选择，支持字符串、布尔值和数值。
 - `SiteHeader.vue` 固定全站导航项的顺序，并置灰当前页面无跳转地址的入口。
-- `SubscriptionInbox.vue` 在独立页面管理订阅和筛选更新，并恢复详情返回位置。
+- `SubscriptionInbox.vue` 并行刷新订阅，展示带封面的更新和最新发布时间，并提供搜索跳转与浮层取消确认。
 - `TorrentDialog.vue` 查询并展示画廊种子。
 - `UiIcon.vue` 提供界面图标。
 

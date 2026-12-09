@@ -16,11 +16,16 @@
 
 /* ---------- 1. 全局基底 ---------- */
 
-.app-shell main,
-.detail-main,
-.subscription-inbox {
+.detail-main {
     width: min(var(--page-max), calc(100% - var(--page-gutter) * 2));
     margin-inline: auto;
+}
+
+.app-shell > main,
+.gallery-page .detail-main {
+    width: calc(100% - var(--space-3) * 2);
+    margin-inline: auto;
+    padding-inline: 0;
 }
 
 /* 首屏贴着顶栏起排：顶部只留极窄呼吸，底部保留收尾余量。 */
@@ -128,9 +133,7 @@
 /* ---------- 3. 按钮与控件 ---------- */
 
 .primary-button,
-.settings-action-button,
-.inbox-intro-actions .primary-button,
-.inbox-intro-actions .settings-action-button {
+.settings-action-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -159,8 +162,7 @@
 }
 
 .primary-button:hover:not(:disabled),
-.settings-action-button:hover:not(:disabled),
-.inbox-intro-actions .settings-action-button:hover:not(:disabled) {
+.settings-action-button:hover:not(:disabled) {
     border-color: var(--ink-700);
     background: var(--paper-1);
     color: var(--ink-900);
@@ -1586,10 +1588,6 @@ dialog.settings-dialog::backdrop {
 
 /* ---------- 10. 订阅中心 ---------- */
 
-.subscription-inbox {
-    padding: var(--space-6) 0 var(--space-8);
-}
-
 .inbox-intro {
     padding-bottom: var(--space-4);
     border-bottom: 1px solid var(--border);
@@ -1604,66 +1602,6 @@ dialog.settings-dialog::backdrop {
     gap: var(--space-6);
 }
 
-.inbox-feed-heading h2,
-.inbox-management-heading h2 {
-    font-size: var(--fs-body);
-}
-
-.inbox-management-heading h2 {
-    font-size: var(--fs-body);
-}
-
-.inbox-filters {
-    gap: var(--space-4);
-}
-
-.inbox-filters button {
-    height: var(--control-md);
-    min-height: var(--control-md);
-    padding: 0;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    background: transparent;
-    color: var(--ink-500);
-    font-family: var(--font-sans);
-    font-size: var(--fs-caption);
-    font-weight: var(--weight-regular);
-}
-
-.inbox-filters button[aria-pressed="true"] {
-    border-bottom-color: var(--accent-ink);
-    color: var(--ink-900);
-    font-weight: var(--weight-semibold);
-}
-
-.inbox-filters span {
-    padding: 0 var(--space-1);
-    border: 1px solid var(--border);
-    border-radius: 0;
-    background: transparent;
-    font-size: var(--fs-caption);
-}
-
-.inbox-entries li {
-    padding: var(--space-3) var(--space-3);
-    border-bottom: 1px solid var(--border);
-    border-inline-start: 0;
-    background: transparent;
-}
-
-.inbox-entries li.inbox-unread {
-    border-inline-start: 2px solid var(--ink-900);
-    background: var(--paper-1);
-}
-
-.inbox-entry-title {
-    font-family: var(--font-sans);
-    font-size: var(--fs-title);
-    font-weight: var(--weight-semibold);
-    color: var(--ink-900);
-}
-
 .inbox-entry-meta time,
 .inbox-entry-text small,
 .subscription-list small,
@@ -1671,15 +1609,6 @@ dialog.settings-dialog::backdrop {
     font-variant-numeric: tabular-nums;
     font-size: var(--fs-caption);
     color: var(--ink-500);
-}
-
-.inbox-entry-new {
-    padding: 0 var(--space-1);
-    border: 1px solid var(--ink-900);
-    border-radius: 0;
-    color: var(--ink-900);
-    font-size: var(--fs-caption);
-    font-weight: var(--weight-regular);
 }
 
 .inbox-text-button {
@@ -1714,7 +1643,7 @@ dialog.settings-dialog::backdrop {
     background: var(--paper-1);
 }
 
-.inbox-composer h3 {
+.inbox-composer h2 {
     font-family: var(--font-sans);
     font-size: var(--fs-body);
     font-weight: var(--weight-semibold);
@@ -1765,63 +1694,11 @@ dialog.settings-dialog::backdrop {
     font-size: var(--fs-body);
 }
 
-.inbox-management {
-    padding-inline-start: var(--space-5);
-    border-inline-start: 1px solid var(--border);
-}
-
-.inbox-management-heading {
-    padding: var(--space-1) 0 var(--space-3);
-    border-bottom: 1px solid var(--border);
-}
-
-.subscription-list li {
-    padding: var(--space-3) 0;
-    border-bottom: 1px solid var(--border);
-}
-
 .subscription-list .inbox-source-title {
     font-family: var(--font-sans);
     font-size: var(--fs-body);
     font-weight: var(--weight-semibold);
     color: var(--ink-900);
-}
-
-.inbox-source-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: var(--radius-round);
-    background: var(--ink-900);
-}
-
-.inbox-source-dot.is-paused {
-    background: var(--paper-3);
-    box-shadow: inset 0 0 0 1px var(--border);
-}
-
-.inbox-empty {
-    padding: var(--space-7) var(--space-3);
-    border-bottom: 1px solid var(--border);
-}
-
-.inbox-empty-icon {
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--border);
-    border-radius: 0;
-    background: transparent;
-    color: var(--ink-500);
-}
-
-.inbox-empty h3 {
-    font-family: var(--font-sans);
-    font-size: var(--fs-body);
-    font-weight: var(--weight-semibold);
-}
-
-.inbox-empty p {
-    font-size: var(--fs-caption);
-    color: var(--ink-500);
 }
 
 .inbox-baseline,
@@ -1830,8 +1707,7 @@ dialog.settings-dialog::backdrop {
     color: var(--ink-500);
 }
 
-.inbox-latest,
-.inbox-notification-link {
+.inbox-latest {
     font-family: var(--font-sans);
     font-size: var(--fs-caption);
     font-weight: var(--weight-medium);
@@ -1903,9 +1779,7 @@ dialog.settings-dialog::backdrop {
 /* ---------- 14. 响应式 ---------- */
 
 @media (max-width: 1080px) {
-    .app-shell main,
-    .detail-main,
-    .subscription-inbox {
+    .detail-main {
         width: calc(100% - 48px);
     }
 
@@ -1945,9 +1819,7 @@ dialog.settings-dialog::backdrop {
         min-width: 0;
     }
 
-    .app-shell main,
-    .detail-main,
-    .subscription-inbox {
+    .detail-main {
         width: calc(100% - 32px);
     }
 
@@ -2006,24 +1878,6 @@ dialog.settings-dialog::backdrop {
 
     .detail-catalog {
         padding: var(--space-3);
-    }
-
-    .inbox-layout {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-5);
-    }
-
-    .inbox-management {
-        order: 2;
-        padding-inline-start: 0;
-        border-inline-start: 0;
-        border-top: 1px solid var(--border);
-        padding-top: var(--space-4);
-    }
-
-    .inbox-feed {
-        order: 1;
-        min-width: 0;
     }
 
     .inbox-entries li {

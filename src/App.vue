@@ -1644,7 +1644,7 @@ onUnmounted(() => {
         </div>
         <div class="quick-search-list">
           <a v-for="item in visibleFavorites" :key="item.url" class="favorite-link" :href="localGalleryUrl(item.url)" :title="item.title"><span class="favorite-title">{{ item.title }}</span><UiIcon name="arrow-right" :size="12" /></a>
-          <a v-if="currentSubscription && subscribedSource" class="favorite-link" :href="subscriptionsHref('all', subscribedSource)"><UiIcon name="bell" :size="13" /> 查看订阅</a>
+          <a v-if="currentSubscription && subscribedSource" class="favorite-link" :href="subscriptionsHref(subscribedSource)"><UiIcon name="bell" :size="13" /> 查看订阅</a>
           <button v-else type="button" class="quick-search-save quick-search-subscribe" :disabled="!currentSubscription || subscribing" @click="subscribeCurrentSearch"><UiIcon name="plus" :size="13" /> 订阅搜索链接</button>
           <span v-if="!visibleFavorites.length" class="favorite-empty">{{ favorites.length ? `当前站点没有跟踪项，另有 ${favorites.length} 个跟踪项在另一个站点` : '还没有跟踪的画廊，在搜索结果或画廊详情点收藏图标即可加入' }}</span>
         </div>
@@ -2009,7 +2009,7 @@ onUnmounted(() => {
                 <div class="settings-preference-group">
                   <h4>订阅规则</h4>
                   <p class="settings-detail-note">订阅的画廊地址、检查频率与新增记录都在订阅中心管理，这里只负责推送方式。</p>
-                  <a class="settings-action-button" :href="subscriptionsHref('all')">打开订阅中心<UiIcon name="arrow-right" :size="14" /></a>
+                  <a class="settings-action-button" :href="subscriptionsHref()">打开订阅中心<UiIcon name="arrow-right" :size="14" /></a>
                 </div>
               </section>
               <div v-show="settingsCategory === 'links'" class="settings-category">

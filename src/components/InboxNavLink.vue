@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 读取本机订阅状态与当前页面的返回语义。
-  [OUTPUT]: 提供未查看计数，以及保留筛选与滚动位置的订阅返回链接。
+  [OUTPUT]: 提供未查看计数，以及保留订阅来源与滚动位置的返回链接。
   [POS]: 首页、详情和订阅中心共用的入口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -16,9 +16,7 @@ const params = new URLSearchParams(location.search);
 const href = computed(() => {
   if (!props.back) return subscriptionsHref();
   const context = subscriptionContext(params);
-  return subscriptionsHref(context.get('subscriptionView'), context.get('subscriptionSource'), {
-    date: context.get('subscriptionDate'), tag: context.get('subscriptionTag'), scroll: context.get('subscriptionScroll'),
-  });
+  return subscriptionsHref(context.get('subscriptionSource'), {scroll: context.get('subscriptionScroll')});
 });
 const label = computed(() => props.back ? '返回订阅中心' : '订阅中心');
 

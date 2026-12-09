@@ -1,5 +1,5 @@
 // [INPUT]: 接收源站结果链接和搜索响应。
-// [OUTPUT]: 验证订阅、管理更新记录并生成订阅筛选的返回地址。
+// [OUTPUT]: 验证订阅，保留封面摘要及最新发布时间，并生成返回地址。
 // [POS]: 浏览器本机订阅的数据层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -52,26 +52,16 @@ export function updateSubscriptionInbox(update) {
   return navigator.locks?.request(inboxKey, save) ?? Promise.resolve().then(save);
 }
 
-export function subscriptionView(value) {
-  if (value === 'unseen' || value === 'unread') return 'unseen';
-  return value === 'later' ? 'later' : 'all';
-}
-
-export function subscriptionsHref(value, source, {date, tag, scroll} = {}) {
+export function subscriptionsHref(source, {scroll} = {}) {
   const params = new URLSearchParams();
-  const view = subscriptionView(value);
-  if (view !== 'all') params.set('view', view);
   if (source) params.set('source', source);
-  if (date) params.set('date', date);
-  if (tag) params.set('tag', tag);
   if (scroll > 0) params.set('scroll', String(scroll));
   return subscriptionsPath + (params.size ? `?${params}` : '');
 }
 
 export function subscriptionContext(params) {
   const context = new URLSearchParams({from: 'subscriptions'});
-  context.set('subscriptionView', subscriptionView(params.get('subscriptionView') ?? params.get('inboxView')));
-  for (const key of ['subscriptionSource', 'subscriptionDate', 'subscriptionTag', 'subscriptionScroll']) {
+  for (const key of ['subscriptionSource', 'subscriptionScroll']) {
     if (params.has(key)) context.set(key, params.get(key));
   }
   return context;
@@ -96,6 +86,7 @@ export async function scanSubscription(url, requestPage, limit = monitorPageLimi
   const galleries = new Map();
   const criteria = subscriptionUrl(url);
   let next = criteria || url;
+  let latestPublished = '';
   while (next && visited.size < limit) {
     if (visited.has(next)) throw new Error('源站返回了重复的分页地址');
     visited.add(next);
@@ -103,16 +94,25 @@ export async function scanSubscription(url, requestPage, limit = monitorPageLimi
     for (const item of page.items) {
       const source = libraryGalleryUrl(item.url);
       if (!source) continue;
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(item.published) && item.published > latestPublished) {
+        latestPublished = item.published;
+      }
       const path = new URL(source).pathname;
       if (!galleries.has(path)) {
         const tags = (item.tagGroups || []).flatMap(group => group.values.map(tag => tag.original).filter(Boolean));
-        galleries.set(path, {...(tags.length ? {tags} : {}), id: path, title: item.title, url: source});
+        galleries.set(path, {
+          id: path, title: item.title, url: source,
+          ...(tags.length ? {tags} : {}),
+          ...(item.image ? {image: item.image} : {}),
+          ...(item.category ? {category: item.category} : {}),
+          ...(item.pages ? {pages: item.pages} : {}),
+        });
       }
     }
     next = page.pages.next;
     if (next && subscriptionUrl(next) !== criteria) throw new Error('源站分页地址改变了订阅条件');
   }
-  return {galleries: [...galleries.values()], limited: Boolean(next)};
+  return {galleries: [...galleries.values()], limited: Boolean(next), latestPublished};
 }
 
 export function removeSubscriptionEntries(inbox, id = null) {
@@ -146,14 +146,14 @@ export function applySubscriptionScans(inbox, scans, now) {
       if (current && !current.sources.includes(subscription.url)) {
         entries.set(item.id, {...current, sources: [...current.sources, subscription.url]});
       } else if (!current && subscription.checkedAt !== null) {
-        entries.set(item.id, {...item, sources: [subscription.url], receivedAt: now, read: false, later: false});
+        entries.set(item.id, {...item, sources: [subscription.url], receivedAt: now, read: false});
         added++;
       }
       known.add(item.id);
     }
-    return {...subscription, checkedAt: now, known: [...known], limited: scan.limited};
+    return {...subscription, checkedAt: now, known: [...known], limited: scan.limited, latestPublished: scan.latestPublished};
   });
-  // 扫描顺序和基准状态不应影响已有更新的命中来源。
+  // 已记录的画廊也可在有命中的刷新中补齐来源、标签和封面摘要。
   for (const subscription of subscriptions) {
     const scan = scans.get(subscription.url);
     if (!scan || subscription.paused) continue;
@@ -162,7 +162,12 @@ export function applySubscriptionScans(inbox, scans, now) {
       if (current) {
         const sources = current.sources.includes(subscription.url) ? current.sources : [...current.sources, subscription.url];
         const tags = item.tags?.length ? [...new Set([...(current.tags || []), ...item.tags])] : current.tags;
-        entries.set(item.id, {...current, sources, ...(tags ? {tags} : {})});
+        entries.set(item.id, {
+          ...current, sources, ...(tags ? {tags} : {}),
+          ...(!current.image && item.image ? {image: item.image} : {}),
+          ...(!current.category && item.category ? {category: item.category} : {}),
+          ...(!current.pages && item.pages ? {pages: item.pages} : {}),
+        });
       }
     }
   }

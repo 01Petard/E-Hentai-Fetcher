@@ -18,7 +18,7 @@
 - `searchState.test.js` 验证并发搜索、续页及错误状态。
 - `sessionCookies.test.js` 验证源站会话隔离与更新。
 - `sourceSite.test.js` 验证站点切换和代理地址规则。
-- `subscriptionInbox.test.js` 验证订阅链接、刷新基准、去重、暂停及 ntfy 请求。
+- `subscriptionInbox.test.js` 验证订阅链接、刷新基准、封面补齐、去重、暂停及 ntfy 请求。
 - `theme.test.js` 验证主题和色板同步。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -7,6 +7,6 @@
 - `settingsOverlay.js` 按需加载系统配置，在当前页面打开配置浮层。
 - `components/` 提供图库阅读与配置控件。
 - `lib/` 提供搜索聚合、配置持久化和源站解析。
-- `styles/` 提供页面、隐私和主题样式。主题入口统一页面、浮层和调试台的宋体标题、无衬线正文、字阶与文字语义色，并提供液态材质配色。
+- `styles/` 提供页面、隐私和主题样式。系统样式统一首页、详情和订阅中心的正文边距。主题入口统一字阶与文字语义色，并提供液态材质配色。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

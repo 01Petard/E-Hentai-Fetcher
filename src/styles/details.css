@@ -1941,7 +1941,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gallery-gutter);
-    width: calc(100% - var(--gallery-gutter) * 2);
     max-width: none;
     padding: var(--gallery-gutter) 0
 }

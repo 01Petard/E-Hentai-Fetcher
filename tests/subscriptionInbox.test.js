@@ -1,5 +1,5 @@
 // [INPUT]: 使用合成查询链接、分页响应与 ntfy HTTP 响应。
-// [OUTPUT]: 验证订阅基准、去重、清理、暂停和通知请求。
+// [OUTPUT]: 验证订阅基准、封面补齐、去重、清理、暂停和通知请求。
 // [POS]: 本机订阅数据层回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -29,11 +29,17 @@ test('scans follow matching result pages and report the bounded window', async (
   const calls = [];
   const scanned = await scanSubscription(first, async url => {
     calls.push(url);
-    return url === first ? {items: [gallery(1)], pages: {next: page2}} : {items: [gallery(1), gallery(2)], pages: {next: page3}};
+    return url === first
+      ? {items: [{...gallery(1), published: '2026-12-03 09:45'}], pages: {next: page2}}
+      : {items: [gallery(1), {...gallery(2), published: '2026-12-05 07:30'}], pages: {next: page3}};
   }, 2);
   assert.deepEqual(calls, [first, page2]);
   assert.deepEqual(scanned.galleries, [gallery(1), gallery(2)]);
   assert.equal(scanned.limited, true);
+  assert.equal(scanned.latestPublished, '2026-12-05 07:30');
+  const seeded = applySubscriptionScans(addSubscriptions(empty(), [first]), new Map([[first, scanned]]), 10);
+  assert.equal(seeded.added, 0);
+  assert.equal(seeded.inbox.subscriptions[0].latestPublished, scanned.latestPublished);
   await assert.rejects(scanSubscription(first, async () => ({items: [], pages: {next: `${second}?next=1`}})), /改变了订阅条件/);
   await assert.rejects(scanSubscription(first, async () => ({items: [], pages: {next: first}})), /重复/);
 });
@@ -101,7 +107,25 @@ test('扫描顺序与既有基准不影响更新的多订阅来源', () => {
   assert.deepEqual(new Set(result.inbox.entries[0].sources), new Set([first, second]));
 });
 
- test('扫描保留搜索结果提供的标签', async () => {
-  const result = await scanSubscription(first, async () => ({items: [{...gallery(8), tagGroups: [{values: [{original: 'landscape'}]}]}], pages: {next: null}}));
+test('扫描保留标签和封面摘要，旧更新在再次命中时补齐封面', async () => {
+  const image = 'https://ehgt.org/cover/8.jpg';
+  const result = await scanSubscription(first, async () => ({
+    items: [{...gallery(8), image, category: 'Manga', pages: '6 pages', tagGroups: [{values: [{original: 'landscape'}]}]}],
+    pages: {next: null},
+  }));
   assert.deepEqual(result.galleries[0].tags, ['landscape']);
+  assert.equal(result.galleries[0].image, image);
+  assert.equal(result.galleries[0].category, 'Manga');
+  assert.equal(result.galleries[0].pages, '6 pages');
+  const seeded = applySubscriptionScans(addSubscriptions(empty(), [first]), new Map([[first, batch()]]), 10).inbox;
+  const scans = new Map([[first, result]]);
+  assert.equal(applySubscriptionScans(seeded, scans, 20).inbox.entries[0].image, image);
+  const old = applySubscriptionScans(seeded, new Map([[first, batch(gallery(8))]]), 20).inbox;
+  old.entries[0].read = true;
+  const refreshed = applySubscriptionScans(old, scans, 30);
+  assert.equal(refreshed.added, 0);
+  assert.equal(refreshed.inbox.entries[0].receivedAt, 20);
+  assert.equal(refreshed.inbox.entries[0].read, true);
+  assert.equal(refreshed.inbox.entries[0].image, image);
+  assert.equal(applySubscriptionScans(refreshed.inbox, new Map([[first, batch(gallery(8))]]), 40).inbox.entries[0].image, image);
 });
