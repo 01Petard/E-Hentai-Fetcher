@@ -139,7 +139,8 @@ a {
 }
 
 .site-footer a:hover {
-    color: var(--text-warm, #ce7558)
+    color: var(--text-warm, #ce7558);
+    text-decoration: underline;
 }
 
 .settings-trigger {
@@ -1282,20 +1283,6 @@ main {
 
 .site-footer a {
     gap: var(--space-1);
-}
-
-.footer-links {
-    display: inline-flex;
-    align-items: center;
-}
-
-.footer-links a {
-    min-height: 44px;
-}
-
-@media (max-width: 560px) {
-    .site-footer { gap: var(--space-2); }
-    .site-footer > span { max-width: 145px; line-height: var(--lh-body); }
 }
 
 .settings-dialog {

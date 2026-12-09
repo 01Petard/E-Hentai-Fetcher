@@ -431,8 +431,11 @@ try {
   await manual.page.getByText('已到最后一页', {exact: true}).waitFor();
   assert.equal(await manual.page.locator('.gallery-item').count(), 50);
   assert.equal(await loadMore.count(), 0);
-  await manual.page.getByRole('link', {name: '项目地址'}).waitFor();
-  assert.equal(await manual.page.getByRole('link', {name: '项目地址'}).getAttribute('href'), 'https://github.com/01Petard/E-Hentai-Fetcher');
+  const footer = manual.page.locator('.site-footer');
+  const repositoryLink = footer.getByRole('link', {name: 'Gallery Lens · E-Hentai 图库搜索与浏览', exact: true});
+  await repositoryLink.waitFor();
+  assert.equal(await footer.getByRole('link').count(), 1);
+  assert.equal(await repositoryLink.getAttribute('href'), 'https://github.com/01Petard/E-Hentai-Fetcher');
   await manual.page.getByLabel('快速导航').getByRole('button', {name: '编辑', exact: true}).click();
   const links = manual.page.getByRole('form', {name: '快捷导航设置'});
   assert.equal(await links.getByRole('button', {name: /导入.*JSON|导出.*JSON/}).count(), 0);
