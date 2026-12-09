@@ -119,11 +119,6 @@
     }
 }
 
-:is(.site-header, .source-navigation-header) .header-actions > a[aria-current="page"] {
-    background-color: var(--surface-selected);
-    color: var(--ink-900);
-}
-
 @media (prefers-reduced-motion: reduce) {
     :is(.site-header, .source-navigation-header) .header-actions > :is(a, button) {
         transition: none;

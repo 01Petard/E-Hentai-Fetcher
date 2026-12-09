@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 读取本机订阅、搜索代理和 ntfy 配置。
+  [INPUT]: 使用全站页眉。读取本机订阅、搜索代理和 ntfy 配置。
   [OUTPUT]: 展示并筛选画廊更新，恢复详情返回位置，提供订阅刷新和更新清理。
   [POS]: 独立的订阅中心页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import {galleryCacheScopeKey} from '../lib/galleryDetails.js';
 import {localGalleryUrl} from '../lib/parseDetails.js';
 import {readQuickLinks} from '../lib/quickLinks.js';
 import {readExEnabled, sourceUrl} from '../lib/sourceSite.js';
-import InboxNavLink from './InboxNavLink.vue';
+import SiteHeader from './SiteHeader.vue';
 import UiIcon from './UiIcon.vue';
 import PageMessage from './PageMessage.vue';
 import SettingsSelect from './SettingsSelect.vue';
@@ -280,14 +280,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
-    <header class="site-header source-navigation-header">
-      <a class="brand" href="/" aria-label="Gallery Lens，返回主页"><span class="brand-mark" aria-hidden="true"></span><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
-      <nav class="header-actions" aria-label="页面导航">
-        <a href="/"><UiIcon name="home" :size="15" /> 主页</a>
-        <InboxNavLink active :unread-count="unread" />
-        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16" /> 系统配置</button>
-      </nav>
-    </header>
+    <SiteHeader inbox-active :unread-count="unread" @settings="openPageSettings()" />
     <main class="subscription-inbox">
       <div class="inbox-intro">
         <h1>订阅中心</h1>

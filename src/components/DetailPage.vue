@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
+  [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
   [OUTPUT]: 提供画廊详情、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,7 @@ import {readTagCache, refreshTagTranslations} from '../lib/tagTranslations.js';
 import {createGalleryDetailsLoader, galleryCacheScopeKey, galleryImageRange, gallerySourcePageUrl} from '../lib/galleryDetails.js';
 import TorrentDialog from './TorrentDialog.vue';
 import UiIcon from './UiIcon.vue';
-import InboxNavLink from './InboxNavLink.vue';
+import SiteHeader from './SiteHeader.vue';
 import {openPageSettings} from '../settingsOverlay.js';
 import {subscriptionContext, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
 import LoadingIndicator from './LoadingIndicator.vue';
@@ -630,14 +630,7 @@ onUnmounted(() => {
 
 <template>
   <div class="detail-shell" :class="kind === 'gallery' ? 'gallery-page' : 'image-page'">
-    <header class="site-header source-navigation-header"><a class="brand" href="/" aria-label="Gallery Lens，返回主页"><span class="brand-mark" aria-hidden="true"></span><div><strong>Gallery Lens</strong><small>在线图库检索</small></div></a>
-      <nav class="header-actions" aria-label="页面导航">
-        <a v-if="fromSearch" href="/?return=1" @click="returnToSearch"><UiIcon name="previous" :size="15"/> 返回搜索</a>
-        <a href="/"><UiIcon name="home" :size="15"/> 主页</a>
-        <a :href="source || sourceUrl('/')" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15"/> 返回源站</a>
-        <InboxNavLink :back="fromInbox" />
-        <button type="button" class="settings-trigger" @click="openPageSettings()"><UiIcon name="settings" :size="16"/> 系统配置</button></nav>
-    </header>
+    <SiteHeader :search-url="fromSearch ? '/?return=1' : undefined" :source-url="source || sourceUrl('/')" :inbox-back="fromInbox" @search="returnToSearch" @settings="openPageSettings()" />
     <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
       <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>
       <form class="similar-form" @submit.prevent="searchSimilarGalleries">

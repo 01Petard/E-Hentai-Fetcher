@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
+  [INPUT]: 使用全站页眉。依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
   [OUTPUT]: 提供首页搜索与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,7 +23,7 @@ import SettingsSelect from './components/SettingsSelect.vue';
 import OnboardingTour from './components/OnboardingTour.vue';
 import PageMessage from './components/PageMessage.vue';
 import {addSubscriptions, inboxKey, readSubscriptionInbox, subscriptionLimit, subscriptionsHref, subscriptionUrl, updateSubscriptionInbox} from './lib/subscriptionInbox.js';
-import InboxNavLink from './components/InboxNavLink.vue';
+import SiteHeader from './components/SiteHeader.vue';
 import {importPersonalData, mergePersonalData, normalizePersonalData, readPersonalData} from './lib/personalData.js';
 import NtfySettings from './components/NtfySettings.vue';
 import {normalizeQuickLinks, quickLinksStorageKey, readQuickLinks, serverQuickLinks} from './lib/quickLinks.js';
@@ -1559,18 +1559,7 @@ onUnmounted(() => {
 
 <template>
   <div v-if="!settingsOnly" class="app-shell">
-    <header class="site-header source-navigation-header">
-      <a class="brand" :href="siteHomeUrl" aria-label="Gallery Lens，访问站点首页" @click="handleHomeClick">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div><strong>Gallery Lens</strong><small>在线图库检索</small></div>
-      </a>
-      <nav class="header-actions" aria-label="页面导航">
-        <a :href="siteHomeUrl" @click="handleHomeClick"><UiIcon name="home" :size="15" /> 主页</a>
-        <a :href="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 返回源站</a>
-        <InboxNavLink :back="fromSubscription" />
-        <button type="button" class="settings-trigger" data-onboarding="connection" @click="openSettings"><UiIcon name="settings" :size="16" /> 系统配置</button>
-      </nav>
-    </header>
+    <SiteHeader :home-url="siteHomeUrl" :source-url="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" :inbox-back="fromSubscription" onboarding @home="handleHomeClick" @settings="openSettings" />
 
     <main>
       <section class="search-hero" aria-labelledby="search-title">
