@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -27,7 +27,9 @@ const results = (target, newResult) => {
   });
   const rows = ids.map(id => {
     const published = id < 99 ? '2026-06-15 08:42' : '2026-12-01 16:20';
-    return `<tr><td><img src="https://ehgt.org/cover/${id}.svg"></td><td><div class="gl3e"><div id="posted_${id}">${published}</div><div>6 pages</div></div><div class="gl4e"><a href="${galleryUrl(id, target.hostname)}"><span class="glink">Fixture ${id}</span></a></div></td></tr>`;
+    const torrent = target.searchParams.get('f_search') === 'torrent fixture' && id === 1
+      ? '<div class="gldown"><a href="/gallerytorrents.php?gid=1">Torrent</a></div>' : '';
+    return `<tr><td><img src="https://ehgt.org/cover/${id}.svg"></td><td><div class="gl3e"><div id="posted_${id}">${published}</div><div>6 pages</div>${torrent}</div><div class="gl4e"><a href="${galleryUrl(id, target.hostname)}"><span class="glink">Fixture ${id}</span></a></div></td></tr>`;
   });
   return `<div class="searchtext"><p>Found 50 results</p></div><div class="searchnav">${(target.searchParams.has('next') ? nav.slice(0, 2) : nav.slice(2)).join('')}</div><table class="itg glte">${rows.join('')}</table>`;
 };
@@ -36,7 +38,8 @@ const gallery = (target, total = 6) => {
   const start = Number(target.searchParams.get('p') || 0) * 20 + 1;
   const end = Math.min(total, start + 19);
   const pages = Array.from({length: end - start + 1}, (_, i) => `<a href="${target.origin}/s/abc/${id}-${start + i}"><div title="Page ${start + i}: test" style="width:80px;height:120px;background-image:url(https://ehgt.org/sprite.svg)"></div></a>`);
-  return `<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><table id="taglist"><tr><td class="tc">artist:</td><td><div class="gt" id="td_artist:fixture_artist"><a>fixture artist</a></div></td></tr><tr><td class="tc">other:</td><td><div class="gt" id="td_other:landscape"><a>landscape</a></div></td></tr></table><p class="gpc">Showing ${start} - ${end} of ${total} images</p><div id="gdt">${pages.join('')}</div>`;
+  const torrent = id === '801' ? '<div id="gd5"><a href="/gallerytorrents.php?gid=801">Torrent Download (1)</a></div>' : '';
+  return `${torrent}<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><table id="taglist"><tr><td class="tc">artist:</td><td><div class="gt" id="td_artist:fixture_artist"><a>fixture artist</a></div></td></tr><tr><td class="tc">other:</td><td><div class="gt" id="td_other:landscape"><a>landscape</a></div></td></tr></table><p class="gpc">Showing ${start} - ${end} of ${total} images</p><div id="gdt">${pages.join('')}</div>`;
 };
 
 async function fixture(options, {seen = true, configured = true} = {}) {
@@ -69,9 +72,16 @@ async function fixture(options, {seen = true, configured = true} = {}) {
       }
       if (url.pathname === '/api/tag-translations') return json({sha: 'synthetic', translations: {}, details: {}});
       if (url.pathname === '/api/gallery-posted') return json({items: []});
+      if (url.pathname === '/api/torrent-download') {
+        assert.equal(route.request().postDataJSON().url, 'https://ehtracker.org/get/fixture.torrent');
+        return route.fulfill({contentType: 'application/x-bittorrent', body: 'fixture'});
+      }
       if (url.pathname !== '/fetch') return route.continue();
       const target = new URL(route.request().postDataJSON().url);
       state.requests.push(target);
+      if (target.pathname === '/gallerytorrents.php') {
+        return json({status: 200, body: '<div id="torrentinfo"><form><a href="https://ehtracker.org/get/fixture.torrent">Fixture.zip</a><table><tr><td><span>Posted:</span> 2026-12-11 14:14</td><td><span>Size:</span> 87.17 MiB</td><td><span>Uploader:</span> Konazumi</td></tr></table></form></div>'});
+      }
       if (target.pathname.startsWith('/g/')) {
         if (state.catalogFailures.delete(target.searchParams.get('p'))) return json({status: 503, body: ''});
         return json({status: 200, body: gallery(target, state.catalogTotal)});
@@ -106,6 +116,60 @@ async function fixture(options, {seen = true, configured = true} = {}) {
 
 try {
   browser = await chromium.launch({executablePath: process.env.GALLERY_BROWSER_BIN || undefined});
+  for (const viewport of [{width: 1300, height: 900}, {width: 390, height: 844}]) {
+    const torrents = await fixture({viewport});
+    const {page} = torrents;
+    await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(801))}`);
+    const trigger = page.getByRole('button', {name: '下载种子', exact: true}).first();
+    const dropdown = page.getByRole('region', {name: '种子列表'});
+    await trigger.click();
+    await dropdown.getByText('Fixture.zip').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    const bounds = await dropdown.boundingBox();
+    const anchor = await trigger.boundingBox();
+    assert.ok(bounds.y >= anchor.y + anchor.height);
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= viewport.width);
+    const facts = dropdown.locator('.torrent-facts');
+    const factsBounds = await facts.boundingBox();
+    const actionBounds = await dropdown.getByRole('button', {name: '下载种子'}).boundingBox();
+    const headingBounds = await dropdown.locator('.torrent-entry-heading').boundingBox();
+    assert.equal(actionBounds.y, headingBounds.y);
+    assert.equal(actionBounds.y + actionBounds.height, factsBounds.y + factsBounds.height);
+    assert.equal(await facts.locator('span').evaluateAll(fields =>
+      new Set(fields.map(field => field.offsetTop)).size), 1);
+    const factsOverflow = await facts.evaluate(node => node.scrollWidth > node.clientWidth);
+    assert.equal(factsOverflow, viewport.width < 600);
+
+    await trigger.click();
+    await dropdown.waitFor({state: 'hidden'});
+    await trigger.click();
+    await dropdown.getByText('Fixture.zip').waitFor();
+    await page.mouse.click(2, bounds.y + 2);
+    await dropdown.waitFor({state: 'hidden'});
+    await trigger.focus();
+    await trigger.press('Enter');
+    const downloadButton = dropdown.getByRole('button', {name: '下载种子'});
+    const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
+    assert.equal(download.suggestedFilename(), 'fixture.torrent');
+    assert.equal(await download.failure(), null);
+    await page.keyboard.press('Escape');
+    await dropdown.waitFor({state: 'hidden'});
+    assert.deepEqual(torrents.state.errors, []);
+    await torrents.context.close();
+  }
+  const searchTorrents = await fixture({viewport: {width: 1300, height: 900}});
+  await searchTorrents.page.goto(app);
+  await searchTorrents.page.getByRole('combobox', {name: '搜索内容'}).fill('torrent fixture');
+  await searchTorrents.page.getByRole('button', {name: '开始搜索'}).click();
+  const searchTorrent = searchTorrents.page.getByRole('button', {name: '种子', exact: true});
+  const searchDropdown = searchTorrents.page.getByRole('region', {name: '种子列表'});
+  await searchTorrent.click();
+  await searchDropdown.getByText('Fixture.zip').waitFor();
+  await searchTorrent.click();
+  await searchDropdown.waitFor({state: 'hidden'});
+  await searchTorrents.context.close();
+  console.log('PASS torrent dropdown, light dismiss, keyboard and download on desktop and mobile');
+
   const {context, page, state} = await fixture({viewport: {width: 1300, height: 900}});
   const reader = page.locator('.immersive-reader');
   await page.goto(app);

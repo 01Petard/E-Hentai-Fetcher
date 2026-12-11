@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、种子下载下拉列表、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import {computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, s
 import {galleryLink, imageLink, localGalleryUrl, localImageUrl, parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
 import {readTagCache, refreshTagTranslations} from '../lib/tagTranslations.js';
 import {createGalleryDetailsLoader, galleryCacheScopeKey, galleryImageRange, gallerySourcePageUrl} from '../lib/galleryDetails.js';
-import TorrentDialog from './TorrentDialog.vue';
+import TorrentDropdown from './TorrentDropdown.vue';
 import UiIcon from './UiIcon.vue';
 import SiteHeader from './SiteHeader.vue';
 import {openPageSettings} from '../settingsOverlay.js';
@@ -81,7 +81,6 @@ function returnToSearch(event) {
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
 const inboxContext = fromInbox ? `&${subscriptionContext(originParams)}` : '';
 let inboxEntryOpened = false;
-const torrentDialog = ref(null);
 const galleryDownloadDialog = ref(null);
 const catalogPreview = ref(null);
 const catalogDownloadPending = ref({});
@@ -666,7 +665,7 @@ onUnmounted(() => {
                 <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
                 <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
                 <button type="button" class="detail-title-action" @click="openGalleryDownload"><UiIcon name="download" :size="16"/>批量下载</button>
-                <button v-if="data.torrentUrl" type="button" class="detail-title-action" @click="torrentDialog.open(data)"><UiIcon name="download" :size="16"/>下载种子</button>
+                <TorrentDropdown v-if="data.torrentUrl" :item="data" class="detail-title-action"/>
                 <span v-else class="detail-title-action" aria-disabled="true"><UiIcon name="download" :size="16"/>暂无种子</span>
                 <button type="button" class="detail-title-action" @click="immersiveOpen = true">
                   <UiIcon name="book" :size="16"/>
@@ -844,7 +843,6 @@ onUnmounted(() => {
     </main>
     <ImmersiveReader v-if="immersiveOpen && kind === 'gallery' && data" :gallery="data" :fetch-source="fetchSource" @close="closeReader"/>
     <component :is="GalleryDownloadDialog" v-if="GalleryDownloadDialog" ref="galleryDownloadDialog" :fetch-source="fetchSource"/>
-    <TorrentDialog ref="torrentDialog"/>
   </div>
 </template>
 

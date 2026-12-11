@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
+  [OUTPUT]: 提供首页搜索、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -27,7 +27,7 @@ import SiteHeader from './components/SiteHeader.vue';
 import {importPersonalData, mergePersonalData, normalizePersonalData, readPersonalData} from './lib/personalData.js';
 import NtfySettings from './components/NtfySettings.vue';
 import {normalizeQuickLinks, quickLinksStorageKey, readQuickLinks, serverQuickLinks} from './lib/quickLinks.js';
-import TorrentDialog from './components/TorrentDialog.vue';
+import TorrentDropdown from './components/TorrentDropdown.vue';
 import {clearImmersiveCache, getImmersiveCacheStats, subscribeImmersiveCache} from './lib/immersiveCache.js';
 import {clearImmersiveProgress} from './lib/immersiveProgress.js';
 import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, recentReadingKey, saveGalleryFavorites, toggleGalleryFavorite} from './lib/galleryLibrary.js';
@@ -270,7 +270,6 @@ const searchColumnOptions = searchColumnCounts.map(value => ({value, label: `${v
 const paletteGradient = option => `linear-gradient(90deg, ${option.stops.join(', ')})`;
 const resultsHeading = ref(null);
 const searchInput = ref(null);
-const torrentDialog = ref(null);
 let searchVersion = 0;
 let configVersion = 0;
 const postedFormatter = new Intl.DateTimeFormat('en-US', {
@@ -1708,10 +1707,7 @@ onUnmounted(() => {
                 <div class="minimal-meta"><span v-if="item.ratingPosition" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"
                                                 aria-label="站点星级" class="rating-stars"
                                                 role="img"></span>
-                  <button v-if="item.torrentUrl" class="torrent-link" type="button" @click="torrentDialog.open(item)">
-                    <UiIcon :size="13" name="download"/>
-                    种子
-                  </button>
+                  <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link" label="种子" :icon-size="13"/>
                   <span v-else class="no-torrent">暂无种子</span></div>
                 <div class="minimal-content"><h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
                   <div v-if="item.tagGroups.length" class="minimal-tags"><span v-for="group in item.tagGroups" :key="group.label"><b>{{ group.label }}：</b><template
@@ -1739,10 +1735,7 @@ onUnmounted(() => {
                     {{ view === 'extended' ? (item.published || '时间未知') : relativePublished(item.published) }}
                   </time>
                   <span :title="item.pages" class="item-pages"><UiIcon :size="14" name="book"/>{{ view === 'thumbnail' ? `${item.pages.match(/^\d+/)?.[0] || '?'}页` : item.pages || '页数未知' }}</span>
-                  <button v-if="item.torrentUrl" class="torrent-link item-torrent" type="button" title="打开种子" @click="torrentDialog.open(item)">
-                    <UiIcon :size="14" name="download"/>
-                    种子
-                  </button>
+                  <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link item-torrent" label="种子" title="打开种子" :icon-size="14"/>
                   <span v-else class="no-torrent item-torrent"><UiIcon :size="14" name="download"/>暂无种子</span></div>
               <div class="item-extra"><a v-if="item.uploaderUrl" :href="item.uploaderUrl" target="_blank" rel="noopener noreferrer">上传者：{{ item.uploader }}</a><div v-for="group in item.tagGroups" :key="group.label" class="tag-group"><span>{{ group.label }}</span><div><template v-for="tag in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag tag-detail-trigger" :title="tag.key" @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else class="tag" :title="tag.key || tag.original">{{ tagText(tag) }}</span></template></div></div></div>
               </template>
@@ -1780,7 +1773,6 @@ onUnmounted(() => {
     </footer>
 
     <PageMessage ref="searchMessages" />
-    <TorrentDialog ref="torrentDialog"/>
     <div class="handoff-notification" role="status"><p v-if="handoffMessage"><UiIcon name="check" :size="17" />{{ handoffMessage }}</p></div>
     <OnboardingTour v-if="onboardingOpen" @close="finishOnboarding" @configure="configureFromTour" />
   </div>

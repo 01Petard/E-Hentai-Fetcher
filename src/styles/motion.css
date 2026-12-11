@@ -171,7 +171,6 @@
 /* ===== 6. 弹层：模糊聚焦入场，关闭时原路淡出 ===== */
 
 dialog.settings-dialog,
-dialog.torrent-dialog,
 dialog.gallery-download-dialog {
     animation: none;
     transition: opacity 240ms var(--ease-enter), transform 320ms var(--ease-enter), filter 320ms var(--ease-enter), display 320ms allow-discrete;
@@ -180,7 +179,6 @@ dialog.gallery-download-dialog {
 /* 打开方向用动画实现模糊聚焦，关闭方向复用上面的过渡逐级淡出；
    动画不填满结束态，避免长期占据 filter/transform 而挡住关闭过渡。 */
 dialog.settings-dialog[open],
-dialog.torrent-dialog[open],
 dialog.gallery-download-dialog[open] {
     animation: dialog-enter 400ms var(--ease-enter);
 }
@@ -191,14 +189,12 @@ dialog.gallery-download-dialog[open] {
 }
 
 dialog.settings-dialog::backdrop,
-dialog.torrent-dialog::backdrop,
 dialog.gallery-download-dialog::backdrop {
     animation: backdrop-enter 260ms var(--ease-out) backwards;
 }
 
 @starting-style {
     dialog.settings-dialog[open],
-    dialog.torrent-dialog[open],
     dialog.gallery-download-dialog[open] {
         opacity: 0;
         transform: translate3d(0, 12px, 0) scale(.986);
@@ -207,7 +203,6 @@ dialog.gallery-download-dialog::backdrop {
 }
 
 dialog.settings-dialog:not([open]),
-dialog.torrent-dialog:not([open]),
 dialog.gallery-download-dialog:not([open]) {
     opacity: 0;
     transform: translate3d(0, 12px, 0) scale(.986);

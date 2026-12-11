@@ -2015,33 +2015,23 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 @media (max-width: 560px) { .gallery-download-content { padding: var(--space-4); } .gallery-download-form { grid-template-columns: 1fr; gap: var(--space-3); } .gallery-download-heading h2 { font-size: var(--fs-title); } }
 .torrent-link:hover { color: var(--text-accent); text-decoration: underline; }
 .torrent-link:focus-visible { outline: 2px solid var(--focus, #c77459); outline-offset: 3px; }
-.torrent-dialog { width: min(700px, calc(100vw - 28px)); max-height: calc(100vh - 40px); padding: 0; overflow-y: auto; border: 1px solid var(--border, #dce6dc); border-radius: var(--radius-4); background: var(--surface, #fff); color: var(--text-primary, #23382d); box-shadow:  var(--elevation-3); }
-.torrent-dialog::backdrop { background: #14251bb3; }
-.torrent-dialog-content { padding: var(--space-5) var(--space-5) var(--space-5); }
-.torrent-dialog-heading { display: flex; align-items: start; justify-content: space-between; gap: var(--space-4); }
-.torrent-dialog-kicker { color: var(--text-secondary, #668572); font-size: var(--fs-caption); font-weight: var(--weight-bold); }
-.torrent-dialog-heading h2 { margin: var(--space-1) 0 0; font-size: var(--fs-section); overflow-wrap: anywhere; }
-
-.torrent-dialog-heading .close-button { flex: none; }
-.torrent-dialog-state { margin: var(--space-5) 0 0; padding: var(--space-6) var(--space-3); color: var(--text-secondary, #627566); font-size: var(--fs-body); text-align: center; }
-.torrent-dialog-error, .torrent-download-error { color: var(--text-danger, #a44f3d); }
-.torrent-dialog-count { margin: var(--space-4) 0 var(--space-1); color: var(--text-secondary, #6c7d70); font-size: var(--fs-caption); }
-.torrent-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name action' 'facts action'; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-4) 0; border-top: 1px solid var(--border, #e4ebe3); }
+.torrent-dropdown { position: fixed; inset: auto; margin: 0; box-sizing: border-box; padding: var(--space-3) var(--space-4); line-height: 1.35; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-4); background: var(--surface); color: var(--text-primary); box-shadow: var(--elevation-3); }
+.torrent-dropdown-state { margin: 0; padding: var(--space-2); color: var(--text-secondary); font-size: var(--fs-body); text-align: center; }
+.torrent-dropdown-error, .torrent-download-error { color: var(--text-danger); }
+.torrent-dropdown-count { margin: 0 0 var(--space-1); color: var(--text-secondary); font-size: var(--fs-caption); }
+.torrent-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name action' 'facts action'; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) 0; border-top: 1px solid var(--border, #e4ebe3); }
+.torrent-entry:last-child { padding-bottom: 0; }
 .torrent-entry-heading { grid-area: name; display: flex; align-items: start; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
 .torrent-entry-heading strong { min-width: 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
 .torrent-outdated { flex: none; padding: 2px var(--space-2); border-radius: var(--radius-2); background: var(--warm-bg, #fff0e9); color: var(--text-warm, #a45c40); font-size: var(--fs-caption); font-weight: var(--weight-bold); }
-.torrent-facts { grid-area: facts; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); color: var(--text-secondary, #65776b); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
-.torrent-download { grid-area: action; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 35px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border, #bdceb9); border-radius: var(--radius-2); background: var(--surface-soft, #eff5ed); color: var(--text-accent, #386248); font-size: var(--fs-caption); font-weight: var(--weight-bold); white-space: nowrap; }
+.torrent-facts { grid-area: facts; display: flex; gap: var(--space-3); min-width: 0; overflow-x: auto; white-space: nowrap; color: var(--text-secondary, #65776b); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.torrent-download { grid-area: action; align-self: stretch; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 28px; padding: var(--space-1) var(--space-2); line-height: inherit; border: 1px solid var(--border, #bdceb9); border-radius: var(--radius-2); background: var(--surface-soft, #eff5ed); color: var(--text-accent, #386248); font-size: var(--fs-caption); font-weight: var(--weight-bold); white-space: nowrap; }
 .torrent-download:hover:not(:disabled) { background: var(--surface-hover, #e1eee0); border-color: var(--border-strong, #91b596); }
 .torrent-download:disabled { opacity: .6; cursor: wait; }
-.torrent-download-error { margin: var(--space-3) 0 0; font-size: var(--fs-caption); }
-@media (max-width: 560px) {
-    .torrent-dialog-content { padding: var(--space-4); }
-    .torrent-dialog-heading h2 { font-size: var(--fs-title); }
-    .torrent-entry { grid-template-columns: 1fr; grid-template-areas: 'name' 'facts' 'action'; }
-    .torrent-download { justify-self: start; margin-top: var(--space-1); }
+.torrent-download-error { margin: var(--space-2) 0 0; font-size: var(--fs-caption); }
+@media (pointer: coarse) {
+    .torrent-download { min-height: 35px; }
 }
-
 @media (max-width: 560px) {
     .site-header { padding: 0 var(--space-3); gap: var(--space-2); }
     .header-actions { gap: var(--space-2); font-size: var(--fs-caption); }

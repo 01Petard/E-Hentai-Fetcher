@@ -5,7 +5,7 @@
     "format": "gallery-lens.configuration",
     "version": 1,
     "preferences": {
-      "searchPageSize": 25,
+      "searchPageSize": 50,
       "searchColumns": 8,
       "searchAutoLoad": true,
       "translateTags": true,
@@ -164,12 +164,7 @@
     ],
     "subscriptions": [
       {
-        "url": "https://e-hentai.org/?f_search=AHY",
-        "label": "AHY",
-        "paused": false
-      },
-      {
-        "url": "https://e-hentai.org/?f_search=Yeeting",
+        "url": "https://e-hentai.org/?f_search=yeeting",
         "label": "Yeeting",
         "paused": false
       },
@@ -184,11 +179,6 @@
         "paused": false
       },
       {
-        "url": "https://e-hentai.org/?f_search=kikipig",
-        "label": "kikipig",
-        "paused": false
-      },
-      {
         "url": "https://e-hentai.org/?f_search=%E8%8F%9C%E9%B8%A1%E5%96%B5",
         "label": "菜鸡喵",
         "paused": false
@@ -197,8 +187,38 @@
         "url": "https://e-hentai.org/?f_search=oni-noboru",
         "label": "Oni-noboru",
         "paused": false
+      },
+      {
+        "url": "https://e-hentai.org/?f_search=XXAO",
+        "label": "XXAO",
+        "paused": false
+      },
+      {
+        "url": "https://e-hentai.org/?f_search=LeeAI%E5%B7%A8%E4%B9%B3",
+        "label": "LeeAI巨乳",
+        "paused": false
+      },
+      {
+        "url": "https://e-hentai.org/?f_search=onei_deshou",
+        "label": "onei_deshou",
+        "paused": false
+      },
+      {
+        "url": "https://e-hentai.org/?f_search=moriaaa",
+        "label": "moriaaa",
+        "paused": false
+      },
+      {
+        "url": "https://e-hentai.org/?f_search=kikipig",
+        "label": "kikipig",
+        "paused": false
+      },
+      {
+        "url": "https://e-hentai.org/?f_search=Dr.Bon",
+        "label": "Dr.Bon",
+        "paused": false
       }
     ]
   },
-  "exportedAt": "2026-12-08T06:49:06.728Z"
+  "exportedAt": "2026-12-10T01:19:36.267Z"
 }

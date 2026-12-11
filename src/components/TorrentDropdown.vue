@@ -1,0 +1,163 @@
+<!--
+  [INPUT]: 接收画廊种子页地址并使用其指定的源站。
+  [OUTPUT]: 展示种子列表并代理下载。
+  [POS]: 首页和详情页共用的种子下载按钮与下拉列表。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import {onUnmounted, ref, useId} from 'vue';
+import {parseTorrents} from '../lib/parseTorrents.js';
+import UiIcon from './UiIcon.vue';
+import LoadingIndicator from './LoadingIndicator.vue';
+import {readLoadingStyle} from '../lib/loadingStyle.js';
+import {sourcePageUrl, sourceUrl} from '../lib/sourceSite.js';
+
+const props = defineProps({
+  item: {type: Object, required: true},
+  label: {type: String, default: '下载种子'},
+  iconSize: {type: Number, default: 16},
+});
+
+const trigger = ref(null);
+const dropdown = ref(null);
+const dropdownId = useId();
+const data = ref(null);
+const loading = ref(false);
+const loadingStyle = ref(readLoadingStyle());
+const error = ref('');
+const downloadError = ref('');
+const downloading = ref('');
+let requestVersion = 0;
+let site;
+
+async function loadTorrents() {
+  loadingStyle.value = readLoadingStyle();
+  const version = ++requestVersion;
+  data.value = null;
+  error.value = '';
+  downloadError.value = '';
+  loading.value = true;
+  try {
+    const {torrentUrl} = props.item;
+    const url = sourcePageUrl(torrentUrl) || sourceUrl(torrentUrl);
+    site = new URL(url).hostname;
+    const response = await fetch('/fetch', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url, userAgent: navigator.userAgent, extended: false}),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '本地请求失败');
+    if (result.status !== 200) throw new Error(`种子页返回 HTTP ${result.status}`);
+    const parsed = parseTorrents(result.body);
+    if (!parsed.hasList) throw new Error('响应中没有找到种子列表');
+    if (version !== requestVersion) return;
+    data.value = parsed;
+  } catch (failure) {
+    if (version === requestVersion) error.value = failure.message || '获取种子失败';
+  } finally {
+    if (version === requestVersion) loading.value = false;
+  }
+}
+
+function positionDropdown() {
+  const anchor = trigger.value.getBoundingClientRect();
+  const viewportWidth = document.documentElement.clientWidth;
+  const viewportHeight = document.documentElement.clientHeight;
+  const width = Math.min(660, viewportWidth - 24);
+  const below = viewportHeight - anchor.bottom - 18;
+  const above = anchor.top - 18;
+  const placeAbove = below < 180 && above > below;
+  const left = Math.max(12, Math.min(anchor.left, viewportWidth - width - 12));
+
+  Object.assign(dropdown.value.style, {
+    width: `${width}px`,
+    left: `${left}px`,
+    top: placeAbove ? 'auto' : `${anchor.bottom + 6}px`,
+    bottom: placeAbove ? `${viewportHeight - anchor.top + 6}px` : 'auto',
+    maxHeight: `${Math.max(0, Math.min(360, placeAbove ? above : below))}px`,
+  });
+}
+
+function stopPositioning() {
+  window.removeEventListener('scroll', positionDropdown, true);
+  window.removeEventListener('resize', positionDropdown);
+}
+
+function onBeforeToggle(event) {
+  if (event.newState === 'open') {
+    positionDropdown();
+    window.addEventListener('scroll', positionDropdown, true);
+    window.addEventListener('resize', positionDropdown);
+    loadTorrents();
+  } else {
+    requestVersion++;
+    stopPositioning();
+  }
+}
+
+onUnmounted(stopPositioning);
+
+async function downloadTorrent(torrent) {
+  downloading.value = torrent.downloadUrl;
+  downloadError.value = '';
+  try {
+    const response = await fetch('/api/torrent-download', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: torrent.downloadUrl, userAgent: navigator.userAgent, site}),
+    });
+    if (!response.ok) {
+      const result = await response.json();
+      throw new Error(result.error || '种子文件下载失败');
+    }
+    const objectUrl = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = torrent.filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+  } catch (failure) {
+    downloadError.value = failure.message || '种子文件下载失败';
+  } finally {
+    downloading.value = '';
+  }
+}
+</script>
+
+<template>
+  <button ref="trigger" v-bind="$attrs" type="button" :popovertarget="dropdownId" @click.stop>
+    <UiIcon name="download" :size="iconSize"/>{{ label }}
+  </button>
+  <div :id="dropdownId" ref="dropdown" class="torrent-dropdown" popover="auto" role="region" aria-label="种子列表"
+       @beforetoggle="onBeforeToggle" @click.stop>
+    <div v-if="loading" class="torrent-dropdown-state" role="status">
+      <LoadingIndicator :variant="loadingStyle"/>正在读取种子列表…
+    </div>
+    <p v-else-if="error" class="torrent-dropdown-state torrent-dropdown-error" role="alert">{{ error }}</p>
+    <p v-else-if="!data?.items.length" class="torrent-dropdown-state">这个图库当前没有可下载的种子</p>
+    <template v-else>
+      <p class="torrent-dropdown-count">共 {{ data.items.length }} 个种子</p>
+      <article v-for="torrent in data.items" :key="torrent.downloadUrl" class="torrent-entry">
+        <div class="torrent-entry-heading">
+          <strong :title="torrent.name">{{ torrent.name }}</strong>
+          <span v-if="torrent.outdated" class="torrent-outdated">已过期</span>
+        </div>
+        <div class="torrent-facts">
+          <span>发布 {{ torrent.posted || '未知' }}</span>
+          <span>大小 {{ torrent.size || '未知' }}</span>
+          <span>做种 {{ torrent.seeds || '0' }}</span>
+          <span>连接 {{ torrent.peers || '0' }}</span>
+          <span>下载 {{ torrent.downloads || '0' }}</span>
+          <span v-if="torrent.uploader">上传者 {{ torrent.uploader }}</span>
+        </div>
+        <button type="button" class="torrent-download" :disabled="Boolean(downloading)" @click="downloadTorrent(torrent)">
+          <UiIcon name="download" :size="15"/>{{ downloading === torrent.downloadUrl ? '下载中…' : '下载种子' }}
+        </button>
+      </article>
+    </template>
+    <p v-if="downloadError" class="torrent-download-error" role="alert">{{ downloadError }}</p>
+  </div>
+</template>

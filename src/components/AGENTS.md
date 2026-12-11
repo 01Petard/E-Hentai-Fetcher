@@ -3,7 +3,7 @@
 > L2 | Parent: [src/AGENTS.md](../AGENTS.md)
 
 - `CatalogImagePreview.vue` 显示目录图片的悬浮预览。
-- `DetailPage.vue` 按传入站点打开画廊详情，编排目录分页、无缝续载、评论跳转、收藏、续读、订阅返回和相似画廊搜索。
+- `DetailPage.vue` 按传入站点打开画廊详情，编排目录分页、无缝续载、评论跳转、收藏、种子下载下拉列表、续读、订阅返回和相似画廊搜索。
 - `GalleryCompare.vue` 读取两个画廊的详情，并并排比较标签。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示打包进度。
 - `ImmersiveReader.vue` 先显示目录缩略图，再加载低保真图。提供翻页、预载和进度。
@@ -16,7 +16,7 @@
 - `SettingsSelect.vue` 提供系统配置和订阅中心的下拉选择，支持字符串、布尔值和数值。
 - `SiteHeader.vue` 固定全站导航项的顺序，并置灰当前页面无跳转地址的入口。
 - `SubscriptionInbox.vue` 并行刷新订阅，展示带封面的更新和最新发布时间，并提供搜索跳转与浮层取消确认。
-- `TorrentDialog.vue` 查询并展示画廊种子。
+- `TorrentDropdown.vue` 为首页和详情页提供种子下载按钮。按钮下拉列表查询种子并通过代理下载。
 - `UiIcon.vue` 提供界面图标。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
