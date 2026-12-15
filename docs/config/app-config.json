@@ -6,7 +6,7 @@
     "version": 1,
     "preferences": {
       "searchPageSize": 50,
-      "searchColumns": 8,
+      "searchColumns": 9,
       "searchAutoLoad": true,
       "translateTags": true,
       "tagDetails": true,
@@ -220,5 +220,5 @@
       }
     ]
   },
-  "exportedAt": "2026-12-10T01:19:36.267Z"
+  "exportedAt": "2026-12-15T03:24:41.075Z"
 }

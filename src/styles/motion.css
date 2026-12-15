@@ -146,6 +146,8 @@
 .gallery-item:nth-child(8) { animation-delay: 250ms; }
 .gallery-item:nth-child(9) { animation-delay: 280ms; }
 .gallery-item:nth-child(10) { animation-delay: 310ms; }
+/* 第 10 张之后统一排到最后，否则延迟归零会让后续卡片先于前排出现，打乱从左到右、从上到下的入场顺序。 */
+.gallery-item:nth-child(n + 11) { animation-delay: 340ms; }
 
 /* 新的一页内容替换旧内容时，卡片从下方轻轻浮起，避免整块硬切。 */
 .minimal-header {
