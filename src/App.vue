@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
+  [OUTPUT]: 提供首页搜索、EX 快捷复选框、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -1558,7 +1558,7 @@ onUnmounted(() => {
 
 <template>
   <div v-if="!settingsOnly" class="app-shell">
-    <SiteHeader :home-url="siteHomeUrl" :source-url="searchHandoff ? requestUrl || searchHandoff.url : siteHomeUrl" :inbox-back="fromSubscription" onboarding @home="handleHomeClick" @settings="openSettings" />
+    <SiteHeader :home-url="siteHomeUrl" :inbox-back="fromSubscription" onboarding @home="handleHomeClick" @settings="openSettings" />
 
     <main>
       <section class="search-hero" aria-labelledby="search-title">
@@ -1668,10 +1668,15 @@ onUnmounted(() => {
         <div ref="resultsHeading" class="results-heading" data-onboarding="results">
           <div>
             <button v-if="similarOrigin" type="button" class="settings-action-button" @click="goBackToGallery">返回上一画廊</button>
-            <div class="results-title-line">
-              <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
+            <div class="results-summary">
+              <div>
+                <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
+                <small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
+              </div>
+              <label class="results-ex" title="勾选访问 ExHentai，取消勾选访问 E-Hentai">
+                <input v-model="preferences.useEx" type="checkbox" /> 查看 EX 搜索结果
+              </label>
             </div>
-            <small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
           </div>
           <nav v-if="result" class="pagination" aria-label="上方分页">
             <button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button>
@@ -1810,23 +1815,23 @@ onUnmounted(() => {
                     <div><h4>访问站点</h4><p>默认访问 E-Hentai。开启后切换到 ExHentai。</p></div>
                     <label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label>
                   </div>
-                  <a class="settings-action-button settings-source-link" :href="`${siteHomeUrl}uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 源站个人设置</a>
+                  <div class="settings-debug-entry" data-setting="tools">
+                    <a class="settings-action-button" :href="`${siteHomeUrl}uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 源站个人设置</a>
+                    <button type="button" class="settings-action-button" :disabled="!cookieConfigured || savingCookie || clearingCookie || connectionCheck?.status === 'pending'" @click="testConnection">测试当前站点</button>
+                    <a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a>
+                    <button type="button" class="settings-action-button" @click="startOnboarding"><UiIcon name="book" :size="15" /> 上手教程</button>
+                  </div>
+                  <div v-if="connectionCheck" class="settings-preference-group">
+                    <p :class="connectionCheck.status === 'error' ? 'form-error' : 'settings-message'" :role="connectionCheck.status === 'error' ? 'alert' : 'status'">{{ connectionCheck.message }}</p>
+                    <a v-if="connectionCheck.format" class="settings-action-button" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站检查 Extended 模式</a>
+                    <a v-if="connectionCheck.status === 'success' && !savingCookie && !clearingCookie" class="settings-action-button" :href="sampleSearchHref">试一次搜索</a>
+                  </div>
                 </div>
                         <section class="cookie-settings" data-setting="cookie" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
         <p>Cookie 仅保存在当前浏览器中。浏览器未保存 Cookie 时，本地服务可从 <code>.env.local</code> 读取备用值。</p>
         <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后隐藏内容。再次填写会覆盖已有 Cookie。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
 
         </section>
-                <div class="settings-debug-entry" data-setting="tools">
-                  <button type="button" class="settings-action-button" :disabled="!cookieConfigured || savingCookie || clearingCookie || connectionCheck?.status === 'pending'" @click="testConnection">测试当前站点</button>
-                  <a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a>
-                  <button type="button" class="settings-action-button" @click="startOnboarding"><UiIcon name="book" :size="15" /> 上手教程</button>
-                </div>
-                <div v-if="connectionCheck" class="settings-preference-group">
-                  <p :class="connectionCheck.status === 'error' ? 'form-error' : 'settings-message'" :role="connectionCheck.status === 'error' ? 'alert' : 'status'">{{ connectionCheck.message }}</p>
-                  <a v-if="connectionCheck.format" class="settings-action-button" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站检查 Extended 模式</a>
-                  <a v-if="connectionCheck.status === 'success' && !savingCookie && !clearingCookie" class="settings-action-button" :href="sampleSearchHref">试一次搜索</a>
-                </div>
               </section>
               <section v-show="settingsCategory === 'appearance'" class="settings-category" aria-label="外观与主题设置">
                 <div class="settings-preference-group" data-setting="theme"><h4>外观模式</h4>
@@ -2082,4 +2087,17 @@ onUnmounted(() => {
 .compare-actions button, .compare-select { border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); padding: 5px 10px; cursor: pointer; }
 .compare-actions button:disabled, .compare-select:disabled { opacity: .5; cursor: default; }
 .compare-select[aria-pressed='true'] { color: var(--text-accent); border-color: currentColor; }
+.results-summary { display: flex; align-items: center; gap: var(--space-4); }
+.results-summary > div { min-width: 0; }
+.results-ex {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-sans);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.results-ex input { margin: 0; accent-color: var(--action-text); cursor: inherit; }
+.results-ex:hover:not(:has(:checked)) { background: var(--surface-hover); color: var(--text-accent); }
 </style>

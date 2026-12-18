@@ -14,9 +14,9 @@
 - `PageMessage.vue` 在页面上方展示带可选操作的短时反馈。
 - `SearchSkeleton.vue` 按搜索结果布局渲染加载占位。
 - `SettingsSelect.vue` 提供系统配置和订阅中心的下拉选择，支持字符串、布尔值和数值。
-- `SiteHeader.vue` 固定全站导航项的顺序，并置灰当前页面无跳转地址的入口。
+- `SiteHeader.vue` 依次展示返回搜索、主页、订阅中心和系统配置。无搜索地址时置灰返回搜索。
 - `SubscriptionInbox.vue` 并行刷新订阅，展示带封面的更新和最新发布时间，并提供搜索跳转与浮层取消确认。
-- `TorrentDropdown.vue` 为首页和详情页提供种子下载按钮。按钮下拉列表查询种子并通过代理下载。
+- `TorrentDropdown.vue` 为首页和详情页提供种子下载按钮。详情页用 actionFirst 前置下载按钮，列表按内容定宽。
 - `UiIcon.vue` 提供界面图标。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

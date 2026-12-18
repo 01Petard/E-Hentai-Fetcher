@@ -547,6 +547,7 @@ select:focus-visible {
 
 .pagination button,
 .pagination-current,
+.results-ex,
 .view-switch button {
     height: var(--control-sm);
     min-height: var(--control-sm);
@@ -576,6 +577,7 @@ select:focus-visible {
     border-left-width: 1px;
 }
 
+.results-ex:has(:checked),
 .view-switch button[aria-pressed="true"] {
     border-color: var(--action-bg);
     background: var(--action-bg);

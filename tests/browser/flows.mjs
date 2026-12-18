@@ -135,10 +135,17 @@ try {
     const headingBounds = await dropdown.locator('.torrent-entry-heading').boundingBox();
     assert.equal(actionBounds.y, headingBounds.y);
     assert.equal(actionBounds.y + actionBounds.height, factsBounds.y + factsBounds.height);
-    assert.equal(await facts.locator('span').evaluateAll(fields =>
-      new Set(fields.map(field => field.offsetTop)).size), 1);
-    const factsOverflow = await facts.evaluate(node => node.scrollWidth > node.clientWidth);
-    assert.equal(factsOverflow, viewport.width < 600);
+    assert.ok(actionBounds.x + actionBounds.width <= headingBounds.x);
+    assert.equal(await facts.evaluate(node => node.scrollWidth > node.clientWidth), false);
+    if (viewport.width > 600) {
+      await page.waitForFunction(() => {
+        const trigger = document.querySelector('.detail-title-action[popovertarget]').getBoundingClientRect();
+        const action = document.querySelector('.torrent-download').getBoundingClientRect();
+        return Math.abs(trigger.x + trigger.width / 2 - action.x - action.width / 2) < 1;
+      });
+      await dropdown.locator('strong').evaluate(node => { node.textContent = 'Long title '.repeat(12); });
+      assert.ok((await dropdown.boundingBox()).width > bounds.width);
+    }
 
     await trigger.click();
     await dropdown.waitFor({state: 'hidden'});

@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收画廊种子页地址并使用其指定的源站。
-  [OUTPUT]: 展示种子列表并代理下载。
+  [OUTPUT]: 展示种子列表并代理下载。actionFirst 将下载按钮前置并按内容调整宽度。
   [POS]: 首页和详情页共用的种子下载按钮与下拉列表。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,6 +15,7 @@ import {sourcePageUrl, sourceUrl} from '../lib/sourceSite.js';
 const props = defineProps({
   item: {type: Object, required: true},
   label: {type: String, default: '下载种子'},
+  actionFirst: Boolean,
   iconSize: {type: Number, default: 16},
 });
 
@@ -29,6 +30,7 @@ const downloadError = ref('');
 const downloading = ref('');
 let requestVersion = 0;
 let site;
+let observer;
 
 async function loadTorrents() {
   loadingStyle.value = readLoadingStyle();
@@ -64,14 +66,20 @@ function positionDropdown() {
   const anchor = trigger.value.getBoundingClientRect();
   const viewportWidth = document.documentElement.clientWidth;
   const viewportHeight = document.documentElement.clientHeight;
-  const width = Math.min(660, viewportWidth - 24);
+  const panel = dropdown.value;
+  const bounds = panel.getBoundingClientRect();
+  const width = props.actionFirst ? bounds.width : Math.min(660, viewportWidth - 24);
+  const action = props.actionFirst && panel.querySelector('.torrent-download')?.getBoundingClientRect();
+  const alignedLeft = action
+    ? anchor.left + anchor.width / 2 - (action.left - bounds.left + action.width / 2)
+    : anchor.left;
   const below = viewportHeight - anchor.bottom - 18;
   const above = anchor.top - 18;
   const placeAbove = below < 180 && above > below;
-  const left = Math.max(12, Math.min(anchor.left, viewportWidth - width - 12));
+  const left = Math.max(12, Math.min(alignedLeft, viewportWidth - width - 12));
 
   Object.assign(dropdown.value.style, {
-    width: `${width}px`,
+    width: props.actionFirst ? 'max-content' : `${width}px`,
     left: `${left}px`,
     top: placeAbove ? 'auto' : `${anchor.bottom + 6}px`,
     bottom: placeAbove ? `${viewportHeight - anchor.top + 6}px` : 'auto',
@@ -80,12 +88,17 @@ function positionDropdown() {
 }
 
 function stopPositioning() {
+  observer?.disconnect();
   window.removeEventListener('scroll', positionDropdown, true);
   window.removeEventListener('resize', positionDropdown);
 }
 
 function onBeforeToggle(event) {
   if (event.newState === 'open') {
+    if (props.actionFirst) {
+      observer = new ResizeObserver(positionDropdown);
+      observer.observe(dropdown.value);
+    }
     positionDropdown();
     window.addEventListener('scroll', positionDropdown, true);
     window.addEventListener('resize', positionDropdown);
@@ -131,7 +144,7 @@ async function downloadTorrent(torrent) {
   <button ref="trigger" v-bind="$attrs" type="button" :popovertarget="dropdownId" @click.stop>
     <UiIcon name="download" :size="iconSize"/>{{ label }}
   </button>
-  <div :id="dropdownId" ref="dropdown" class="torrent-dropdown" popover="auto" role="region" aria-label="种子列表"
+  <div :id="dropdownId" ref="dropdown" class="torrent-dropdown" :class="{'action-first': actionFirst}" popover="auto" role="region" aria-label="种子列表"
        @beforetoggle="onBeforeToggle" @click.stop>
     <div v-if="loading" class="torrent-dropdown-state" role="status">
       <LoadingIndicator :variant="loadingStyle"/>正在读取种子列表…
@@ -161,3 +174,19 @@ async function downloadTorrent(torrent) {
     <p v-if="downloadError" class="torrent-download-error" role="alert">{{ downloadError }}</p>
   </div>
 </template>
+
+<style scoped>
+.torrent-dropdown.action-first { max-width: calc(100% - 24px); }
+.action-first .torrent-entry {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'action name' 'action facts';
+}
+.action-first .torrent-entry-heading { min-width: min(240px, calc(100vw - 170px)); }
+.action-first .torrent-facts {
+  contain: inline-size;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+</style>

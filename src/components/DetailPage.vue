@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、种子下载下拉列表、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、下载按钮前置的种子列表、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -629,7 +629,7 @@ onUnmounted(() => {
 
 <template>
   <div class="detail-shell" :class="kind === 'gallery' ? 'gallery-page' : 'image-page'">
-    <SiteHeader :search-url="fromSearch ? '/?return=1' : undefined" :source-url="source || sourceUrl('/')" :inbox-back="fromInbox" @search="returnToSearch" @settings="openPageSettings()" />
+    <SiteHeader :search-url="fromSearch ? '/?return=1' : undefined" :inbox-back="fromInbox" @search="returnToSearch" @settings="openPageSettings()" />
     <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
       <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>
       <form class="similar-form" @submit.prevent="searchSimilarGalleries">
@@ -665,7 +665,7 @@ onUnmounted(() => {
                 <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
                 <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
                 <button type="button" class="detail-title-action" @click="openGalleryDownload"><UiIcon name="download" :size="16"/>批量下载</button>
-                <TorrentDropdown v-if="data.torrentUrl" :item="data" class="detail-title-action"/>
+                <TorrentDropdown v-if="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
                 <span v-else class="detail-title-action" aria-disabled="true"><UiIcon name="download" :size="16"/>暂无种子</span>
                 <button type="button" class="detail-title-action" @click="immersiveOpen = true">
                   <UiIcon name="book" :size="16"/>

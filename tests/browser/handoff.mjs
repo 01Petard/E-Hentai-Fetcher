@@ -96,7 +96,7 @@ try {
   assert.equal(await lens.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
   await lens.getByRole('status').getByText('已从 ExHentai 打开搜索结果').waitFor();
   assert.equal(await lens.getByLabel('只显示有种子的图库').isChecked(), true);
-  assert.equal(await lens.getByLabel('最低评分').inputValue(), '4');
+  assert.equal(await lens.getByLabel('最低评分').locator('[aria-pressed=true]').textContent(), '4★');
   assert.equal(await lens.getByRole('dialog', {name: '上手教程'}).count(), 0);
   assert.equal(await lens.locator('.gallery-item').count(), 3);
   assert.equal(requests.length, 1);
@@ -115,7 +115,7 @@ try {
   const details = await transfer('https://exhentai.org/g/72/abc/?p=1', '/gallery');
   await details.getByRole('heading', {name: 'Fixture 72', exact: true}).waitFor();
   await details.getByText('第 26 张到第 45 张 · 共 45 张', {exact: false}).waitFor();
-  assert.equal((await details.getByRole('link', {name: '返回源站'}).getAttribute('href')), 'https://exhentai.org/g/72/abc/?p=1');
+  assert.equal(await details.getByRole('navigation', {name: '页面导航'}).getByText('返回源站').count(), 0);
   assert.equal(requests.at(-1).href, 'https://exhentai.org/g/72/abc/?p=1');
   await details.close();
 
