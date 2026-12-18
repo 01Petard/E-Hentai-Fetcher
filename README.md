@@ -59,7 +59,7 @@ Cookie 保存在当前站点的 HttpOnly `eh_cookie` 中，前端不会直接读
 <details open>
 <summary>查看原有配置示意</summary>
 
-<img src="https://cdn.jsdelivr.net/gh/01Petard/imageURL@main/img/202609281017332.jpg" width="640" alt="Gallery Lens Cookie 配置示意">
+<img src="https://cdn.jsdelivr.net/gh/01Petard/imageURL@main/img/202609281017332.jpg" width="1280" alt="Gallery Lens Cookie 配置示意">
 
 </details>
 
