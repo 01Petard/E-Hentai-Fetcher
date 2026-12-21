@@ -182,11 +182,4 @@ async function downloadTorrent(torrent) {
   grid-template-areas: 'action name' 'action facts';
 }
 .action-first .torrent-entry-heading { min-width: min(240px, calc(100vw - 170px)); }
-.action-first .torrent-facts {
-  contain: inline-size;
-  flex-wrap: wrap;
-  row-gap: var(--space-1);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 </style>

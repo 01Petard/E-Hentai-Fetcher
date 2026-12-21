@@ -136,7 +136,8 @@ try {
     assert.equal(actionBounds.y, headingBounds.y);
     assert.equal(actionBounds.y + actionBounds.height, factsBounds.y + factsBounds.height);
     assert.ok(actionBounds.x + actionBounds.width <= headingBounds.x);
-    assert.equal(await facts.evaluate(node => node.scrollWidth > node.clientWidth), false);
+    assert.equal(await facts.evaluate(node => new Set([...node.children].map(item => item.offsetTop)).size), 1);
+    assert.equal(await facts.evaluate(node => node.scrollWidth > node.clientWidth), viewport.width <= 600);
     if (viewport.width > 600) {
       await page.waitForFunction(() => {
         const trigger = document.querySelector('.detail-title-action[popovertarget]').getBoundingClientRect();
