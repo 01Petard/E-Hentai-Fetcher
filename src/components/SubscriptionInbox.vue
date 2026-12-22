@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。读取本机订阅、封面地址、搜索代理和 ntfy 配置。
-  [OUTPUT]: 展示带封面的画廊更新，并行检查订阅，并从订阅名称打开搜索结果。
+  [OUTPUT]: 提供首次订阅入口，按查看状态筛选画廊更新，并行检查订阅，并从订阅名称打开搜索结果。
   [POS]: 独立的订阅中心页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -28,13 +28,29 @@ const activeSource = computed(() => inbox.value.subscriptions.find(item => item.
 const sourceEntries = computed(() => activeSource.value
   ? inbox.value.entries.filter(item => item.sources.includes(activeSource.value.url)) : inbox.value.entries);
 const sourceUnread = computed(() => sourceEntries.value.filter(item => !item.read).length);
-const composerOpen = ref(!inbox.value.subscriptions.length);
+const emptyInbox = computed(() => !inbox.value.subscriptions.length && !inbox.value.entries.length);
+const unreadOnly = ref(false);
+const composerOpen = ref(false);
 const composerTrigger = ref(null);
 const composerPanel = ref(null);
 const composerMethod = ref('url');
 const subscriptionInput = ref(null);
 const failedCovers = ref(new Set());
-const visibleEntries = computed(() => [...sourceEntries.value].reverse());
+const visibleEntries = computed(() => sourceEntries.value.filter(item => !unreadOnly.value || !item.read).reverse());
+const entryDays = computed(() => {
+  const groups = new Map();
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  for (const item of visibleEntries.value) {
+    const date = new Date(item.receivedAt);
+    const label = date.toDateString() === today.toDateString() ? '今天'
+      : date.toDateString() === yesterday.toDateString() ? '昨天' : date.toLocaleDateString('zh-CN');
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(item);
+  }
+  return groups;
+});
 const latestUnread = computed(() => visibleEntries.value.reduce((latest, item) =>
   !item.read && (!latest || new Date(item.receivedAt) > new Date(latest.receivedAt)) ? item : latest, null));
 const urlInput = ref('');
@@ -63,11 +79,11 @@ watch(() => activeSource.value?.url, source => {
   history.replaceState(history.state, '', subscriptionsHref(source));
 });
 
-async function openComposer() {
+async function openComposer(method = 'url') {
   composerOpen.value = true;
-  composerMethod.value = 'url';
+  composerMethod.value = method;
   await nextTick();
-  const target = subscriptionInput.value?.disabled ? composerPanel.value : subscriptionInput.value;
+  const target = method === 'quick' || subscriptionInput.value?.disabled ? composerPanel.value : subscriptionInput.value;
   target?.focus();
 }
 
@@ -291,7 +307,7 @@ onUnmounted(() => {
           <button v-if="inbox.subscriptions.length" type="button" class="settings-action-button" :disabled="refreshing || notificationBusy || !activeCount" @click="refreshAll()">
             <UiIcon name="reset" :size="16" />{{ refreshing ? '正在刷新…' : '刷新订阅' }}
           </button>
-          <button ref="composerTrigger" type="button" class="primary-button" :aria-expanded="composerOpen" aria-controls="inbox-composer" @click="openComposer">
+          <button v-if="!emptyInbox" ref="composerTrigger" type="button" class="primary-button" :aria-expanded="composerOpen" aria-controls="inbox-composer" @click="openComposer()">
             <UiIcon name="plus" :size="16" /> 新建订阅
           </button>
         </div>
@@ -307,6 +323,13 @@ onUnmounted(() => {
       </dialog>
 
       <div class="inbox-layout">
+        <section v-if="emptyInbox && !composerOpen" class="first-subscription">
+          <UiIcon name="bookmark" :size="30"/>
+          <h2>还没有订阅内容</h2>
+          <p>订阅标签、上传者或搜索条件。首次刷新记录已有结果，之后只收录新增画廊。</p>
+          <button ref="composerTrigger" type="button" class="primary-button" @click="openComposer()"><UiIcon name="plus" :size="16"/>新建订阅</button>
+          <button type="button" class="inbox-text-button" @click="openComposer('quick')">从快速导航导入</button>
+        </section>
         <section v-show="composerOpen" id="inbox-composer" ref="composerPanel" class="inbox-composer" tabindex="-1" aria-labelledby="inbox-composer-title">
           <div class="inbox-composer-heading">
             <h2 id="inbox-composer-title">{{ inbox.subscriptions.length ? '添加订阅' : '添加第一条订阅' }}</h2>
@@ -336,7 +359,7 @@ onUnmounted(() => {
           </form>
         </section>
 
-        <section class="inbox-feed" aria-labelledby="inbox-feed-title">
+        <section v-if="!emptyInbox" class="inbox-feed" aria-labelledby="inbox-feed-title">
           <div class="inbox-feed-heading">
             <h2 id="inbox-feed-title">画廊更新</h2>
             <div v-if="inbox.entries.length" class="inbox-feed-actions">
@@ -347,12 +370,20 @@ onUnmounted(() => {
               <button type="button" class="inbox-text-button" @click="clearDialog.showModal()">清空全部</button>
             </div>
           </div>
+          <div v-if="inbox.entries.length" class="inbox-filters" role="group" aria-label="画廊筛选">
+            <button type="button" :aria-pressed="!unreadOnly" @click="unreadOnly = false">全部 {{ sourceEntries.length }}</button>
+            <button type="button" :aria-pressed="unreadOnly" @click="unreadOnly = true">未查看 {{ sourceUnread }}</button>
+            <a href="#inbox-management-title">管理订阅 {{ inbox.subscriptions.length }}</a>
+          </div>
           <div v-if="activeSource" class="inbox-feed-actions inbox-source-context">
             <span>来源 · {{ activeSource.label }}</span>
             <button class="inbox-text-button" type="button" @click="selectedSource = ''">查看全部来源</button>
           </div>
-          <ul v-if="visibleEntries.length" class="inbox-entries">
-            <li v-for="item in visibleEntries" :key="item.id" :class="{'inbox-unread': !item.read}">
+          <div v-if="visibleEntries.length">
+            <section v-for="[day, entries] in entryDays" :key="day" class="entry-day">
+            <h3>{{ day }}</h3>
+            <ul class="inbox-entries">
+            <li v-for="item in entries" :key="item.id" :class="{'inbox-unread': !item.read}">
               <a class="inbox-entry-cover item-image" :href="galleryHref(item)" tabindex="-1" aria-hidden="true" @click="rememberScroll">
                 <img v-if="item.image && !failedCovers.has(item.image)" :src="displayImageUrl(item.image)" alt="" loading="lazy" decoding="async" @error="failedCovers.add(item.image)" />
                 <span v-else class="missing-image"><UiIcon name="image" :size="21" /> 无封面</span>
@@ -371,17 +402,19 @@ onUnmounted(() => {
                 <button type="button" class="inbox-text-button" aria-label="删除画廊更新" title="删除画廊更新" @click="removeEntries(item.id)"><UiIcon name="x" :size="16" /></button>
               </div>
             </li>
-          </ul>
+            </ul>
+            </section>
+          </div>
           <div v-else-if="!composerOpen" class="inbox-empty" role="status">
             <UiIcon name="image" :size="16" />
             <div>
-              <p>暂无新增画廊</p>
+              <p>{{ unreadOnly ? '没有未查看的画廊' : '暂无新增画廊' }}</p>
               <p v-if="!inbox.subscriptions.length">新建一条订阅，开始跟踪画廊更新</p>
             </div>
           </div>
         </section>
 
-        <section class="inbox-management" aria-labelledby="inbox-management-title">
+        <section v-if="!emptyInbox" class="inbox-management" aria-labelledby="inbox-management-title">
           <div class="inbox-management-heading">
             <div class="inbox-management-title">
               <h2 id="inbox-management-title">管理订阅</h2>

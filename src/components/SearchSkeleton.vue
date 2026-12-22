@@ -1,8 +1,15 @@
+<!--
+  [INPUT]: 接收视图、列数和手机单列偏好。
+  [OUTPUT]: 按当前断点生成两行缩略图或列表占位。
+  [POS]: 与首页结果网格共享布局。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
 
 const props = defineProps({
   view: {type: String, default: 'thumbnail'},
+  single: Boolean,
   columns: {type: Number, default: 5},
 });
 
@@ -15,8 +22,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', onResize));
 const effectiveColumns = computed(() => {
   const preferred = Math.max(1, Math.trunc(props.columns) || 5);
   const width = viewportWidth.value;
-  if (width <= 400) return 1;
-  if (width <= 560) return 2;
+  if (width <= 560) return props.single ? 1 : 2;
   if (width <= 760) return Math.min(preferred, 3);
   if (width <= 1080) return Math.min(preferred, 4);
   return preferred;

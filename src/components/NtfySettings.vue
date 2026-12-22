@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 读取当前浏览器的 ntfy 主题及凭据。
-  [OUTPUT]: 保存通知配置并发布测试消息。
+  [OUTPUT]: 提示未保存的修改，保存通知配置并发布测试消息。
   [POS]: 系统配置内的订阅通知设置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -55,6 +55,7 @@ async function sendTest() {
       <label for="ntfy-token">访问令牌（可选）</label>
       <input id="ntfy-token" v-model.trim="draft.token" type="password" autocomplete="off" aria-describedby="ntfy-token-hint" />
       <p id="ntfy-token-hint" class="form-hint"><UiIcon name="lock" :size="14" /> 令牌保存在当前浏览器，保存后不会回显。</p>
+      <p v-if="draft.token || draft.topic !== settings.topic || draft.enabled !== settings.enabled" class="draft-note">有未保存的更改</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <p v-else-if="status" class="settings-message" role="status">{{ status }}</p>
       <div class="dialog-actions">

@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、下载按钮前置的种子列表、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、阅读主操作、下载菜单、目录显示设置、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -71,13 +71,6 @@ const favoriteError = ref('');
 const downloadError = ref('');
 const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
 const originParams = new URLSearchParams(location.search);
-const fromSearch = originParams.get('from') === 'search';
-function returnToSearch(event) {
-  if (document.referrer.startsWith(`${location.origin}/`) && history.length > 1) {
-    event.preventDefault();
-    history.back();
-  }
-}
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
 const inboxContext = fromInbox ? `&${subscriptionContext(originParams)}` : '';
 let inboxEntryOpened = false;
@@ -629,7 +622,7 @@ onUnmounted(() => {
 
 <template>
   <div class="detail-shell" :class="kind === 'gallery' ? 'gallery-page' : 'image-page'">
-    <SiteHeader :search-url="fromSearch ? '/?return=1' : undefined" :inbox-back="fromInbox" @search="returnToSearch" @settings="openPageSettings()" />
+    <SiteHeader :inbox-back="fromInbox" @settings="openPageSettings()" />
     <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
       <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>
       <form class="similar-form" @submit.prevent="searchSimilarGalleries">
@@ -649,7 +642,7 @@ onUnmounted(() => {
       <div v-if="kind === 'image' && loading" class="detail-state" role="status"><LoadingIndicator :variant="loadingStyle"/>
         <h1>正在整理{{ kind === 'gallery' ? '画廊' : '图片' }}内容…</h1></div>
       <div v-else-if="error" class="detail-state" role="alert"><h1>无法显示详情</h1>
-        <p>{{ error }}</p><a href="/">返回搜索页</a></div>
+        <p>{{ error }}</p><div class="message-actions"><a href="/">主页</a><a href="/debug">前往调试页</a></div></div>
       <template v-else-if="kind === 'gallery'">
         <section class="detail-overview" :class="{ 'is-loaded': data }" :aria-busy="!data">
           <span v-if="!data" class="sr-only" role="status">正在加载画廊信息…</span>
@@ -661,22 +654,28 @@ onUnmounted(() => {
                 <span v-if="ratingValue !== null && data.ratingPosition" class="rating-stars" :style="{backgroundImage: `url(https://ehgt.org/g/${data.ratingSprite || 'rt.png'})`, backgroundPosition: data.ratingPosition}"></span>
                 <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
               </span>
-              <div class="detail-title-actions" role="group" aria-label="画廊操作">
+            </div>
+            <h1>{{ data.title }}</h1>
+            <p v-if="data.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
+            <div class="detail-title-actions" role="group" aria-label="画廊操作">
+              <button type="button" class="primary-button detail-title-action" @click="immersiveOpen = true">
+                <UiIcon name="book" :size="16"/>
+                {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
+              </button>
+              <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
+              <button v-if="!data.torrentUrl" type="button" class="detail-title-action" aria-label="批量下载" @click="openGalleryDownload"><UiIcon name="download" :size="16"/>下载</button>
+              <button v-else type="button" class="detail-title-action" popovertarget="gallery-downloads"><UiIcon name="download" :size="16"/>下载</button>
+              <div v-if="data.torrentUrl" id="gallery-downloads" popover class="detail-menu">
+                <button type="button" class="detail-title-action" @click="$event.currentTarget.parentElement.hidePopover(); openGalleryDownload()"><UiIcon name="download" :size="16"/>批量下载</button>
+                <TorrentDropdown :item="data" action-first class="detail-title-action"/>
+              </div>
+              <button v-if="source" type="button" class="detail-title-action" popovertarget="gallery-more">更多</button>
+              <div id="gallery-more" popover class="detail-menu">
                 <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
-                <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
-                <button type="button" class="detail-title-action" @click="openGalleryDownload"><UiIcon name="download" :size="16"/>批量下载</button>
-                <TorrentDropdown v-if="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
-                <span v-else class="detail-title-action" aria-disabled="true"><UiIcon name="download" :size="16"/>暂无种子</span>
-                <button type="button" class="detail-title-action" @click="immersiveOpen = true">
-                  <UiIcon name="book" :size="16"/>
-                  {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} / ${data.totalImages} 页` : '沉浸式浏览' }}
-                </button>
               </div>
             </div>
             <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p>
             <p v-if="downloadError" class="form-error" role="alert">{{ downloadError }}</p>
-            <h1>{{ data.title }}</h1>
-            <p v-if="data.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
             </template>
             <div v-else class="detail-heading-skeleton" aria-hidden="true">
               <span class="detail-placeholder detail-placeholder-category"></span>
@@ -687,7 +686,7 @@ onUnmounted(() => {
           <div class="detail-overview-body">
             <template v-if="data">
             <div v-if="data.cover" class="detail-cover"><img :src="displayImageUrl(data.cover)" :alt="data.title"/></div>
-            <div :ref="observeMetadata" class="detail-metadata-panel"><div class="detail-panel-heading"><h2><UiIcon name="info" :size="20"/>基本信息</h2></div><dl class="detail-metadata">
+            <div v-if="data.uploader || data.metadata.length" :ref="observeMetadata" class="detail-metadata-panel"><div class="detail-panel-heading"><h2><UiIcon name="info" :size="20"/>基本信息</h2></div><dl class="detail-metadata">
               <div v-if="data.uploader">
                 <dt>上传者</dt>
                 <dd><a v-if="data.uploaderUrl" :href="`/?url=${encodeURIComponent(data.uploaderUrl)}`">{{ data.uploader }}</a><span v-else>{{ data.uploader }}</span></dd>
@@ -727,7 +726,8 @@ onUnmounted(() => {
           <div ref="catalogHeading" class="detail-section-heading">
             <div class="detail-catalog-title">
               <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ catalogRange }}</small></h2>
-              <div v-if="data" class="detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
+              <button v-if="data" type="button" class="settings-action-button" popovertarget="catalog-settings"><UiIcon name="settings" :size="15"/>显示设置</button>
+              <div v-if="data" id="catalog-settings" popover class="detail-menu detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
                 <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
               </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
                 <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>

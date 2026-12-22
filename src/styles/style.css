@@ -247,7 +247,7 @@ main {
     cursor: wait
 }
 
-.primary-button span {
+.primary-button span:not(.search-caption) {
     margin-left: var(--space-3);
     font-size: var(--fs-section);
     font-weight: var(--weight-regular)
@@ -2279,6 +2279,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 }
 
 .gallery.minimal .minimal-content .item-title {
+    margin: 0;
     flex: 0 1 auto;
     max-width: 52%;
     font-weight: var(--weight-semibold);
@@ -2384,7 +2385,17 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     }
 
     .gallery.minimal .minimal-content {
-        display: block;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 var(--space-1);
+    }
+
+    .gallery.minimal .minimal-content .gallery-favorite {
+        grid-area: 1 / 2;
+    }
+
+    .gallery.minimal .minimal-content .minimal-tags {
+        grid-column: 1 / -1;
     }
 
     .gallery.minimal .minimal-content .item-title {

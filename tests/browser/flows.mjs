@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证统一导航、调试分页、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -120,11 +120,17 @@ try {
     const torrents = await fixture({viewport});
     const {page} = torrents;
     await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(801))}`);
+    const downloads = page.getByRole('button', {name: '下载', exact: true});
+    await downloads.click();
     const trigger = page.getByRole('button', {name: '下载种子', exact: true}).first();
     const dropdown = page.getByRole('region', {name: '种子列表'});
     await trigger.click();
     await dropdown.getByText('Fixture.zip').waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0);
+    await page.waitForFunction(() => {
+      const box = document.querySelector(".torrent-dropdown:popover-open")?.getBoundingClientRect();
+      return box && box.left >= 0 && box.right <= innerWidth;
+    });
     const bounds = await dropdown.boundingBox();
     const anchor = await trigger.boundingBox();
     assert.ok(bounds.y >= anchor.y + anchor.height);
@@ -154,6 +160,7 @@ try {
     await dropdown.getByText('Fixture.zip').waitFor();
     await page.mouse.click(2, bounds.y + 2);
     await dropdown.waitFor({state: 'hidden'});
+    if (!await trigger.isVisible()) await downloads.click();
     await trigger.focus();
     await trigger.press('Enter');
     const downloadButton = dropdown.getByRole('button', {name: '下载种子'});
@@ -191,7 +198,11 @@ try {
   await page.getByLabel('只显示有种子的图库').check();
   await page.getByRole('button', {name: '开始搜索'}).click();
   const firstCard = page.locator('article.gallery-item').nth(0);
-  await page.locator('button.quick-search-save:enabled').first().waitFor();
+  await page.getByRole('button', {name: '保存搜索链接'}).waitFor();
+  await page.waitForFunction(() => document.querySelector('.quick-search-subscribe:enabled'));
+  await page.getByRole('button', {name: '开始搜索'}).click();
+  await page.waitForFunction(() => document.querySelector('.quick-search-subscribe:enabled'));
+  assert.equal(state.requests.at(-1).searchParams.get('f_sto'), 'on');
   await firstCard.focus();
   await page.keyboard.press('Enter');
   await firstCard.page().waitForFunction(() => document.querySelectorAll('article.gallery-item.compare-selected').length === 1);
@@ -211,17 +222,15 @@ try {
   await quickNavigation.locator('button.quick-search-save:enabled').filter({hasText: '保存搜索链接'}).waitFor();
   assert.equal(await quickNavigation.locator('.quick-search-list > button').last().textContent().then(value => value.trim()), '保存搜索链接');
   assert.equal(await saveSearch.evaluate(button => getComputedStyle(button).borderTopStyle), 'dashed');
-  // 订阅入口已移到首页「画廊跟踪」索引带末尾，与「保存搜索链接」同款虚线 + 号按钮。
-  const trackedGalleries = page.getByRole('navigation', {name: '画廊跟踪'});
-  const subscribeButton = trackedGalleries.getByRole('button', {name: '订阅搜索链接'});
-  const [trackedBox, subscribeBox] = await Promise.all([trackedGalleries.boundingBox(), subscribeButton.boundingBox()]);
-  assert.ok(subscribeBox.x >= trackedBox.x && subscribeBox.x < trackedBox.x + trackedBox.width);
-  assert.ok(subscribeBox.y >= trackedBox.y && subscribeBox.y < trackedBox.y + trackedBox.height);
+  const subscribeButton = quickNavigation.getByRole('button', {name: '订阅搜索链接'});
+  await subscribeButton.waitFor();
   assert.equal(await subscribeButton.locator('svg').count(), 1);
   await page.setViewportSize({width: 320, height: 760});
-  const narrowTracked = await trackedGalleries.boundingBox();
+  await page.waitForFunction(() => document.querySelector('article.gallery-item')?.getBoundingClientRect().top <= 320);
+  assert.ok((await secondCard.boundingBox()).x > (await firstCard.boundingBox()).x);
+  await page.getByRole('button', {name: '快速导航', exact: true}).click();
   const narrowSubscribe = await subscribeButton.boundingBox();
-  assert.ok(narrowSubscribe.x >= narrowTracked.x && narrowSubscribe.x + narrowSubscribe.width <= narrowTracked.x + narrowTracked.width + 1);
+  assert.ok(narrowSubscribe.x >= 0 && narrowSubscribe.x + narrowSubscribe.width <= 320);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth), true);
   await page.setViewportSize({width: 1300, height: 900});
   await saveSearch.click();
@@ -246,7 +255,7 @@ try {
   console.log('PASS search filters, saved search, scroll append, favorite, browser back');
 
   await card.getByRole('heading').getByRole('link').click();
-  await page.getByRole('button', {name: '沉浸式浏览'}).click();
+  await page.getByRole('button', {name: '开始阅读'}).click();
   await reader.getByRole('img', {name: '第 2 页'}).waitFor();
   const slowImage = Promise.withResolvers();
   state.heldImagePages.set(3, slowImage.promise);
@@ -261,8 +270,8 @@ try {
   await reader.getByRole('button', {name: '向左翻页'}).click();
   await reader.locator('.immersive-page img[alt="第 3 页"]').waitFor();
   await reader.getByRole('button', {name: '关闭沉浸式浏览'}).click();
-  await page.getByRole('button', {name: '继续阅读 · 第 3 / 6 页'}).waitFor();
-  await page.getByRole('link', {name: '返回搜索', exact: true}).click();
+  await page.getByRole('button', {name: '继续阅读 · 第 3 页'}).waitFor();
+  await page.goBack();
   await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
   assert.equal(await page.locator('article.gallery-item').count(), 50);
   await page.getByLabel('本机书库').getByRole('link', {name: 'Fixture 40'}).click();
@@ -313,7 +322,7 @@ try {
 
   const mobile = await fixture({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
   await mobile.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(5))}`);
-  await mobile.page.getByRole('button', {name: '沉浸式浏览'}).tap();
+  await mobile.page.getByRole('button', {name: '开始阅读'}).tap();
   const image = mobile.page.locator('.immersive-page img');
   await image.waitFor();
   assert.equal(await image.count(), 1);
@@ -344,6 +353,15 @@ try {
   await mobile.page.goto(app);
   await mobile.page.locator('article.gallery-item').first().waitFor();
   assert.equal(await mobile.page.getByLabel('本机书库').count(), 0);
+  await mobile.page.getByRole('button', {name: '系统配置', exact: true}).tap();
+  await mobile.page.getByLabel('选择配置分类').selectOption('search');
+  await mobile.page.getByLabel('手机使用单列大图').check();
+  await mobile.page.getByRole('button', {name: '关闭配置'}).tap();
+  await mobile.page.reload();
+  const mobileCards = mobile.page.locator('article.gallery-item');
+  await mobileCards.nth(1).waitFor();
+  assert.ok(await mobileCards.evaluateAll(([first, second]) =>
+    first.offsetLeft === second.offsetLeft && second.offsetTop >= first.offsetTop + first.offsetHeight));
   assert.deepEqual(mobile.state.errors, []);
   console.log('PASS narrow single page, right/left taps, touch privacy and disabled persistent reading history');
   await mobile.context.close();
@@ -610,7 +628,7 @@ try {
   await product.page.getByRole('button', {name: '找相似画廊'}).click();
   await product.page.getByRole('dialog', {name: '找相似画廊'}).getByRole('button', {name: '搜索相似画廊'}).click();
   await product.page.getByRole('button', {name: '返回上一画廊'}).click();
-  await product.page.getByRole('link', {name: '返回搜索'}).click();
+  await product.page.goBack();
   await product.page.waitForURL(/from=similar/);
   assert.equal(await product.page.locator('#search-input').inputValue(), editedQuery);
   await product.page.getByRole('button', {name: '高级筛选'}).click();
@@ -676,7 +694,7 @@ try {
   await preview.getByRole('button', {name: '确认导入'}).click();
   await destinationSettings.getByText('新增 0 项个人数据', {exact: true}).waitFor();
   await destination.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(8, 'exhentai.org'))}`);
-  await destination.page.getByRole('button', {name: '沉浸式浏览'}).waitFor();
+  await destination.page.getByRole('button', {name: '开始阅读'}).waitFor();
   assert.equal(await destination.page.evaluate(() => localStorage.getItem('gallery-lens.immersive-progress:/g/8/abc/')), null);
   assert.deepEqual(destination.state.errors, []);
   await destination.context.close();
@@ -702,6 +720,8 @@ try {
   const composer = inbox.getByRole('region', {name: '添加第一条订阅'});
   const openComposer = inbox.getByRole('button', {name: '新建订阅'});
   const subscriptionInput = inbox.getByLabel('画廊查询或搜索结果链接');
+  await inbox.getByText('还没有订阅内容').waitFor();
+  await openComposer.click();
   await composer.waitFor();
   await composer.getByRole('button', {name: '收起订阅表单'}).click();
   await composer.waitFor({state: 'hidden'});
@@ -803,7 +823,10 @@ try {
   assert.deepEqual(monitoring.state.pushes[1].body, {topic: 'synthetic-test', count: 1});
   const entryTitle = entry.getByRole('link', {name: 'Fixture 99', exact: true});
   const unreadWeight = await entryTitle.evaluate(link => Number(getComputedStyle(link).fontWeight));
-  assert.equal(await inbox.getByRole('group', {name: '画廊筛选'}).count(), 0);
+  const feedFilters = inbox.getByRole('group', {name: '画廊筛选'});
+  await feedFilters.getByRole('button', {name: '未查看 1'}).click();
+  await entryTitle.waitFor();
+  await feedFilters.getByRole('button', {name: '全部 1'}).click();
   await inbox.getByRole('link', {name: '查看最新画廊'}).click();
   await monitoring.page.getByRole('heading', {name: 'Fixture 99', exact: true}).waitFor();
   const galleryDetailUrl = monitoring.page.url();
@@ -947,6 +970,17 @@ try {
   const mobileInbox = await fixture({viewport: {width: 360, height: 780}, isMobile: true, hasTouch: true, colorScheme: 'dark'});
   for (const path of ['/debug', '/gallery?url=' + encodeURIComponent(galleryUrl(1))]) {
     await mobileInbox.page.goto(app + path);
+    const header = mobileInbox.page.getByRole('navigation', {name: '页面导航'});
+    await header.waitFor();
+    assert.equal(await header.locator('a,button').count(), 3);
+    assert.equal(await header.locator('a[href="/debug"]').count(), 0);
+    if (path === '/debug') {
+      await mobileInbox.page.getByRole('button', {name: '发送 GET'}).click();
+      await mobileInbox.page.getByRole('heading', {name: 'Fixture 1', exact: true}).waitFor();
+      await mobileInbox.page.getByRole('button', {name: '下一页'}).click();
+      await mobileInbox.page.getByRole('heading', {name: 'Fixture 26', exact: true}).waitFor();
+      assert.equal(await mobileInbox.page.evaluate(() => document.documentElement.scrollWidth), 360);
+    }
     await mobileInbox.page.getByRole('link', {name: '订阅中心', exact: true}).waitFor();
     assert.equal(await mobileInbox.page.getByRole('navigation', {name: '页面导航'}).getByText('个人设置').count(), 0);
     await mobileInbox.page.getByRole('button', {name: '系统配置', exact: true}).click();
@@ -1001,7 +1035,9 @@ try {
   const seamless = directory.getByRole('checkbox', {name: '无缝浏览'});
   const tail = directory.locator('.detail-catalog-tail');
   await tiles.nth(19).getByRole('link').waitFor();
+  await directory.getByRole('button', {name: '显示设置'}).click();
   assert.equal(await seamless.isChecked(), true);
+  await catalog.page.keyboard.press('Escape');
   await tail.evaluate(element => element.scrollIntoView({block: 'end'}));
   await directory.getByRole('button', {name: '重试加载更多图片'}).waitFor();
   assert.equal(await tiles.count(), 20);
@@ -1018,7 +1054,9 @@ try {
   assert.equal(await tail.count(), 0);
   assert.deepEqual(await tiles.locator('.detail-image-number').allTextContents(), Array.from({length: 53}, (_, index) => String(index + 1)));
   assert.match(await directory.locator('.detail-catalog-title small').innerText(), /第 1 张到第 53 张/);
+  await directory.getByRole('button', {name: '显示设置'}).click();
   await seamless.uncheck();
+  await catalog.page.keyboard.press('Escape');
   assert.equal(await tiles.count(), 20);
   assert.match(await directory.locator('.detail-catalog-title small').innerText(), /第 1 张到第 20 张/);
   await directory.getByRole('button', {name: '下一页'}).click();
@@ -1040,6 +1078,7 @@ try {
   await previousPageButton.click();
   await tiles.nth(19).getByRole('link').waitFor();
   await catalog.page.reload();
+  await directory.getByRole('button', {name: '显示设置'}).click();
   assert.equal(await seamless.isChecked(), false);
   await seamless.check();
   await directory.getByRole('button', {name: '查看评论'}).click();

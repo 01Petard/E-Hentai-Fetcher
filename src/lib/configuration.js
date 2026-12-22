@@ -1,5 +1,5 @@
 // [INPUT]: 依赖源站地址、主题配色和浏览器存储。
-// [OUTPUT]: 提供配置默认值、目录浏览偏好、校验及导入导出。
+// [OUTPUT]: 提供手机单列偏好、配置默认值、目录浏览偏好、校验及导入导出。
 // [POS]: 系统配置与各页面共享的持久化契约。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import {sourceHosts, sourceOrigin} from './sourceSite.js';
@@ -11,7 +11,7 @@ export const searchPageSizes = [25, 50, 100];
 export const searchColumnCounts = [5, 6, 7, 8, 9, 10];
 export const themeValues = ['system', 'light', 'dark', 'immersive'];
 export const ambientStrengthRange = {min: 0, max: 100};
-export const defaultPreferences = { onboardingSeen: false, searchPageSize: 25, searchColumns: 5, searchAutoLoad: true, translateTags: true, tagDetails: true, tagSuggestions: true, relativeTime: true, autoUpdate: true, updateHours: 24, gallerySeamlessBrowse: true, immersivePreload: true, immersivePreloadCount: 20, immersivePreloadBeforeCount: 10, immersiveSaveProgress: false, immersiveImageSnap: false, loadingStyle: 'spinner', theme: 'system', palette: defaultPalette, ambientStrength: 70, useEx: false, privacyMode: false, useLowFidelityPreview: false };
+export const defaultPreferences = { onboardingSeen: false, searchPageSize: 25, searchColumns: 5, mobileSingleColumn: false, searchAutoLoad: true, translateTags: true, tagDetails: true, tagSuggestions: true, relativeTime: true, autoUpdate: true, updateHours: 24, gallerySeamlessBrowse: true, immersivePreload: true, immersivePreloadCount: 20, immersivePreloadBeforeCount: 10, immersiveSaveProgress: false, immersiveImageSnap: false, loadingStyle: 'spinner', theme: 'system', palette: defaultPalette, ambientStrength: 70, useEx: false, privacyMode: false, useLowFidelityPreview: false };
 export const defaultSearchDisplay = {view: 'thumbnail', filters: {advanced: false, f_sh: false, f_sto: false, f_spf: '', f_spt: '', f_srdd: '', f_sfl: false, f_sfu: false, f_sft: false}};
 const galleryKeys = {pageSize: 'gallery-lens.gallery-page-size', columns: 'gallery-lens.gallery-columns', commentsCollapsed: 'gallery-lens.comments-collapsed'};
 
@@ -32,7 +32,7 @@ export function normalizeConfiguration(input) {
   const preferences = {};
   const options = {searchPageSize: searchPageSizes, searchColumns: searchColumnCounts, updateHours: [6, 24, 168], immersivePreloadCount: [10, 20, 40, 60], immersivePreloadBeforeCount: [0, 5, 10, 20], loadingStyle: ['spinner', 'skeleton', 'progress', 'dots'], theme: themeValues, palette: paletteOptions.map(option => option.value)};
   for (const [key, fallback] of Object.entries(defaultPreferences)) {
-    const value = ['theme', 'palette', 'searchPageSize', 'searchColumns', 'searchAutoLoad', 'onboardingSeen', 'gallerySeamlessBrowse'].includes(key) && input.preferences?.[key] === undefined ? fallback : input.preferences?.[key];
+    const value = ['theme', 'palette', 'searchPageSize', 'searchColumns', 'mobileSingleColumn', 'searchAutoLoad', 'onboardingSeen', 'gallerySeamlessBrowse'].includes(key) && input.preferences?.[key] === undefined ? fallback : input.preferences?.[key];
     if (options[key] ? !options[key].includes(value) : typeof value !== typeof fallback) invalid();
     preferences[key] = value;
   }

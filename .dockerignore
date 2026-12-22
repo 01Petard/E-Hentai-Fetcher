@@ -14,5 +14,3 @@ local_docs
 *.local
 *.bak
 README.md
-debug.html
-!debug.html

@@ -2,7 +2,7 @@
 
 > L2 | Parent: [tests/AGENTS.md](../AGENTS.md)
 
-- `flows.mjs` 在 Chromium 上验证种子下载下拉列表、目录续载、评论跳转、订阅并行检查与浮层确认、封面与发布时间、查看状态、跨页配置、搜索分页及触屏阅读。
+- `flows.mjs` 在 Chromium 上验证统一导航、调试分页、种子下载下拉列表、目录续载、评论跳转、订阅并行检查与浮层确认、封面与发布时间、查看状态、跨页配置、搜索分页、窄屏布局、筛选保留及触屏阅读。
 - `handoff.mjs` 加载 Bridger 构建，验证源站搜索词、查询条件和目录页转交给 Gallery Lens。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

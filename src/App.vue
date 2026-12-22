@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索、EX 快捷复选框、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
+  [OUTPUT]: 提供首页搜索、探索与搜索布局、站点分段选择、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -96,6 +96,7 @@ const settingsSearchIndex = [
   { label: '加载动画', section: 'appearance', anchor: 'loading', keywords: '加载 动画 loading 骨架 进度 反馈' },
   { label: '隐私模式', section: 'appearance', anchor: 'privacy', keywords: '隐私 模糊 打码 隐藏 敏感' },
   { label: '每行展示数量', section: 'search', anchor: 'columns', keywords: '网格 列数 每行 排版 结果 缩略图' },
+  { label: '手机使用单列大图', section: 'search', anchor: 'columns', keywords: '手机 单列 双列 大图' },
   { label: '每次搜索数量', section: 'search', anchor: 'paging', keywords: '分页 每页 数量 页大小 条数' },
   { label: '自动加载下一页', section: 'search', anchor: 'paging', keywords: '滚动 加载更多 自动 追加 分页' },
   { label: '标签汉化', section: 'search', anchor: 'tags', keywords: '标签 中文 翻译 汉化' },
@@ -142,6 +143,8 @@ let quickLinkDragList = null;
 let quickLinkDragItems = null;
 const activeQuickLink = ref('');
 const searchSessionKey = 'gallery-lens.search-session';
+// 面板收起后仍保留已提交的筛选条件。
+const filtersOpen = ref(false);
 const filters = reactive({...defaultSearchDisplay.filters});
 const view = ref(defaultSearchDisplay.view);
 const loading = ref(true);
@@ -241,6 +244,20 @@ const rawResponse = ref('');
 const searchErrorKind = ref('');
 const inputError = ref('');
 const requestUrl = ref('');
+const resultsUseEx = computed(() => searchHandoff.value ? searchHandoff.value.hostname === 'exhentai.org' : preferences.useEx);
+const compactSearch = computed(() => !!requestUrl.value && requestUrl.value !== siteHomeUrl.value);
+const expandedShelf = ref('');
+const readingByUrl = computed(() => new Map(visibleRecentReading.value.map(item => [item.url, item.page / item.total])));
+const headerHidden = ref(false);
+let lastScrollTop = 0;
+function onSearchScroll() {
+  const top = Math.max(0, window.scrollY);
+  if (Math.abs(top - lastScrollTop) > 8 || top === 0) {
+    headerHidden.value = top > 100 && top > lastScrollTop;
+    lastScrollTop = top;
+  }
+  maybeAppendPage();
+}
 const cookieConfigured = ref(false);
 const cookieDraft = ref('');
 const cookieInput = ref(null);
@@ -729,6 +746,8 @@ const linkSettings = computed(() => [
     nameKey: 'label', fieldLabel: '名称', addressExample: '/?f_search=example',
     note: '可粘贴完整链接。访问站点随 EX 模式切换。',
     empty: '暂无快捷导航，可以添加链接，或在「数据与备份」中导入个人配置。',
+    dirty: quickLinkDrafts.value.length !== quickLinks.value.length || quickLinkDrafts.value.some((item, i) =>
+      item.label !== quickLinks.value[i].label || item.url !== quickLinks.value[i].url),
     items: quickLinkDrafts.value, error: quickLinkError.value, message: quickLinkMessage.value,
     useSitePrefix: true, save: saveQuickLinks,
   },
@@ -737,6 +756,8 @@ const linkSettings = computed(() => [
     nameKey: 'title', fieldLabel: '标题', addressExample: 'https://e-hentai.org/g/123456/abcdef/',
     note: '支持路径或完整画廊地址。列表顺序决定首页的跟踪顺序。',
     empty: '暂无跟踪项，可以添加画廊链接，或在搜索结果、画廊详情中收藏。',
+    dirty: favoriteDrafts.value.length !== favorites.value.length || favoriteDrafts.value.some((item, i) =>
+      item.title !== favorites.value[i].title || item.url !== favorites.value[i].url),
     items: favoriteDrafts.value, error: favoriteError.value, message: favoriteMessage.value,
     useSitePrefix: false, save: saveFavorites,
   },
@@ -1244,6 +1265,8 @@ function goHome() {
   tagPopover.value = null;
   activeQuickLink.value = '';
   clearSearchHandoff();
+  filtersOpen.value = false;
+  expandedShelf.value = '';
   resetFilters();
   requestUrl.value = '';
   pageIndex.value = 0;
@@ -1261,6 +1284,17 @@ function clearSearchHandoff() {
     current.searchParams.delete('url');
     history.replaceState(history.state, '', current);
   }
+}
+
+function selectResultsSite(useEx) {
+  if (useEx === resultsUseEx.value) return;
+  if (useEx !== preferences.useEx) {
+    preferences.useEx = useEx;
+    return;
+  }
+  // 转交站点与偏好不同。切回偏好时不会触发偏好监听器。
+  clearSearchHandoff();
+  void runSearch(firstSearchPage(requestUrl.value) || siteHomeUrl.value, 0);
 }
 
 function handleHomeClick(event) {
@@ -1286,10 +1320,14 @@ function submitSearch() {
   try {
     const handoff = searchHandoff.value;
     const extras = handoff?.pathname === '/' ? handoff.extras : [];
+    filters.advanced = filtersOpen.value || activeFilterCount.value > 0;
     const url = buildSearchUrl(searchText.value, filters, handoff ? handoff.hostname === 'exhentai.org' : preferences.useEx, extras);
     handoffError.value = '';
+    filtersOpen.value = false;
+    expandedShelf.value = '';
     runSearch(url, 0);
   } catch (failure) {
+    if (activeFilterCount.value) filtersOpen.value = true;
     inputError.value = failure.message;
     searchInput.value?.focus();
   }
@@ -1300,6 +1338,8 @@ function openQuickLink(item) {
   const target = sourceUrl(item.url, preferences.useEx);
   if (!target) return;
   clearSearchHandoff();
+  expandedShelf.value = '';
+  filtersOpen.value = false;
   activeQuickLink.value = item.label;
   const url = new URL(target);
   runSearch(target, url.searchParams.has('next') || url.searchParams.has('prev') ? null : 0);
@@ -1308,7 +1348,7 @@ function openQuickLink(item) {
 function navigate(page) {
   const url = result.value?.pages[page];
   if (!url || loading.value || appendLoading.value) return;
-  resultsHeading.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  resultsHeading.value?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   const targetIndex = {
     first: 0, last: null,
     prev: firstPageIndex.value === null ? null : Math.max(0, firstPageIndex.value - 1),
@@ -1378,7 +1418,7 @@ onMounted(async () => {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
     if (saved && typeof saved === 'object') {
-      for (const key of ['onboardingSeen', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'gallerySeamlessBrowse', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
+      for (const key of ['onboardingSeen', 'mobileSingleColumn', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'gallerySeamlessBrowse', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
         if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
       }
       if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
@@ -1435,7 +1475,7 @@ onMounted(async () => {
   window.addEventListener('storage', onLibraryStorage);
   window.addEventListener('storage', onCacheScopeChange);
   window.addEventListener('wheel', onResultsWheel, {passive: true});
-  window.addEventListener('scroll', maybeAppendPage, {passive: true});
+  window.addEventListener('scroll', onSearchScroll, {passive: true});
   window.addEventListener('touchstart', onResultsTouchStart, {passive: true});
   window.addEventListener('touchmove', onResultsTouchMove, {passive: true});
   window.addEventListener('keydown', onResultsScrollKey);
@@ -1502,6 +1542,7 @@ onMounted(async () => {
     await nextTick();
     requestAnimationFrame(() => {
       const anchor = Array.from(resultsList.value?.children || []).find(item => item.dataset.gallery === searchReturn.anchor);
+      if (anchor) anchor.classList.add('returned-card');
       if (anchor) window.scrollBy({top: anchor.getBoundingClientRect().top - searchReturn.offset, behavior: 'instant'});
     });
   });
@@ -1549,7 +1590,7 @@ onUnmounted(() => {
   window.removeEventListener('storage', onLibraryStorage);
   window.removeEventListener('storage', onCacheScopeChange);
   window.removeEventListener('wheel', onResultsWheel);
-  window.removeEventListener('scroll', maybeAppendPage);
+  window.removeEventListener('scroll', onSearchScroll);
   window.removeEventListener('touchstart', onResultsTouchStart);
   window.removeEventListener('touchmove', onResultsTouchMove);
   window.removeEventListener('keydown', onResultsScrollKey);
@@ -1557,7 +1598,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="!settingsOnly" class="app-shell">
+  <div v-if="!settingsOnly" class="app-shell search-shell" :class="{'compact-search': compactSearch, 'single-mobile': preferences.mobileSingleColumn, 'hide-header': headerHidden}">
     <SiteHeader :home-url="siteHomeUrl" :inbox-back="fromSubscription" onboarding @home="handleHomeClick" @settings="openSettings" />
 
     <main>
@@ -1574,10 +1615,10 @@ onUnmounted(() => {
           <UiIcon class="search-icon" name="search" :size="20" />
           <input id="search-input" ref="searchInput" v-model="searchText" role="combobox" aria-autocomplete="list" type="text" autocomplete="off" spellcheck="false" :aria-invalid="Boolean(inputError)" :aria-describedby="inputError ? 'search-validation' : undefined" :aria-expanded="Boolean(suggestions.length)" aria-controls="tag-suggestions" placeholder="输入标题、关键词或标签组合…" @input="searchInputChanged" @focus="event => { searchCaret = event.target.selectionStart ?? searchText.length; suggestionOpen = true; }" @click="event => { searchCaret = event.target.selectionStart ?? searchText.length; }" @keydown="searchInputKeydown" @blur="suggestionOpen = false" />
           <div class="search-actions">
-            <button class="advanced-toggle" type="button" data-onboarding="filters" :aria-expanded="filters.advanced" aria-controls="advanced-panel" @click="filters.advanced = !filters.advanced">
-              <UiIcon name="filter" :size="16" /> 高级筛选 <span v-if="activeFilterCount" class="filter-count">{{ activeFilterCount }}</span><UiIcon class="advanced-chevron" :class="{ open: filters.advanced }" name="chevron-down" :size="14" />
+            <button aria-label="高级筛选" class="advanced-toggle" type="button" data-onboarding="filters" :aria-expanded="filtersOpen" aria-controls="advanced-panel" @click="filtersOpen = !filtersOpen">
+              <UiIcon name="filter" :size="16" /><span class="search-caption">高级筛选</span> <span v-if="activeFilterCount" class="filter-count">{{ activeFilterCount }}</span><UiIcon class="advanced-chevron" :class="{ open: filtersOpen }" name="chevron-down" :size="14" />
             </button>
-            <button type="submit" class="primary-button" :disabled="loading">{{ loading ? '搜索中…' : '开始搜索' }} <UiIcon name="arrow-right" :size="17" /></button>
+            <button type="submit" class="primary-button" :disabled="loading" :aria-label="loading ? '搜索中…' : '开始搜索'"><span class="search-caption">{{ loading ? '搜索中…' : '开始搜索' }}</span> <UiIcon name="arrow-right" :size="17" /></button>
           </div>
           <div v-if="suggestions.length" id="tag-suggestions" class="tag-suggestions" role="listbox" aria-label="标签联想">
             <button v-for="(entry, index) in suggestions" :key="entry.key" type="button" role="option" :aria-selected="selectedSuggestion === index" :class="{ selected: selectedSuggestion === index }" @pointerdown.prevent="acceptSuggestion(entry)" @click="suggestionOpen && acceptSuggestion(entry)">
@@ -1588,7 +1629,7 @@ onUnmounted(() => {
         </form>
         <p v-if="inputError" id="search-validation" class="search-validation" role="alert"><UiIcon name="alert" :size="15" />{{ inputError }}</p>
         <p v-if="handoffError" class="search-validation" role="alert">{{ handoffError }}</p>
-        <div v-show="filters.advanced" id="advanced-panel" class="advanced-panel">
+        <div v-show="filtersOpen" id="advanced-panel" class="advanced-panel">
           <div class="filter-bar">
             <span class="filter-bar-title">筛选条件</span>
             <span class="filter-bar-state" :class="{ active: activeFilterCount }" aria-live="polite">{{ activeFilterCount ? `已启用 ${activeFilterCount} 项` : '未启用' }}</span>
@@ -1625,30 +1666,35 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <nav class="quick-searches" data-onboarding="shortcuts" aria-label="快速导航">
+      <div class="search-shelves" data-onboarding="shortcuts">
+      <nav class="quick-searches" aria-label="快速导航">
+        <button class="shelf-toggle" type="button" :aria-expanded="expandedShelf === 'links'" @click="expandedShelf = expandedShelf === 'links' ? '' : 'links'"><UiIcon name="bookmark" :size="15"/>快速导航<UiIcon name="chevron-down" :size="13"/></button>
         <div class="quick-search-heading">
           <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
           <button class="quick-search-edit" type="button" @click="openSettings('links', 'quick-links')">编辑</button>
         </div>
         <div class="quick-search-list">
           <button v-for="(item, index) in quickLinks" :key="`${item.url}-${index}`" type="button" :disabled="loading" :title="sourceUrl(item.url, preferences.useEx)" :aria-pressed="activeQuickLink === item.label" @click="openQuickLink(item)">{{ item.label }}<UiIcon name="arrow-right" :size="12" /></button>
+          <a v-if="currentSubscription && subscribedSource" class="favorite-link" :href="subscriptionsHref(subscribedSource)"><UiIcon name="bell" :size="13" /> 查看订阅</a>
+          <button v-else type="button" class="quick-search-save quick-search-subscribe" :disabled="!currentSubscription || subscribing" @click="subscribeCurrentSearch"><UiIcon name="plus" :size="13" /> 订阅搜索链接</button>
           <button type="button" class="quick-search-save" :disabled="!currentSavedSearch || isSearchSaved || savingSearch" @click="saveCurrentSearch"><UiIcon name="plus" :size="13" /> 保存搜索链接</button>
         </div>
       </nav>
 
       <nav class="quick-searches favorite-galleries" aria-label="画廊跟踪">
+        <button class="shelf-toggle" type="button" :aria-expanded="expandedShelf === 'favorites'" @click="expandedShelf = expandedShelf === 'favorites' ? '' : 'favorites'"><UiIcon name="book" :size="15"/>画廊跟踪<UiIcon name="chevron-down" :size="13"/></button>
         <div class="quick-search-heading">
           <span class="quick-search-label"><UiIcon name="book" :size="15" /> 画廊跟踪<span v-if="visibleFavorites.length" class="quick-search-count" aria-hidden="true">{{ visibleFavorites.length }}</span></span>
           <button class="quick-search-edit" type="button" @click="openSettings('links', 'favorites')">编辑</button>
         </div>
         <div class="quick-search-list">
           <a v-for="item in visibleFavorites" :key="item.url" class="favorite-link" :href="localGalleryUrl(item.url)" :title="item.title"><span class="favorite-title">{{ item.title }}</span><UiIcon name="arrow-right" :size="12" /></a>
-          <a v-if="currentSubscription && subscribedSource" class="favorite-link" :href="subscriptionsHref(subscribedSource)"><UiIcon name="bell" :size="13" /> 查看订阅</a>
-          <button v-else type="button" class="quick-search-save quick-search-subscribe" :disabled="!currentSubscription || subscribing" @click="subscribeCurrentSearch"><UiIcon name="plus" :size="13" /> 订阅搜索链接</button>
-          <span v-if="!visibleFavorites.length" class="favorite-empty">{{ favorites.length ? `当前站点没有跟踪项，另有 ${favorites.length} 个跟踪项在另一个站点` : '还没有跟踪的画廊，在搜索结果或画廊详情点收藏图标即可加入' }}</span>
+          <button v-if="!visibleFavorites.length" type="button" class="add-gallery quick-search-save" @click="openSettings('links', 'favorites')"><UiIcon name="plus" :size="13"/>添加画廊</button>
+          <span v-if="!visibleFavorites.length && favorites.length" class="favorite-empty">另一个站点有 {{ favorites.length }} 个跟踪项</span>
         </div>
       </nav>
 
+      </div>
       <section v-if="visibleRecentReading.length || libraryError" class="results-section personal-library" aria-label="本机书库">
         <div v-if="visibleRecentReading.length">
           <h2>继续阅读</h2>
@@ -1671,11 +1717,11 @@ onUnmounted(() => {
             <div class="results-summary">
               <div>
                 <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
-                <small v-if="result" class="page-count">{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目<span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
+                <small v-if="result" class="page-count"><template v-if="pagePosition && !result.approximate && firstPageIndex * preferences.searchPageSize + result.items.length <= result.total">{{ firstPageIndex * preferences.searchPageSize + 1 }}–{{ firstPageIndex * preferences.searchPageSize + result.items.length }} / {{ result.total }}</template><template v-else>{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目</template><span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
               </div>
-              <label class="results-ex" title="勾选访问 ExHentai，取消勾选访问 E-Hentai">
-                <input v-model="preferences.useEx" type="checkbox" /> 查看 EX 搜索结果
-              </label>
+              <div class="site-choice" role="group" aria-label="访问站点">
+                <button v-for="site in [false, true]" :key="String(site)" type="button" :aria-pressed="resultsUseEx === site" :title="site ? 'ExHentai' : 'E-Hentai'" @click="selectResultsSite(site)">{{ site ? 'EX' : 'EH' }}</button>
+              </div>
             </div>
           </div>
           <nav v-if="result" class="pagination" aria-label="上方分页">
@@ -1683,20 +1729,18 @@ onUnmounted(() => {
             <span class="pagination-current" aria-live="polite">{{ visiblePages }}<template v-if="totalPages"> / {{ result.approximate ? '约 ' : '' }}{{ totalPages }}</template></span>
             <button v-for="page in paginationOptions.slice(2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="navigate(page.key)"><UiIcon :name="page.icon" :size="15" /></button>
           </nav>
-          <div class="view-switch" role="group" aria-label="展示形式">
+          <div class="view-switch" :data-view="view" role="group" aria-label="展示形式">
               <button type="button" :aria-pressed="view === 'thumbnail'" aria-label="缩略图模式" @click="view = 'thumbnail'"><UiIcon name="grid" :size="16" /> <span>缩略图</span></button>
               <button type="button" :aria-pressed="view === 'extended'" aria-label="扩展模式" @click="view = 'extended'"><UiIcon name="list" :size="17" /> <span>扩展</span></button>
               <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="view = 'minimal'"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
           </div>
         </div>
-        <div v-if="pagePosition" class="page-position" role="group" :aria-label="`浏览进度约 ${pagePosition.start}% 到 ${pagePosition.end}%`">
-          <span class="page-position-label">浏览进度 <strong>{{ pagePosition.start }}%–{{ pagePosition.end }}%</strong></span>
-          <div class="page-position-track" role="progressbar" :aria-valuenow="pagePosition.end" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="`约 ${pagePosition.start}% 到 ${pagePosition.end}%`" aria-label="浏览进度"><span :style="{ left: `${pagePosition.start}%`, width: `${pagePosition.end - pagePosition.start}%` }"></span></div>
-          <span class="page-position-note">{{ pagePosition.label }} · 按结果总数估算</span>
+        <div v-if="pagePosition" class="page-position" :title="`${pagePosition.label} · 结果位置约 ${pagePosition.start}%–${pagePosition.end}%（按结果总数估算）`" role="group" :aria-label="`结果位置约 ${pagePosition.start}% 到 ${pagePosition.end}%`">
+          <div class="page-position-track" role="progressbar" :aria-valuenow="pagePosition.end" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="`约 ${pagePosition.start}% 到 ${pagePosition.end}%`" aria-label="结果位置"><span :style="{ left: `${pagePosition.start}%`, width: `${pagePosition.end - pagePosition.start}%` }"></span></div>
         </div>
 
         <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>暂时无法展示结果</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="searchErrorKind === 'auth'" type="button" @click="openSettings()"><UiIcon name="settings" :size="16" /> 打开系统配置</button><button v-else type="button" @click="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})">重试</button><a v-if="searchErrorKind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
-        <SearchSkeleton v-if="loading && !result" :view="view" :columns="preferences.searchColumns" :style="{ '--thumb-columns': preferences.searchColumns }"/>
+        <SearchSkeleton :single="preferences.mobileSingleColumn" v-if="loading && !result" :view="view" :columns="preferences.searchColumns" :style="{ '--thumb-columns': preferences.searchColumns }"/>
         <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里</p></div>
         <template v-else-if="result">
           <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试</p></div>
@@ -1727,19 +1771,25 @@ onUnmounted(() => {
                 <div class="minimal-pages">{{ item.pages || '页数未知' }}</div>
               </template>
               <template v-else>
-                <a class="item-image" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="leaveSearchResult($event, item)">
+                <a class="item-image" :aria-label="`封面：${item.title}`" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="leaveSearchResult($event, item)">
                 <img v-if="view === 'thumbnail' && item.image" class="item-image-matte" :src="displayImageUrl(item.image)" alt="" aria-hidden="true" loading="lazy" decoding="async" />
                 <img v-if="item.image" :src="displayImageUrl(item.image)" :alt="item.title" loading="lazy" decoding="async" />
                 <span v-else class="missing-image"><UiIcon name="image" :size="24" /> 无封面</span>
+                <template v-if="view === 'thumbnail'">
+                  <span class="cover-pages">{{ item.pages.match(/^\d+/)?.[0] || '?' }} 页</span>
+                  <span v-if="item.ratingPosition" class="cover-rating rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span>
+                  <span v-if="item.url && readingByUrl.has(libraryGalleryUrl(item.url))" class="cover-progress" :style="{width: readingByUrl.get(libraryGalleryUrl(item.url)) * 100 + '%'}"></span>
+                </template>
               </a>
               <h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
-              <div class="item-main"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span><span v-if="item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
+              <div class="item-main"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span><span v-if="view === 'extended' && item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
                 <div class="item-details">
+                  <span v-if="view === 'thumbnail' && item.uploader" class="card-uploader" :title="item.uploader">{{ item.uploader }}</span>
                   <time :datetime="item.published.replace(' ', 'T')" :title="item.published">
                     <UiIcon :size="14" name="calendar"/>
                     {{ view === 'extended' ? (item.published || '时间未知') : relativePublished(item.published) }}
                   </time>
-                  <span :title="item.pages" class="item-pages"><UiIcon :size="14" name="book"/>{{ view === 'thumbnail' ? `${item.pages.match(/^\d+/)?.[0] || '?'}页` : item.pages || '页数未知' }}</span>
+                  <span v-if="view !== 'thumbnail'" :title="item.pages" class="item-pages"><UiIcon :size="14" name="book"/>{{ item.pages || '页数未知' }}</span>
                   <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link item-torrent" label="种子" title="打开种子" :icon-size="14"/>
                   <span v-else class="no-torrent item-torrent"><UiIcon :size="14" name="download"/>暂无种子</span></div>
               <div class="item-extra"><a v-if="item.uploaderUrl" :href="item.uploaderUrl" target="_blank" rel="noopener noreferrer">上传者：{{ item.uploader }}</a><div v-for="group in item.tagGroups" :key="group.label" class="tag-group"><span>{{ group.label }}</span><div><template v-for="tag in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag tag-detail-trigger" :title="tag.key" @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else class="tag" :title="tag.key || tag.original">{{ tagText(tag) }}</span></template></div></div></div>
@@ -1798,7 +1848,10 @@ onUnmounted(() => {
                   <button type="button" :aria-label="`${entry.label} · ${settingsSectionLabel(entry.section)}`" @click="jumpToSetting(entry)">{{ entry.label }}</button>
                 </template>
               </div>
-              <div v-else class="settings-nav-list">
+              <select v-if="!settingsQuery.trim()" class="mobile-category" aria-label="选择配置分类" :value="settingsCategory" @change="selectSettingsSection($event.target.value)">
+                <option v-for="section in settingsSections" :key="section.key" :value="section.key">{{ section.label }}</option>
+              </select>
+              <div v-if="!settingsQuery.trim()" class="settings-nav-list">
                 <button v-for="section in settingsSections" :key="section.key" type="button" :aria-pressed="settingsCategory === section.key" @click="selectSettingsSection(section.key)">
                   <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span>
                 </button>
@@ -1829,7 +1882,7 @@ onUnmounted(() => {
                 </div>
                         <section class="cookie-settings" data-setting="cookie" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
         <p>Cookie 仅保存在当前浏览器中。浏览器未保存 Cookie 时，本地服务可从 <code>.env.local</code> 读取备用值。</p>
-        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后隐藏内容。再次填写会覆盖已有 Cookie。</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
+        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后隐藏内容。再次填写会覆盖已有 Cookie。</p><p v-if="cookieDraft.trim()" class="draft-note">有未保存的更改</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
 
         </section>
               </section>
@@ -1876,6 +1929,7 @@ onUnmounted(() => {
                     <label id="search-columns-label" for="search-columns">每行展示数量</label>
                     <SettingsSelect v-if="settingsCategory === 'search'" id="search-columns" v-model="preferences.searchColumns" :options="searchColumnOptions" />
                   </div>
+                  <div class="feature-switch-setting"><label><input v-model="preferences.mobileSingleColumn" type="checkbox"/> 手机使用单列大图</label></div>
                   <p class="settings-detail-note">缩略图模式每行显示 5–10 个结果，列数会在窄屏自动减少。</p>
                 </div>
                 <div class="settings-preference-group" data-setting="paging">
@@ -2026,6 +2080,7 @@ onUnmounted(() => {
                       <button class="settings-action-button is-primary" type="submit">保存设置</button>
                     </div>
                   </div>
+                  <p v-if="group.dirty" class="draft-note">有未保存的更改</p>
                   <p v-if="group.error" class="form-error" role="alert">{{ group.error }}</p>
                   <p v-else-if="group.message" class="settings-message" role="status">{{ group.message }}</p>
                   <p class="quick-link-manager-note">{{ group.note }}</p>

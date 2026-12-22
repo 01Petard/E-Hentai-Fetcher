@@ -1,6 +1,6 @@
 // [INPUT]: 接收本地 API 请求，并使用源站连接和独立会话。
 // [OUTPUT]: 提供搜索代理、会话诊断、配置、下载和 ntfy 摘要接口。
-// [POS]: 开发服务、Docker 与 Vercel 共用的请求路由。
+// [POS]: 开发服务、Docker 与 Vercel 共用的 API 路由，不分发页面。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import { readFile, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
@@ -10,7 +10,6 @@ import { request as httpsRequest } from 'node:https';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { createSessionCookieJar, exSessionMessage, isExSessionRejected } from './sessionCookies.js';
 const cookieFile = new URL('../.env.local', import.meta.url);
-const debugFile = new URL('../debug.html', import.meta.url);
 const maxRequestBytes = 16 * 1024;
 const maxResponseBytes = 25 * 1024 * 1024;
 const maxTorrentBytes = 12 * 1024 * 1024;
@@ -398,12 +397,6 @@ async function route(request, response) {
       return;
     }
   }
-  if (path === '/debug' && request.method === 'GET') {
-    const html = await readFile(debugFile);
-    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length });
-    response.end(html);
-    return;
-  }
   if (path === '/api/config' && request.method === 'GET') {
     sendJson(response, 200, { configured: Boolean(await readCookie(request)) });
     return;
@@ -574,7 +567,7 @@ async function route(request, response) {
 
 export function handleApiRequest(request, response) {
   const path = new URL(request.url, 'http://127.0.0.1').pathname;
-  if (!['/debug', '/api/config', '/api/config/cookie', '/api/gallery-posted', '/api/tag-translations', '/api/torrent-download', '/api/image-download', '/api/ex-cover', '/api/ntfy-notifications', '/fetch', ...(quickLinksFile ? ['/api/quick-links'] : [])].includes(path)) return false;
+  if (!['/api/config', '/api/config/cookie', '/api/gallery-posted', '/api/tag-translations', '/api/torrent-download', '/api/image-download', '/api/ex-cover', '/api/ntfy-notifications', '/fetch', ...(quickLinksFile ? ['/api/quick-links'] : [])].includes(path)) return false;
   route(request, response).catch(error => {
     if (response.writableEnded) return;
     if (response.headersSent) { response.destroy(error); return; }

@@ -7,6 +7,6 @@
     { "source": "/image", "destination": "/index.html" },
     { "source": "/subscriptions", "destination": "/index.html" },
     { "source": "/inbox", "destination": "/index.html" },
-    { "source": "/debug", "destination": "/debug.html" }
+    { "source": "/debug", "destination": "/index.html" }
   ]
 }

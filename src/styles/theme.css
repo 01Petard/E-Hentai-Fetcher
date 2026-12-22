@@ -1,14 +1,13 @@
 /* [INPUT]: 使用 palettes.css 的色板节点与主题控制器写入的氛围强度。
- * [OUTPUT]: 提供全站字阶、文字语义色、明暗主题与液态背景配色。
+ * [OUTPUT]: 提供界面无衬线字体和画廊标题手写体、控件圆角、交互色、全站字阶、文字语义色、明暗主题与液态背景配色。
  * [POS]: 页面启动时加载的主题入口。液态背景绘制在内容下方。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import './palettes.css';
 
 @font-face {
-    font-family: "Gallery Lens Serif";
-    src: url("/gallery-lens-serif.woff2") format("woff2");
-    font-weight: 450;
-    font-style: normal;
+    font-family: "Klee One";
+    src: url("/klee-one-600.woff2") format("woff2");
+    font-weight: 600;
     font-display: swap;
 }
 
@@ -78,10 +77,12 @@
     --reader-text-danger: #FFC1B8;
     --accent-ink: #232A33;
 
-    /* 宋体用于页面与区块标题，无衬线用于阅读和操作，等宽用于技术值。 */
-    --font-heading: "Gallery Lens Serif", "Songti SC", "Noto Serif CJK SC", "Noto Serif CJK JP", "Yu Mincho", SimSun, Georgia, serif;
     --font-sans: "Gallery Lens Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-    --font-mono: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+    --font-gallery-title: "Klee One", "Kaiti SC", "KaiTi", "Noto Serif CJK SC", "Gallery Lens Sans", "PingFang SC", "Microsoft YaHei",
+        "Noto Sans CJK SC", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", "AppleMyungjo", "Noto Serif KR", "Apple SD Gothic Neo",
+        "Malgun Gothic", "Noto Sans KR", "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+    --font-heading: var(--font-sans);
+    --font-mono: var(--font-sans);
     --fs-caption: .75rem;
     --fs-body: .875rem;
     --fs-title: 1rem;
@@ -109,12 +110,12 @@
     --space-7: 48px;
     --space-8: 64px;
     --space-9: 96px;
-    /* Geometry rule: every rectangular surface is square (0). Only data points
-       and spinners may be circular, via --radius-round. */
-    --radius-1: 0;
-    --radius-2: 0;
-    --radius-3: 0;
-    --radius-4: 0;
+    /* 标签、控件、内容面板和浮层依次扩大圆角。 */
+    --radius-1: 3px;
+    --radius-2: 5px;
+    --radius-3: 8px;
+    --radius-4: 12px;
+    --interaction: #306d74;
     --radius-round: 50%;
     --radius-pill: 0;
     --hairline: 1px;
@@ -165,6 +166,7 @@
     color-scheme: dark;
     --page-bg: #101216;
     --surface: #191C22;
+    --interaction: #84ced0;
     --surface-soft: #20242B;
     --surface-hover: #2A2F38;
     --surface-selected: #262B33;

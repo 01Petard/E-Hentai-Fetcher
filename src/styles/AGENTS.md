@@ -1,0 +1,16 @@
+# styles/
+
+> L2 | Parent: [AGENTS.md](../AGENTS.md)
+
+- `index.css` 固定全局样式的层叠顺序。
+- `palettes.css` 将皮肤色板映射为语义色。
+- `theme.css` 定义界面字体和画廊标题的多语言回退顺序，定义明暗主题、圆角和液态背景变量。
+- `style.css` 提供首页、设置和共享控件的基础布局。
+- `loadingIndicator.css` 定义加载指示器及其动画。
+- `details.css` 布局画廊目录、详情与阅读器。
+- `privacyMode.css` 控制图片模糊和临时显示。
+- `system.css` 将主题变量应用到各页面和浮层。
+- `refinements.css` 调整搜索、阅读、订阅和配置的交互状态及窄屏布局。
+- `motion.css` 定义页面入场、控件反馈和减弱动效规则。
+
+[PROTOCOL]: Update this header on change, then check AGENTS.md

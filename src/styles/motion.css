@@ -1,5 +1,5 @@
 /* [INPUT]: 页面根容器、首屏文字、结果网格、图片与弹层的出现时机。
- * [OUTPUT]: 渐入渐出、模糊渐晰、错峰入场与减弱动效的降级规则。
+ * [OUTPUT]: 渐入渐出、模糊渐晰、错峰入场、搜索交互、返回定位与减弱动效的降级规则。
  * [POS]: index.css 最后一个样式层，用更晚的顺序覆盖基础层的入场动画。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
@@ -307,4 +307,52 @@ dialog.gallery-download-dialog:not([open]) {
     }
     :root:not(.privacy-mode) img:not([data-loaded]) { filter: none !important; }
     .detail-placeholder, .detail-image-placeholder { background-image: none !important; }
+}
+
+@keyframes favorite-pulse {
+    50% { scale: 1.18; }
+}
+@keyframes return-focus {
+    from { outline-color: var(--interaction); }
+    to { outline-color: transparent; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .search-shell .hero-heading { transition: max-height 200ms ease, opacity 160ms ease; }
+    .search-shell .site-header { transition: translate 190ms var(--ease-out); }
+    .search-hero .advanced-panel {
+        interpolate-size: allow-keywords;
+        transition: height 200ms ease, opacity 160ms ease, display 200ms allow-discrete;
+    }
+    @starting-style {
+        .search-hero .advanced-panel { height: 0; opacity: 0; overflow: clip; }
+    }
+    .search-hero .advanced-panel[style*="display: none"] { height: 0; opacity: 0; overflow: clip; }
+    :is(.app-shell,.detail-shell,.settings-dialog) button:enabled:active { scale: .98; }
+    :is(.view-switch,.site-choice,.inbox-filters,.detail-title-actions) button {
+        transition: scale 100ms ease, background-color 150ms ease, color 150ms ease;
+    }
+    .settings-category input[type=checkbox]::before { transition: transform 160ms var(--ease-out); }
+    .gallery-favorite[aria-pressed=true] svg { animation: favorite-pulse 230ms ease-out; }
+    .gallery-item.returned-card {
+        outline: 2px solid transparent;
+        outline-offset: 2px;
+        animation: return-focus 1.5s ease-out both;
+    }
+    .detail-menu:popover-open, .tag-suggestions {
+        transition: opacity 140ms ease, translate 140ms ease;
+        @starting-style { opacity: 0; translate: 0 4px; }
+    }
+    :root:not(.privacy-mode) .gallery .item-image img:not(.item-image-matte) {
+        transition: opacity 240ms ease, filter var(--motion-focus) var(--ease-enter), transform 200ms ease;
+    }
+    :root:not(.privacy-mode) .gallery .item-image img:not([data-loaded],.item-image-matte) { opacity: .25; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    :root:not(.privacy-mode) .gallery.thumbnail .item-image:hover img:not(.item-image-matte) { transform: scale(1.025); }
+    :is(.site-choice,.view-switch,.inbox-filters) button[aria-pressed=false]:hover {
+        background: color-mix(in srgb, var(--interaction) 12%, transparent);
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .search-shell .view-switch::before { transition: translate 180ms var(--ease-out); }
 }
