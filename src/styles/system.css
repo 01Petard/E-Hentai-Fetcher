@@ -2802,19 +2802,13 @@ dialog.settings-dialog::backdrop {
     border-top-color: color-mix(in srgb, var(--border) 55%, transparent);
 }
 
-.quick-search-label .quick-search-count {
-    margin-left: var(--space-1);
-    color: var(--ink-500);
-    font-variant-numeric: tabular-nums;
-}
-
 /* 签条与快速导航的按钮同尺寸，但画廊跟踪项是站内画廊链接，所以用标题 + 箭头。 */
 .quick-search-list > a.favorite-link {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     max-width: 280px;
-    min-height: 28px;
+    min-height: 26px;
     padding: 0 var(--space-2);
     border: 1px solid var(--border);
     border-radius: 0;

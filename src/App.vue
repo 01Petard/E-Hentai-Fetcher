@@ -1684,7 +1684,7 @@ onUnmounted(() => {
       <nav class="quick-searches favorite-galleries" aria-label="画廊跟踪">
         <button class="shelf-toggle" type="button" :aria-expanded="expandedShelf === 'favorites'" @click="expandedShelf = expandedShelf === 'favorites' ? '' : 'favorites'"><UiIcon name="book" :size="15"/>画廊跟踪<UiIcon name="chevron-down" :size="13"/></button>
         <div class="quick-search-heading">
-          <span class="quick-search-label"><UiIcon name="book" :size="15" /> 画廊跟踪<span v-if="visibleFavorites.length" class="quick-search-count" aria-hidden="true">{{ visibleFavorites.length }}</span></span>
+          <span class="quick-search-label"><UiIcon name="book" :size="15" /> 画廊跟踪</span>
           <button class="quick-search-edit" type="button" @click="openSettings('links', 'favorites')">编辑</button>
         </div>
         <div class="quick-search-list">
