@@ -1,15 +1,8 @@
 /* [INPUT]: 使用 palettes.css 的色板节点与主题控制器写入的氛围强度。
- * [OUTPUT]: 提供界面无衬线字体和画廊标题手写体、控件圆角、交互色、全站字阶、文字语义色、明暗主题与液态背景配色。
+ * [OUTPUT]: 提供界面无衬线字体和画廊标题衬线字体、控件圆角、交互色、全站字阶、文字语义色、明暗主题与液态背景配色。
  * [POS]: 页面启动时加载的主题入口。液态背景绘制在内容下方。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import './palettes.css';
-
-@font-face {
-    font-family: "Klee One";
-    src: url("/klee-one-600.woff2") format("woff2");
-    font-weight: 600;
-    font-display: swap;
-}
 
 @font-face {
     font-family: "Gallery Lens Sans";
@@ -78,9 +71,8 @@
     --accent-ink: #232A33;
 
     --font-sans: "Gallery Lens Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-    --font-gallery-title: "Klee One", "Kaiti SC", "KaiTi", "Noto Serif CJK SC", "Gallery Lens Sans", "PingFang SC", "Microsoft YaHei",
-        "Noto Sans CJK SC", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", "AppleMyungjo", "Noto Serif KR", "Apple SD Gothic Neo",
-        "Malgun Gothic", "Noto Sans KR", "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+    --font-gallery-title: Baskerville, Georgia, "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", SimSun, serif;
+    --font-gallery-title-ja: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif CJK JP", "Noto Serif JP", "MS PMincho", serif;
     --font-heading: var(--font-sans);
     --font-mono: var(--font-sans);
     --fs-caption: .75rem;

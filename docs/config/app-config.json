@@ -7,6 +7,7 @@
     "preferences": {
       "searchPageSize": 50,
       "searchColumns": 9,
+      "mobileSingleColumn": false,
       "searchAutoLoad": true,
       "translateTags": true,
       "tagDetails": true,
@@ -115,29 +116,39 @@
         "sortOrder": 17
       },
       {
-        "label": "moriaaa",
+        "label": "MoriAAA",
         "url": "/?f_search=moriaaa",
         "sortOrder": 18
       },
       {
+        "label": "Revi AI ART",
+        "url": "/?f_search=Revi+AI+ART",
+        "sortOrder": 19
+      },
+      {
+        "label": "YakeArt",
+        "url": "/?f_search=YakeArt",
+        "sortOrder": 20
+      },
+      {
         "label": "上传者 bb2333",
         "url": "/uploader/bb2333",
-        "sortOrder": 19
+        "sortOrder": 21
       },
       {
         "label": "上传者demo1997",
         "url": "/uploader/demo1997",
-        "sortOrder": 20
+        "sortOrder": 22
       },
       {
         "label": "上传者JeffreyMa",
         "url": "/uploader/JeffreyMa",
-        "sortOrder": 21
+        "sortOrder": 23
       },
       {
         "label": "自定义",
         "url": "/?f_search=f:%22big+ass%24%22%3Bf:stockings%24%3Bf:%22big+breasts%24%22%3Bf:blowjob%24%3Bo:%22ai+generated%24%E2%80%9D&f_srdd=4&advsearch=1",
-        "sortOrder": 22
+        "sortOrder": 24
       }
     ],
     "gallery": {
@@ -220,5 +231,5 @@
       }
     ]
   },
-  "exportedAt": "2026-12-15T03:24:41.075Z"
+  "exportedAt": "2026-12-23T02:39:24.303Z"
 }

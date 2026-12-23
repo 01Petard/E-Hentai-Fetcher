@@ -1,5 +1,5 @@
 // [INPUT]: 接收源站详情 HTML 和请求地址。
-// [OUTPUT]: 解析画廊、星级图和单图详情，生成本地阅读链接。
+// [OUTPUT]: 解析画廊及种子数量、星级图和单图详情，生成本地阅读链接。
 // [POS]: 详情页和阅读器共用的源站详情解析。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -122,7 +122,7 @@ export function parseGalleryDetail(html, requestUrl) {
         uploaderUrl: uploaderLink(doc.querySelector('#gdn a')?.getAttribute('href'), requestUrl),
         metadata, rating, ratingSprite,
         ratingPosition: /^-?\d+px\s+-?\d+px$/.test(ratingPosition) ? ratingPosition : '',
-        torrentUrl, tags, images, comments,
+        torrentUrl, torrentCount: torrentCount === undefined ? null : Number(torrentCount), tags, images, comments,
         imageRange: rangeText, totalImages,
         sourcePageSize,
         sourcePageCount: Math.max(...sourcePageNumbers, sourcePageSize ? Math.ceil(totalImages / sourcePageSize) : 1),

@@ -28,7 +28,8 @@ const loadingStyle = ref(readLoadingStyle());
 const error = ref('');
 const downloadError = ref('');
 const downloading = ref('');
-const unavailable = computed(() => props.actionFirst && (!props.item.torrentUrl || data.value?.items.length === 0));
+const count = computed(() => data.value?.items.length ?? props.item.torrentCount);
+const unavailable = computed(() => props.actionFirst && (!props.item.torrentUrl || count.value === 0));
 let requestVersion = 0;
 let site;
 let observer;
@@ -151,7 +152,8 @@ async function downloadTorrent(torrent) {
 
 <template>
   <button ref="trigger" v-bind="$attrs" type="button" :disabled="unavailable" :popovertarget="dropdownId" @click.stop>
-    <UiIcon name="download" :size="iconSize"/>{{ unavailable ? '无种子' : label }}
+    <UiIcon :name="actionFirst ? 'magnet' : 'download'" :size="iconSize"/>{{ unavailable ? '暂无种子' : label }}
+    <span v-if="actionFirst && !unavailable && count != null" class="torrent-count">{{ count }}</span>
   </button>
   <div :id="dropdownId" ref="dropdown" class="torrent-dropdown" :class="{'action-first': actionFirst}" popover="auto" role="region" aria-label="种子列表"
        @beforetoggle="onBeforeToggle" @click.stop>
@@ -168,11 +170,11 @@ async function downloadTorrent(torrent) {
           <span v-if="torrent.outdated" class="torrent-outdated">已过期</span>
         </div>
         <div class="torrent-facts">
-          <span>发布 {{ torrent.posted || '未知' }}</span>
-          <span>大小 {{ torrent.size || '未知' }}</span>
-          <span>做种 {{ torrent.seeds || '0' }}</span>
+          <span class="torrent-size">{{ torrent.size || '大小未知' }}</span>
+          <span class="torrent-seeds" :class="{'has-seeds': Number(torrent.seeds) > 0}">做种 {{ torrent.seeds || '0' }}</span>
           <span>连接 {{ torrent.peers || '0' }}</span>
           <span>下载 {{ torrent.downloads || '0' }}</span>
+          <span>发布 {{ torrent.posted || '未知' }}</span>
           <span v-if="torrent.uploader">上传者 {{ torrent.uploader }}</span>
         </div>
         <button type="button" class="torrent-download" :disabled="Boolean(downloading)" @click="downloadTorrent(torrent)">
@@ -185,6 +187,19 @@ async function downloadTorrent(torrent) {
 </template>
 
 <style scoped>
+.torrent-count {
+  margin-left: auto;
+  min-width: 1.6em;
+  padding: 0 .4em;
+  border-radius: 1em;
+  background: var(--surface-selected);
+  color: var(--text-accent);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.torrent-size, .torrent-seeds { font-weight: var(--weight-bold); color: var(--text-primary); }
+.torrent-seeds.has-seeds { color: var(--text-accent); }
 #gallery-downloads button.detail-title-action:disabled {
   opacity: .55;
   color: var(--text-muted);

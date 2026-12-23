@@ -29,6 +29,11 @@ const GalleryDownloadDialog = shallowRef(null);
 
 const kind = window.location.pathname === '/image' ? 'image' : 'gallery';
 const data = ref(null);
+const titleLanguage = computed(() => {
+  const title = data.value?.title || '';
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title) || title === data.value?.japaneseTitle) return 'ja';
+  return undefined;
+});
 const ratingValue = computed(() => {
   const value = data.value?.rating;
   if (!value) return null;
@@ -655,7 +660,7 @@ onUnmounted(() => {
                 <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
               </span>
             </div>
-            <h1>{{ data.title }}</h1>
+            <h1 :lang="titleLanguage">{{ data.title }}</h1>
             <p v-if="data.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
             <div class="detail-title-actions" role="group" aria-label="画廊操作">
               <button type="button" class="primary-button detail-title-action" @click="immersiveOpen = true">
@@ -663,9 +668,9 @@ onUnmounted(() => {
                 {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
               </button>
               <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
-              <button type="button" class="detail-title-action" popovertarget="gallery-downloads"><UiIcon name="download" :size="16"/>下载</button>
+              <button type="button" class="detail-title-action" popovertarget="gallery-downloads"><UiIcon name="download" :size="16"/>下载<UiIcon class="download-chevron" name="chevron-down" :size="12"/></button>
               <div id="gallery-downloads" popover class="detail-menu">
-                <button type="button" class="detail-title-action" @click="$event.currentTarget.parentElement.hidePopover(); openGalleryDownload()"><UiIcon name="download" :size="16"/>图库下载</button>
+                <button type="button" class="detail-title-action" @click="$event.currentTarget.parentElement.hidePopover(); openGalleryDownload()"><UiIcon name="archive" :size="16"/>图库下载</button>
                 <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
               </div>
               <button v-if="source" type="button" class="detail-title-action" popovertarget="gallery-more">更多</button>
@@ -812,7 +817,7 @@ onUnmounted(() => {
             </div>
             <div class="image-view-lead">
               <div class="image-view-title">
-                <h1>{{ data.title }}</h1>
+                <h1 :lang="titleLanguage">{{ data.title }}</h1>
                 <p v-if="data.info">{{ data.info }}</p>
               </div>
               <p class="image-view-counter" :aria-label="`第 ${data.number} 页，共 ${data.total || '未知'} 页`">
@@ -847,6 +852,9 @@ onUnmounted(() => {
 
 
 <style scoped>
+.detail-title-actions .detail-title-action svg.download-chevron { width: 12px; height: 12px; margin-left: -3px; }
+.detail-title-actions:has(#gallery-downloads:popover-open) .download-chevron { transform: rotate(180deg); }
+#gallery-downloads .detail-title-action { justify-content: flex-start; border-radius: var(--radius-2); }
 .similar-dialog { width: min(540px, calc(100% - 28px)); }
 .similar-form { display: grid; gap: var(--space-3); padding: var(--space-4); }
 .similar-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-3); margin: 0; padding: var(--space-3); }

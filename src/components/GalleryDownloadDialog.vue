@@ -24,6 +24,7 @@ const pages = ref([]);
 const usingBlob = ref(false);
 const completed = computed(() => pages.value.filter(page => page.status === 'done').length);
 const failed = computed(() => pages.value.filter(page => page.status === 'failed'));
+const remaining = computed(() => pages.value.length - completed.value - failed.value.length);
 const fallbackCount = computed(() => pages.value.filter(page => page.quality === 'preview').length);
 let session = null;
 let closeAfterCancel = false;
@@ -237,8 +238,15 @@ defineExpose({open});
         <p class="gallery-download-note">原图请求可能消耗源站配额，整本下载需要较长时间。优先原图会在原图重试失败后改用展示图；强制原图不会回退。</p>
         <p v-if="usingBlob" class="gallery-download-note">当前浏览器将 ZIP 保存在内存中再下载；大画廊可能因内存不足而失败。</p>
         <p v-if="error" class="gallery-download-error" role="alert">{{ error }}</p>
-        <div v-if="pages.length" class="gallery-download-progress" role="status"><strong>{{ completed }} / {{ pages.length }} 页</strong><span v-if="fallbackCount">{{ fallbackCount }} 页使用展示图</span><span v-if="failed.length">{{ failed.length }} 页失败</span><progress :value="completed + failed.length" :max="pages.length"/></div>
-        <div v-if="pages.length" class="gallery-download-list" aria-label="逐页下载状态"><div v-for="page in pages" :key="page.number"><strong>{{ page.number }}</strong><span v-if="page.status === 'done'">{{ page.quality === 'preview' ? '展示图' : '原图' }}完成</span><span v-else-if="page.status === 'failed'" class="gallery-download-error">{{ page.error }}</span><span v-else-if="page.status === 'loading'">下载中{{ page.attempt ? `（${page.attempt}）` : '' }}</span><span v-else>等待中</span></div></div>
+        <div v-if="pages.length" class="gallery-download-progress" role="status">
+          <strong>{{ Math.floor(completed * 100 / pages.length) }}%</strong>
+          <span>已完成 {{ completed }} / {{ pages.length }} 页</span>
+          <span v-if="remaining">剩余 {{ remaining }} 页</span>
+          <span v-if="failed.length" class="gallery-download-error">{{ failed.length }} 页失败</span>
+          <span v-if="fallbackCount">{{ fallbackCount }} 页使用展示图</span>
+          <progress aria-label="已完成页数" :value="completed" :max="pages.length"/>
+        </div>
+        <div v-if="pages.length" class="gallery-download-list" aria-label="逐页下载状态"><div v-for="page in pages" :key="page.number" :class="{'gallery-download-error': page.status === 'failed'}"><strong>{{ page.number }}</strong><span v-if="page.status === 'done'">{{ page.quality === 'preview' ? '展示图' : '原图' }}完成</span><span v-else-if="page.status === 'failed'" class="gallery-download-error">{{ page.error }}</span><span v-else-if="page.status === 'loading'">下载中{{ page.attempt ? `（${page.attempt}）` : '' }}</span><span v-else>等待中</span></div></div>
         <div class="gallery-download-actions"><button v-if="phase === 'idle'" type="button" class="gallery-download-primary" @click="start"><UiIcon name="download" :size="16"/>开始下载</button><span v-else-if="phase === 'collecting'">正在读取目录…</span><span v-else-if="phase === 'saving'">正在保存 ZIP…</span><span v-else-if="phase === 'done'">ZIP 已保存</span><button v-if="phase === 'ready'" type="button" @click="retryFailed">重试失败页</button><button v-if="phase === 'ready'" type="button" class="gallery-download-primary" @click="exportPartial">导出缺页 ZIP</button><button v-if="['collecting', 'downloading', 'ready'].includes(phase)" type="button" @click="cancelDownload">取消下载</button></div>
       </template>
     </div>

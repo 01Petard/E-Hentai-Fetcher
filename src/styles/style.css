@@ -1,5 +1,5 @@
 /* [INPUT]: 使用主题变量与首页、详情界面的共享类名。
- * [OUTPUT]: 提供搜索、订阅中心导航和个人配置迁移样式。
+ * [OUTPUT]: 提供搜索、下载、订阅中心导航和个人配置迁移样式。
  * [POS]: 首页及共享界面的基础样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import './loadingIndicator.css';
@@ -2000,8 +2000,9 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 .gallery-download-range input { width: min(100%, 75px); min-width: 0; padding: var(--space-2); border: 1px solid var(--border, #bfcec1); border-radius: var(--radius-2); font: inherit; }
 .gallery-download-note { margin: var(--space-4) 0 0; color: var(--text-secondary, #65776b); font-size: var(--fs-caption); line-height: var(--lh-body); }
 .gallery-download-error { color: var(--text-danger, #a44f3d); }
-.gallery-download-progress { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-top: var(--space-4); font-size: var(--fs-caption); }
-.gallery-download-progress strong { font-variant-numeric: tabular-nums; }
+.gallery-download-progress { display: flex; align-items: baseline; font-variant-numeric: tabular-nums; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-top: var(--space-4); font-size: var(--fs-caption); }
+.gallery-download-progress strong { color: var(--text-accent); font-size: var(--fs-title); }
+.gallery-download-list > .gallery-download-error { background: color-mix(in srgb, var(--text-danger) 7%, transparent); }
 .gallery-download-progress progress { width: 100%; height: 8px; accent-color: var(--focus, #187867); }
 .gallery-download-list { max-height: 220px; overflow: auto; margin-top: var(--space-3); border-top: 1px solid var(--border, #e4ebe3); }
 .gallery-download-list > div { display: grid; grid-template-columns: 45px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) 2px; border-bottom: 1px solid var(--border, #eef2ed); font-size: var(--fs-caption); }

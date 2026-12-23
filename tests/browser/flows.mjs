@@ -123,8 +123,9 @@ try {
     const downloads = page.getByRole('button', {name: '下载', exact: true});
     await downloads.click();
     await page.getByRole('button', {name: '图库下载', exact: true}).waitFor();
-    const trigger = page.getByRole('button', {name: '下载种子', exact: true}).first();
+    const trigger = page.getByRole('button', {name: '下载种子 1', exact: true});
     const dropdown = page.getByRole('region', {name: '种子列表'});
+    assert.equal(await trigger.locator('.torrent-count').innerText(), '1');
     await trigger.click();
     await dropdown.getByText('Fixture.zip').waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0);
@@ -172,11 +173,22 @@ try {
     await dropdown.waitFor({state: 'hidden'});
     await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(802))}`);
     await downloads.click();
-    const unavailable = page.getByRole('button', {name: '无种子', exact: true});
+    const unavailable = page.getByRole('button', {name: '暂无种子', exact: true});
     await unavailable.waitFor();
     assert.ok(await unavailable.isDisabled());
     await page.getByRole('button', {name: '图库下载', exact: true}).click();
     await page.getByRole('dialog').waitFor();
+    await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+    await page.route('**/api/image-download?*', route => {
+      const failed = new URL(route.request().url()).searchParams.get('page') === '2';
+      return route.fulfill({status: failed ? 503 : 200, contentType: 'image/jpeg', body: 'fixture'});
+    });
+    await page.getByRole('button', {name: '开始下载'}).click();
+    await page.getByRole('button', {name: '重试失败页'}).waitFor();
+    const progress = page.locator('.gallery-download-progress');
+    assert.match(await progress.innerText(), /83%/);
+    assert.match(await progress.innerText(), /1 页失败/);
+    assert.equal(await progress.locator('progress').getAttribute('value'), '5');
     assert.deepEqual(torrents.state.errors, []);
     await torrents.context.close();
   }

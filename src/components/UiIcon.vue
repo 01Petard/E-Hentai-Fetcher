@@ -41,6 +41,8 @@ defineProps({
     <template v-else-if="name === 'tag'"><path d="M3 4h9l9 9-8 8-9-9V4Z"/><circle cx="8" cy="8" r="1.2"/><path d="m13 7 5 5"/></template>
     <template v-else-if="name === 'calendar'"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></template>
     <template v-else-if="name === 'book'"><path d="M12 6c-2.5-1.8-5.5-2-9-1v14c3.5-1 6.5-.8 9 1 2.5-1.8 5.5-2 9-1V5c-3.5-1-6.5-.8-9 1ZM12 6v14"/></template>
+    <template v-else-if="name === 'archive'"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-10 4h6"/></template>
+    <template v-else-if="name === 'magnet'"><path d="M4 4h5v10a3 3 0 0 0 6 0V4h5v10a8 8 0 0 1-16 0ZM4 9h5m6 0h5"/></template>
     <template v-else-if="name === 'download'"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></template>
     <template v-else-if="name === 'alert'"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></template>
     <template v-else-if="name === 'check'"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></template>
