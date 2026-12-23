@@ -1,11 +1,11 @@
 <!--
-  [INPUT]: 接收画廊种子页地址并使用其指定的源站。
-  [OUTPUT]: 展示种子列表并代理下载。actionFirst 将下载按钮前置并按内容调整宽度。
+  [INPUT]: 接收画廊标题和种子页地址并使用其指定的源站。
+  [OUTPUT]: 展示种子列表并按画廊标题保存代理下载的种子。详情菜单无种子时禁用入口。
   [POS]: 首页和详情页共用的种子下载按钮与下拉列表。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {onUnmounted, ref, useId} from 'vue';
+import {computed, onUnmounted, ref, useId} from 'vue';
 import {parseTorrents} from '../lib/parseTorrents.js';
 import UiIcon from './UiIcon.vue';
 import LoadingIndicator from './LoadingIndicator.vue';
@@ -28,6 +28,7 @@ const loadingStyle = ref(readLoadingStyle());
 const error = ref('');
 const downloadError = ref('');
 const downloading = ref('');
+const unavailable = computed(() => props.actionFirst && (!props.item.torrentUrl || data.value?.items.length === 0));
 let requestVersion = 0;
 let site;
 let observer;
@@ -55,6 +56,7 @@ async function loadTorrents() {
     if (!parsed.hasList) throw new Error('响应中没有找到种子列表');
     if (version !== requestVersion) return;
     data.value = parsed;
+    if (unavailable.value) dropdown.value.hidePopover();
   } catch (failure) {
     if (version === requestVersion) error.value = failure.message || '获取种子失败';
   } finally {
@@ -127,7 +129,14 @@ async function downloadTorrent(torrent) {
     const objectUrl = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = torrent.filename;
+    const title = (props.item.title || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+    const encoder = new TextEncoder();
+    let filename = '';
+    for (const char of title) {
+      if (encoder.encode(filename + char).length > 247) break;
+      filename += char;
+    }
+    link.download = filename ? `${filename}.torrent` : torrent.filename;
     document.body.append(link);
     link.click();
     link.remove();
@@ -141,8 +150,8 @@ async function downloadTorrent(torrent) {
 </script>
 
 <template>
-  <button ref="trigger" v-bind="$attrs" type="button" :popovertarget="dropdownId" @click.stop>
-    <UiIcon name="download" :size="iconSize"/>{{ label }}
+  <button ref="trigger" v-bind="$attrs" type="button" :disabled="unavailable" :popovertarget="dropdownId" @click.stop>
+    <UiIcon name="download" :size="iconSize"/>{{ unavailable ? '无种子' : label }}
   </button>
   <div :id="dropdownId" ref="dropdown" class="torrent-dropdown" :class="{'action-first': actionFirst}" popover="auto" role="region" aria-label="种子列表"
        @beforetoggle="onBeforeToggle" @click.stop>
@@ -176,6 +185,12 @@ async function downloadTorrent(torrent) {
 </template>
 
 <style scoped>
+#gallery-downloads button.detail-title-action:disabled {
+  opacity: .55;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: not-allowed;
+}
 .torrent-dropdown.action-first { max-width: calc(100% - 24px); }
 .action-first .torrent-entry {
   grid-template-columns: auto minmax(0, 1fr);

@@ -122,6 +122,7 @@ try {
     await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(801))}`);
     const downloads = page.getByRole('button', {name: '下载', exact: true});
     await downloads.click();
+    await page.getByRole('button', {name: '图库下载', exact: true}).waitFor();
     const trigger = page.getByRole('button', {name: '下载种子', exact: true}).first();
     const dropdown = page.getByRole('region', {name: '种子列表'});
     await trigger.click();
@@ -165,10 +166,17 @@ try {
     await trigger.press('Enter');
     const downloadButton = dropdown.getByRole('button', {name: '下载种子'});
     const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
-    assert.equal(download.suggestedFilename(), 'fixture.torrent');
+    assert.equal(download.suggestedFilename(), 'Fixture 801.torrent');
     assert.equal(await download.failure(), null);
     await page.keyboard.press('Escape');
     await dropdown.waitFor({state: 'hidden'});
+    await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(802))}`);
+    await downloads.click();
+    const unavailable = page.getByRole('button', {name: '无种子', exact: true});
+    await unavailable.waitFor();
+    assert.ok(await unavailable.isDisabled());
+    await page.getByRole('button', {name: '图库下载', exact: true}).click();
+    await page.getByRole('dialog').waitFor();
     assert.deepEqual(torrents.state.errors, []);
     await torrents.context.close();
   }

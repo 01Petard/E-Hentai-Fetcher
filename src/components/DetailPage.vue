@@ -299,7 +299,7 @@ async function openGalleryDownload() {
     await nextTick();
     if (data.value?.source === gallery.source) galleryDownloadDialog.value?.open(gallery);
   } catch {
-    downloadError.value = '下载组件加载失败，请重新点击批量下载';
+    downloadError.value = '下载组件加载失败，请重新点击图库下载';
   }
 }
 
@@ -663,11 +663,10 @@ onUnmounted(() => {
                 {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
               </button>
               <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
-              <button v-if="!data.torrentUrl" type="button" class="detail-title-action" aria-label="批量下载" @click="openGalleryDownload"><UiIcon name="download" :size="16"/>下载</button>
-              <button v-else type="button" class="detail-title-action" popovertarget="gallery-downloads"><UiIcon name="download" :size="16"/>下载</button>
-              <div v-if="data.torrentUrl" id="gallery-downloads" popover class="detail-menu">
-                <button type="button" class="detail-title-action" @click="$event.currentTarget.parentElement.hidePopover(); openGalleryDownload()"><UiIcon name="download" :size="16"/>批量下载</button>
-                <TorrentDropdown :item="data" action-first class="detail-title-action"/>
+              <button type="button" class="detail-title-action" popovertarget="gallery-downloads"><UiIcon name="download" :size="16"/>下载</button>
+              <div id="gallery-downloads" popover class="detail-menu">
+                <button type="button" class="detail-title-action" @click="$event.currentTarget.parentElement.hidePopover(); openGalleryDownload()"><UiIcon name="download" :size="16"/>图库下载</button>
+                <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
               </div>
               <button v-if="source" type="button" class="detail-title-action" popovertarget="gallery-more">更多</button>
               <div id="gallery-more" popover class="detail-menu">

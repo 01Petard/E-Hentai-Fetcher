@@ -1,3 +1,9 @@
+<!--
+  [INPUT]: 接收画廊详情，使用 galleryDownload 获取图片。
+  [OUTPUT]: 展示图库下载进度，用 zip.js 打包并保存图片。
+  [POS]: 详情页按需加载的图库下载弹窗。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <script setup>
 import {computed, onUnmounted, ref} from 'vue';
 import {BlobReader, BlobWriter, TextReader, ZipWriter} from '@zip.js/zip.js';
@@ -146,7 +152,7 @@ async function run(targets) {
       pages.value = [];
     } else {
       phase.value = 'error';
-      error.value = failure.message || '批量下载失败';
+      error.value = failure.message || '图库下载失败';
     }
     await discard();
   } finally {
@@ -189,7 +195,7 @@ async function start() {
       pages.value = [];
     } else {
       phase.value = 'error';
-      error.value = failure.message || '批量下载失败';
+      error.value = failure.message || '图库下载失败';
     }
     await discard();
   } finally {
@@ -222,7 +228,7 @@ defineExpose({open});
 <template>
   <dialog ref="dialog" class="gallery-download-dialog" aria-labelledby="gallery-download-title" @cancel.prevent="close">
     <div class="gallery-download-content">
-      <header class="gallery-download-heading"><div><span>画廊下载</span><h2 id="gallery-download-title">{{ gallery?.title }}</h2></div><button type="button" class="close-button" aria-label="关闭批量下载" @click="close"><UiIcon name="x" :size="20"/></button></header>
+      <header class="gallery-download-heading"><div><span>图库下载</span><h2 id="gallery-download-title">{{ gallery?.title }}</h2></div><button type="button" class="close-button" aria-label="关闭图库下载" @click="close"><UiIcon name="x" :size="20"/></button></header>
       <template v-if="gallery">
         <div class="gallery-download-form">
           <fieldset :disabled="phase !== 'idle'"><legend>下载范围</legend><label><input v-model="scope" type="radio" value="all"/>整本（{{ gallery.totalImages }} 页）</label><label><input v-model="scope" type="radio" value="range"/>指定页码</label><div v-if="scope === 'range'" class="gallery-download-range"><input v-model="startPage" type="number" min="1" :max="gallery.totalImages" aria-label="起始页码"/><span>至</span><input v-model="endPage" type="number" min="1" :max="gallery.totalImages" aria-label="结束页码"/></div></fieldset>

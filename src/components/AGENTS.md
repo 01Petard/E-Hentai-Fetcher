@@ -17,7 +17,7 @@
 - `SettingsSelect.vue` 提供系统配置和订阅中心的下拉选择，支持字符串、布尔值和数值。
 - `SiteHeader.vue` 统一展示主页、订阅中心和系统配置。
 - `SubscriptionInbox.vue` 提供首条订阅入口，并行刷新订阅，按日期和查看状态展示更新，并提供搜索跳转与浮层取消确认。
-- `TorrentDropdown.vue` 为首页和详情页提供种子下载按钮。详情页用 actionFirst 前置下载按钮，列表按内容定宽。
+- `TorrentDropdown.vue` 为首页和详情页提供种子下载按钮。按画廊标题保存种子。详情页用 actionFirst 前置下载按钮，列表按内容定宽。
 - `UiIcon.vue` 提供界面图标。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
