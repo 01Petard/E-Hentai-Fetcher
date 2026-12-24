@@ -7,7 +7,7 @@
  * R1 几何：按标签、控件、面板和浮层使用主题圆角。
  *           仅状态点、转圈允许正圆（--radius-round）。
  * R2 笔画：统一 1px 发丝线（--border）；强调态换 --border-strong，不加粗。
- * R3 字体：界面使用 Gallery Lens Sans，详情和单图的画廊标题使用衬线体，日文优先使用明朝体。
+ * R3 字体：界面使用 Gallery Lens Sans，详情和单图的画廊标题使用无衬线西文和中文宋体，日文优先使用明朝体。
  * R4 字阶、字重与行高由 theme.css 提供。
  * R5 间距：4 8 12 16 24 32 48 64 96。
  * R6 控件：36（紧凑）/ 40（标准）/ 56（搜索）。
@@ -2069,7 +2069,7 @@ dialog.settings-dialog::backdrop {
     min-width: 0;
 }
 
-.detail-title-row .detail-title-action {
+.detail-title-row > .detail-title-action {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -2114,7 +2114,7 @@ dialog.settings-dialog::backdrop {
 .detail-title-actions button { cursor: pointer; }
 
 @media (pointer: coarse) {
-    .detail-title-row .detail-title-action { min-height: 44px; }
+    .detail-title-row > .detail-title-action { min-height: 44px; }
 }
 
 .detail-gallery-controls button,

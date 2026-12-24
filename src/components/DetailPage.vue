@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、阅读主操作、下载菜单、目录显示设置、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、阅读主操作、图库与种子下载、原站入口、目录显示设置、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -659,25 +659,19 @@ onUnmounted(() => {
                 <span v-if="ratingValue !== null && data.ratingPosition" class="rating-stars" :style="{backgroundImage: `url(https://ehgt.org/g/${data.ratingSprite || 'rt.png'})`, backgroundPosition: data.ratingPosition}"></span>
                 <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
               </span>
+              <div class="detail-title-actions" role="group" aria-label="画廊操作">
+                <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
+                <button type="button" class="detail-title-action" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>图库下载</button>
+                <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
+                <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
+                <button type="button" class="primary-button detail-title-action" @click="immersiveOpen = true">
+                  <UiIcon name="book" :size="16"/>
+                  {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
+                </button>
+              </div>
             </div>
             <h1 :lang="titleLanguage">{{ data.title }}</h1>
             <p v-if="data.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
-            <div class="detail-title-actions" role="group" aria-label="画廊操作">
-              <button type="button" class="primary-button detail-title-action" @click="immersiveOpen = true">
-                <UiIcon name="book" :size="16"/>
-                {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
-              </button>
-              <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
-              <button type="button" class="detail-title-action" popovertarget="gallery-downloads"><UiIcon name="download" :size="16"/>下载<UiIcon class="download-chevron" name="chevron-down" :size="12"/></button>
-              <div id="gallery-downloads" popover class="detail-menu">
-                <button type="button" class="detail-title-action" @click="$event.currentTarget.parentElement.hidePopover(); openGalleryDownload()"><UiIcon name="archive" :size="16"/>图库下载</button>
-                <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
-              </div>
-              <button v-if="source" type="button" class="detail-title-action" popovertarget="gallery-more">更多</button>
-              <div id="gallery-more" popover class="detail-menu">
-                <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
-              </div>
-            </div>
             <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p>
             <p v-if="downloadError" class="form-error" role="alert">{{ downloadError }}</p>
             </template>
@@ -852,9 +846,6 @@ onUnmounted(() => {
 
 
 <style scoped>
-.detail-title-actions .detail-title-action svg.download-chevron { width: 12px; height: 12px; margin-left: -3px; }
-.detail-title-actions:has(#gallery-downloads:popover-open) .download-chevron { transform: rotate(180deg); }
-#gallery-downloads .detail-title-action { justify-content: flex-start; border-radius: var(--radius-2); }
 .similar-dialog { width: min(540px, calc(100% - 28px)); }
 .similar-form { display: grid; gap: var(--space-3); padding: var(--space-4); }
 .similar-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-3); margin: 0; padding: var(--space-3); }

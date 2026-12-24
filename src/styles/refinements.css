@@ -90,7 +90,6 @@ body .gallery-item .category { border-radius: var(--radius-1); }
 @container (max-width: 155px) { .cover-rating { display: none; } }
 
 /* 阅读与目录 */
-.detail-title-actions { margin-top: 12px; }
 .detail-title-actions .detail-title-action {
     display: inline-flex;
     align-items: center;

@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收画廊标题和种子页地址并使用其指定的源站。
-  [OUTPUT]: 展示种子列表并按画廊标题保存代理下载的种子。详情菜单无种子时禁用入口。
+  [OUTPUT]: 展示种子列表并按画廊标题保存代理下载的种子。详情页操作栏无种子时禁用入口。
   [POS]: 首页和详情页共用的种子下载按钮与下拉列表。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -200,7 +200,7 @@ async function downloadTorrent(torrent) {
 }
 .torrent-size, .torrent-seeds { font-weight: var(--weight-bold); color: var(--text-primary); }
 .torrent-seeds.has-seeds { color: var(--text-accent); }
-#gallery-downloads button.detail-title-action:disabled {
+.detail-title-actions button.detail-title-action:disabled {
   opacity: .55;
   color: var(--text-muted);
   background: transparent;

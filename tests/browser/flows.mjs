@@ -120,8 +120,6 @@ try {
     const torrents = await fixture({viewport});
     const {page} = torrents;
     await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(801))}`);
-    const downloads = page.getByRole('button', {name: '下载', exact: true});
-    await downloads.click();
     await page.getByRole('button', {name: '图库下载', exact: true}).waitFor();
     const trigger = page.getByRole('button', {name: '下载种子 1', exact: true});
     const dropdown = page.getByRole('region', {name: '种子列表'});
@@ -148,7 +146,7 @@ try {
     assert.equal(await facts.evaluate(node => node.scrollWidth > node.clientWidth), viewport.width <= 600);
     if (viewport.width > 600) {
       await page.waitForFunction(() => {
-        const trigger = document.querySelector('.detail-title-action[popovertarget]').getBoundingClientRect();
+        const trigger = document.querySelector('.detail-title-actions button[popovertarget]').getBoundingClientRect();
         const action = document.querySelector('.torrent-download').getBoundingClientRect();
         return Math.abs(trigger.x + trigger.width / 2 - action.x - action.width / 2) < 1;
       });
@@ -162,7 +160,6 @@ try {
     await dropdown.getByText('Fixture.zip').waitFor();
     await page.mouse.click(2, bounds.y + 2);
     await dropdown.waitFor({state: 'hidden'});
-    if (!await trigger.isVisible()) await downloads.click();
     await trigger.focus();
     await trigger.press('Enter');
     const downloadButton = dropdown.getByRole('button', {name: '下载种子'});
@@ -172,7 +169,6 @@ try {
     await page.keyboard.press('Escape');
     await dropdown.waitFor({state: 'hidden'});
     await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(802))}`);
-    await downloads.click();
     const unavailable = page.getByRole('button', {name: '暂无种子', exact: true});
     await unavailable.waitFor();
     assert.ok(await unavailable.isDisabled());
