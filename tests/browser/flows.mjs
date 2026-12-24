@@ -262,7 +262,7 @@ try {
   await card.getByRole('button', {name: '收藏：Fixture 40'}).click();
   await card.evaluate(element => element.scrollIntoView({block: 'center'}));
   await card.getByRole('heading').getByRole('link').click();
-  await page.getByRole('button', {name: '已收藏'}).waitFor();
+  await page.getByRole('button', {name: '已收藏画廊'}).waitFor();
   const savedOffset = await page.evaluate(() => JSON.parse(sessionStorage.getItem('gallery-lens.search-return')).offset);
   await page.goBack();
   await card.waitFor();

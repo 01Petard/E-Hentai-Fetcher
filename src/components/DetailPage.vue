@@ -660,13 +660,12 @@ onUnmounted(() => {
                 <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
               </span>
               <div class="detail-title-actions" role="group" aria-label="画廊操作">
-                <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏' : '收藏' }}</button>
+                <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏画廊' : '收藏画廊' }}</button>
                 <button type="button" class="detail-title-action" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>图库下载</button>
                 <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
                 <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
                 <button type="button" class="primary-button detail-title-action" @click="immersiveOpen = true">
-                  <UiIcon name="book" :size="16"/>
-                  {{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
+                  <UiIcon name="book" :size="16"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
                 </button>
               </div>
             </div>

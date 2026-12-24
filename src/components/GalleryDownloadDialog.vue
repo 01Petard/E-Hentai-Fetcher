@@ -228,8 +228,14 @@ defineExpose({open});
 
 <template>
   <dialog ref="dialog" class="gallery-download-dialog" aria-labelledby="gallery-download-title" @cancel.prevent="close">
+    <header class="gallery-download-heading">
+      <div class="gallery-download-heading-text">
+        <h2 id="gallery-download-title"><UiIcon name="archive" :size="18"/>图库下载</h2>
+        <p class="gallery-download-gallery" :title="gallery?.title">{{ gallery?.title }}</p>
+      </div>
+      <button type="button" class="close-button" aria-label="关闭图库下载" @click="close"><UiIcon name="x" :size="20"/></button>
+    </header>
     <div class="gallery-download-content">
-      <header class="gallery-download-heading"><div><span>图库下载</span><h2 id="gallery-download-title">{{ gallery?.title }}</h2></div><button type="button" class="close-button" aria-label="关闭图库下载" @click="close"><UiIcon name="x" :size="20"/></button></header>
       <template v-if="gallery">
         <div class="gallery-download-form">
           <fieldset :disabled="phase !== 'idle'"><legend>下载范围</legend><label><input v-model="scope" type="radio" value="all"/>整本（{{ gallery.totalImages }} 页）</label><label><input v-model="scope" type="radio" value="range"/>指定页码</label><div v-if="scope === 'range'" class="gallery-download-range"><input v-model="startPage" type="number" min="1" :max="gallery.totalImages" aria-label="起始页码"/><span>至</span><input v-model="endPage" type="number" min="1" :max="gallery.totalImages" aria-label="结束页码"/></div></fieldset>

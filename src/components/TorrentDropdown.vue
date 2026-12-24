@@ -163,7 +163,6 @@ async function downloadTorrent(torrent) {
     <p v-else-if="error" class="torrent-dropdown-state torrent-dropdown-error" role="alert">{{ error }}</p>
     <p v-else-if="!data?.items.length" class="torrent-dropdown-state">这个图库当前没有可下载的种子</p>
     <template v-else>
-      <p class="torrent-dropdown-count">共 {{ data.items.length }} 个种子</p>
       <article v-for="torrent in data.items" :key="torrent.downloadUrl" class="torrent-entry">
         <div class="torrent-entry-heading">
           <strong :title="torrent.name">{{ torrent.name }}</strong>
@@ -181,6 +180,7 @@ async function downloadTorrent(torrent) {
           <UiIcon name="download" :size="15"/>{{ downloading === torrent.downloadUrl ? '下载中…' : '下载种子' }}
         </button>
       </article>
+      <p class="torrent-dropdown-count">共 {{ data.items.length }} 个种子</p>
     </template>
     <p v-if="downloadError" class="torrent-download-error" role="alert">{{ downloadError }}</p>
   </div>
@@ -190,11 +190,12 @@ async function downloadTorrent(torrent) {
 .torrent-count {
   margin-left: auto;
   min-width: 1.6em;
-  padding: 0 .4em;
+  padding: 0 .45em;
   border-radius: 1em;
-  background: var(--surface-selected);
-  color: var(--text-accent);
+  background: var(--warning-badge-bg);
+  color: var(--warning-badge-text);
   font-size: var(--fs-caption);
+  font-weight: var(--weight-bold);
   line-height: 1.6;
   font-variant-numeric: tabular-nums;
 }

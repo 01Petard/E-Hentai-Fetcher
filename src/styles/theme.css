@@ -158,6 +158,8 @@
     --semantic-success-text: #0F6E5A;
     --semantic-warning: #FF6F61;
     --semantic-warning-text: #9A3A25;
+    --warning-badge-bg: #E8860C;
+    --warning-badge-text: #1F1604;
     --gallery-scrim: rgb(16 19 24 / .72);
 
     /* 氛围层的默认强度由主题控制器按偏好覆写。 */
@@ -223,6 +225,8 @@
     --semantic-info-text: #9EDCF7;
     --semantic-success-text: #8BF0B6;
     --semantic-warning-text: #FFB3AA;
+    --warning-badge-bg: #FFA726;
+    --warning-badge-text: #1F1604;
     --gallery-scrim: rgb(8 10 14 / .78);
 }
 

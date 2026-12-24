@@ -99,7 +99,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
     font-size: var(--fs-body);
     white-space: nowrap;
 }
-.detail-title-actions .primary-button { padding-inline: 16px; }
+.detail-title-actions .primary-button { justify-content: center; gap: 4px; padding-inline: 18px; }
 .detail-overview-body:not(:has(.detail-metadata-panel,.detail-cover)) .detail-tags-panel { grid-column: 1 / -1; }
 .detail-catalog .detail-section-heading { background: transparent; border: 0; padding: 0; }
 .detail-catalog-title { flex-wrap: wrap; }
