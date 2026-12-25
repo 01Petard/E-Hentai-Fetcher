@@ -6,10 +6,19 @@
 -->
 <script setup>
 import {computed, onUnmounted, ref} from 'vue';
-import {BlobReader, BlobWriter, TextReader, ZipWriter} from '@zip.js/zip.js';
 import {parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
 import {archiveImageName, collectGalleryImages, downloadGalleryImage, failedPagesText, selectedRange} from '../lib/galleryDownload.js';
 import UiIcon from './UiIcon.vue';
+
+// zip.js 体积较大，拆出弹窗主包后在打开弹窗和开始下载时按需载入。
+let zipModulePromise;
+function loadZip() {
+  zipModulePromise ||= import('@zip.js/zip.js').catch(failure => {
+    zipModulePromise = null;
+    throw failure;
+  });
+  return zipModulePromise;
+}
 
 const props = defineProps({fetchSource: {type: Function, required: true}});
 const dialog = ref(null);
@@ -41,6 +50,7 @@ function open(item) {
   closeAfterCancel = false;
   usingBlob.value = !window.showSaveFilePicker;
   dialog.value.showModal();
+  void loadZip().catch(() => {});
 }
 
 function archiveFilename() {
@@ -80,6 +90,7 @@ async function close() {
 
 async function processPages(targets) {
   const current = session;
+  const {BlobReader} = await loadZip();
   let cursor = 0;
   let writeQueue = Promise.resolve();
   const workers = Array.from({length: Math.min(3, targets.length)}, async () => {
@@ -122,6 +133,7 @@ async function processPages(targets) {
 async function finish() {
   phase.value = 'saving';
   if (failed.value.length) {
+    const {TextReader} = await loadZip();
     await session.writer.add('failed-pages.txt', new TextReader(failedPagesText(failed.value)), {level: 0});
   }
   const blob = await session.writer.close();
@@ -178,9 +190,10 @@ async function start() {
   });
   phase.value = 'collecting';
   try {
-    const handle = await handlePromise;
+    // 文件选择器必须在用户手势内同步打开，zip.js 并行载入。
+    const [zip, handle] = await Promise.all([loadZip(), handlePromise]);
     const writable = handle ? await handle.createWritable() : null;
-    const writer = new ZipWriter(writable || new BlobWriter('application/zip'), {level: 0});
+    const writer = new zip.ZipWriter(writable || new zip.BlobWriter('application/zip'), {level: 0});
     session = {controller: new AbortController(), writer, writable};
     const images = await collectGalleryImages(gallery.value, range.start, range.end,
       props.fetchSource, parseGalleryDetail, session.controller.signal);

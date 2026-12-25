@@ -24,7 +24,10 @@ import {defaultPreferences, defaultSearchDisplay, preferencesKey} from '../lib/c
 
 import {buildSearchUrl} from '../lib/search.js';
 
-const ImmersiveReader = defineAsyncComponent(() => import('./ImmersiveReader.vue'));
+// 阅读窗和下载弹窗按需加载，详情页空闲时预取，避免首次点击长时间无反馈。
+const loadImmersiveReader = () => import('./ImmersiveReader.vue');
+const loadGalleryDownloadDialog = () => import('./GalleryDownloadDialog.vue');
+const ImmersiveReader = defineAsyncComponent(loadImmersiveReader);
 const GalleryDownloadDialog = shallowRef(null);
 
 const kind = window.location.pathname === '/image' ? 'image' : 'gallery';
@@ -74,6 +77,9 @@ const resumePage = ref(1);
 const favorites = ref([]);
 const favoriteError = ref('');
 const downloadError = ref('');
+const downloadOpening = ref(false);
+const readerOpening = ref(false);
+const readerError = ref('');
 const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
 const originParams = new URLSearchParams(location.search);
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
@@ -295,16 +301,41 @@ async function fetchSource(url, signal) {
 }
 
 const galleryLoader = createGalleryDetailsLoader({fetchPage: fetchSource, parsePage: parseGalleryDetail});
+let cancelPreload;
+
+function preloadDetailActions() {
+  if (kind !== 'gallery') return;
+  void loadImmersiveReader().catch(() => {});
+  void loadGalleryDownloadDialog().catch(() => {});
+}
+
+async function openReader() {
+  if (readerOpening.value) return;
+  readerError.value = '';
+  readerOpening.value = true;
+  try {
+    await loadImmersiveReader();
+    immersiveOpen.value = true;
+  } catch {
+    readerError.value = '阅读组件加载失败，请重新点击开始阅读';
+  } finally {
+    readerOpening.value = false;
+  }
+}
 
 async function openGalleryDownload() {
+  if (downloadOpening.value) return;
   const gallery = data.value;
   downloadError.value = '';
+  downloadOpening.value = true;
   try {
-    if (!GalleryDownloadDialog.value) GalleryDownloadDialog.value = (await import('./GalleryDownloadDialog.vue')).default;
+    if (!GalleryDownloadDialog.value) GalleryDownloadDialog.value = (await loadGalleryDownloadDialog()).default;
     await nextTick();
     if (data.value?.source === gallery.source) galleryDownloadDialog.value?.open(gallery);
   } catch {
     downloadError.value = '下载组件加载失败，请重新点击图库下载';
+  } finally {
+    downloadOpening.value = false;
   }
 }
 
@@ -576,6 +607,15 @@ function syncPageSettings() {
 onMounted(async () => {
   settingsCacheScope = localStorage.getItem(galleryCacheScopeKey);
   syncPageSettings();
+  if (kind === 'gallery') {
+    if ('requestIdleCallback' in window) {
+      const idle = requestIdleCallback(preloadDetailActions, {timeout: 1500});
+      cancelPreload = () => cancelIdleCallback(idle);
+    } else {
+      const timer = setTimeout(preloadDetailActions, 400);
+      cancelPreload = () => clearTimeout(timer);
+    }
+  }
   if (kind === 'gallery' && 'IntersectionObserver' in window) {
     catalogObserver = new IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -614,6 +654,8 @@ onMounted(async () => {
 onUnmounted(() => {
   requestVersion++;
   ++appendVersion;
+  cancelPreload?.();
+  cancelPreload = null;
   catalogObserver?.disconnect();
   spriteObserver.disconnect();
   metadataObserver.disconnect();
@@ -661,10 +703,10 @@ onUnmounted(() => {
               </span>
               <div class="detail-title-actions" role="group" aria-label="画廊操作">
                 <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏画廊' : '收藏画廊' }}</button>
-                <button type="button" class="detail-title-action" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>图库下载</button>
+                <button type="button" class="detail-title-action" :disabled="downloadOpening" :aria-busy="downloadOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>{{ downloadOpening ? '正在打开…' : '图库下载' }}</button>
                 <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
                 <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
-                <button type="button" class="primary-button detail-title-action" @click="immersiveOpen = true">
+                <button type="button" class="primary-button detail-title-action" :aria-busy="readerOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openReader()">
                   <UiIcon name="book" :size="16"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
                 </button>
               </div>
@@ -673,6 +715,7 @@ onUnmounted(() => {
             <p v-if="data.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
             <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p>
             <p v-if="downloadError" class="form-error" role="alert">{{ downloadError }}</p>
+            <p v-if="readerError" class="form-error" role="alert">{{ readerError }}</p>
             </template>
             <div v-else class="detail-heading-skeleton" aria-hidden="true">
               <span class="detail-placeholder detail-placeholder-category"></span>
@@ -838,6 +881,9 @@ onUnmounted(() => {
         </article>
       </template>
     </main>
+    <div v-if="readerOpening" class="immersive-backdrop immersive-opening" role="status" aria-live="polite">
+      <LoadingIndicator :variant="loadingStyle" dark/><span>正在打开阅读窗…</span>
+    </div>
     <ImmersiveReader v-if="immersiveOpen && kind === 'gallery' && data" :gallery="data" :fetch-source="fetchSource" @close="closeReader"/>
     <component :is="GalleryDownloadDialog" v-if="GalleryDownloadDialog" ref="galleryDownloadDialog" :fetch-source="fetchSource"/>
   </div>

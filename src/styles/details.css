@@ -1315,6 +1315,15 @@
     backdrop-filter: blur(9px)
 }
 
+.immersive-opening {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    color: #fff;
+}
+
 .immersive-reader {
     --reader-stage: #0b0e14;
     --reader-ui-accent: color-mix(in srgb, var(--reader-accent) 65%, var(--reader-text));
