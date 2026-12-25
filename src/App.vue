@@ -1716,11 +1716,13 @@ onUnmounted(() => {
             <button v-if="similarOrigin" type="button" class="settings-action-button" @click="goBackToGallery">返回上一画廊</button>
             <div class="results-summary">
               <div>
-                <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
+                <div class="results-title-row">
+                  <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
+                  <div class="site-choice" role="group" aria-label="访问站点">
+                    <button v-for="site in [false, true]" :key="String(site)" type="button" :aria-pressed="resultsUseEx === site" :title="site ? 'ExHentai' : 'E-Hentai'" @click="selectResultsSite(site)">{{ site ? 'EX' : 'EH' }}</button>
+                  </div>
+                </div>
                 <small v-if="result" class="page-count"><template v-if="pagePosition && !result.approximate && firstPageIndex * preferences.searchPageSize + result.items.length <= result.total">{{ firstPageIndex * preferences.searchPageSize + 1 }}–{{ firstPageIndex * preferences.searchPageSize + result.items.length }} / {{ result.total }}</template><template v-else>{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目</template><span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
-              </div>
-              <div class="site-choice" role="group" aria-label="访问站点">
-                <button v-for="site in [false, true]" :key="String(site)" type="button" :aria-pressed="resultsUseEx === site" :title="site ? 'ExHentai' : 'E-Hentai'" @click="selectResultsSite(site)">{{ site ? 'EX' : 'EH' }}</button>
               </div>
             </div>
           </div>
@@ -2144,6 +2146,11 @@ onUnmounted(() => {
 .compare-select[aria-pressed='true'] { color: var(--text-accent); border-color: currentColor; }
 .results-summary { display: flex; align-items: center; gap: var(--space-4); }
 .results-summary > div { min-width: 0; }
+/* 结果标题行：站点切换紧随结果数量标签，并与其保持同高。 */
+.results-title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
+.results-title-row .total-pill { margin: 0; }
+.results-title-row .site-choice { height: 24px; padding: 1px; gap: 1px; border-radius: var(--radius-1); }
+.results-title-row .site-choice button { height: 20px; min-height: 20px; padding-block: 0; padding-inline: var(--space-2); border-radius: 2px; line-height: 20px; }
 .results-ex {
   display: inline-flex;
   flex: none;
