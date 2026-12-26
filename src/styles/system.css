@@ -212,7 +212,7 @@ select:focus-visible {
     border-radius: 0;
 }
 
-/* ---------- 4. 首页：展签与索引带 ---------- */
+/* ---------- 4. 首页：搜索框（SearchBox.vue）与索引带 ---------- */
 
 .search-hero {
     display: block;
@@ -377,7 +377,7 @@ select:focus-visible {
     background: var(--paper-1);
 }
 
-/* 索引带：整块占满一行，签条在左、编辑在右，标签在带内自动换行。 */
+/* 快速导航（QuickNavigation.vue）与画廊跟踪（GalleryTracking.vue）：索引带整块占满一行，签条在左、编辑在右，标签在带内自动换行。 */
 .quick-searches {
     display: block;
     width: 100%;
@@ -464,7 +464,7 @@ select:focus-visible {
     text-underline-offset: 3px;
 }
 
-/* ---------- 5. 结果区 ---------- */
+/* ---------- 5. 搜索结果（SearchResults.vue）：结果区 ---------- */
 
 .results-section {
     margin-top: var(--space-2);
@@ -506,30 +506,6 @@ select:focus-visible {
     color: var(--ink-700);
     font-size: var(--fs-caption);
     font-weight: var(--weight-regular);
-}
-
-/* 订阅入口与左侧条数签同一形制：同高、同字号、同一圈发丝线。 */
-.results-subscribe {
-    position: static;
-    flex: none;
-    align-self: baseline;
-    white-space: nowrap;
-    height: auto;
-    min-height: 0;
-    padding: 2px var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: 0;
-    background: var(--paper-1);
-    color: var(--ink-700);
-    font-family: var(--font-sans);
-    font-size: var(--fs-caption);
-    font-weight: var(--weight-regular);
-    line-height: var(--lh-body);
-}
-
-.results-subscribe:hover {
-    border-color: var(--border-strong);
-    color: var(--ink-900);
 }
 
 .page-count {
@@ -622,11 +598,7 @@ select:focus-visible {
     background: var(--grad-signature);
 }
 
-.page-position-note {
-    font-size: var(--fs-caption);
-}
-
-/* ---------- 6. 画廊卡片：装裱 ---------- */
+/* ---------- 6. 搜索结果（SearchResults.vue）：画廊卡片装裱 ---------- */
 
 /* 列数由系统配置「每行展示数量」决定，默认 5 列。 */
 .gallery.thumbnail {

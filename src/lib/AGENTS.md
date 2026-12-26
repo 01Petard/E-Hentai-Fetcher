@@ -2,6 +2,7 @@
 
 > L2 | Parent: [src/AGENTS.md](../AGENTS.md)
 
+- `appState.js` 全站单例状态与持久化编排，共享偏好、快捷导航、画廊跟踪、本机书库、展示视图与 Cookie 配置。
 - `configuration.js` 初始化、验证及导入导出浏览器配置，包含手机单列和目录无缝浏览偏好。
 - `galleryDetails.js` 按图片范围加载目录，保留源站分页并按会话缓存响应。
 - `galleryDownload.js` 计算下载范围，收集图库图片并命名归档文件。
@@ -17,6 +18,7 @@
 - `parseDetails.js` 解析画廊详情和种子数量、星级图和单图详情，生成本地阅读链接。
 - `parseGallery.js` 解析源站搜索词、搜索结果、标签和分页游标。
 - `parseTorrents.js` 从源站页面提取种子列表。
+- `plainText.js` 将可能含 HTML 的标签译名与介绍折叠为纯文本。
 - `privacyMode.js` 提供共享隐私状态和触屏按住显示。
 - `quickLinks.js` 从系统配置或容器接口读取并校验快捷导航。
 - `search.js` 验证高级筛选并生成源站查询地址。

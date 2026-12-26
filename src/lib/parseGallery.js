@@ -1,5 +1,5 @@
 // [INPUT]: 读取源站搜索 HTML 与当前结果页地址。
-// [OUTPUT]: 解析搜索词、画廊、标签及分页链接。
+// [OUTPUT]: 解析搜索词、画廊、标签及分页链接，并识别源站 IP 临时封禁页。
 // [POS]: 为首页搜索、转交和订阅刷新提供源站结果。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -44,6 +44,18 @@ function normalizeTagKey(tag) {
   return shortNamespace ? `${shortNamespace}:${key}` : key;
 }
 
+export function detectSourceBan(html) {
+  if (typeof html !== 'string' || !/This IP address has been temporarily banned|The ban expires in/i.test(html)) return null;
+  const duration = html.match(/ban expires in\s*(?:(\d+)\s+days?\s*)?(?:(\d+)\s+hours?\s*)?(?:and\s*)?(?:(\d+)\s+minutes?)?/i);
+  const parts = [
+    [Number(duration?.[1] || 0), '天'],
+    [Number(duration?.[2] || 0), '小时'],
+    [Number(duration?.[3] || 0), '分钟'],
+  ].filter(([value]) => value > 0).map(([value, unit]) => `${value} ${unit}`);
+  const remaining = parts.length ? `，剩余约 ${parts.join(' ')}` : '';
+  return `IP 被源站临时封禁（请求频率过高）${remaining}，请暂停请求后再试`;
+}
+
 export function parseGallery(html, requestUrl) {
   const document = new DOMParser().parseFromString(html, 'text/html');
   const searchText = document.querySelector('input[name="f_search"]')?.value;
@@ -61,7 +73,8 @@ export function parseGallery(html, requestUrl) {
   if (!table) {
     const noResults = [...document.querySelectorAll('.ido > div > p')]
       .some(node => /^No hits found$/i.test(node.textContent.trim()));
-    return { searchText, items: [], total: noResults ? 0 : total, approximate: noResults ? false : approximate, pages, hasTable: false, noResults };
+    const ban = detectSourceBan(html);
+    return { searchText, items: [], total: noResults ? 0 : total, approximate: noResults ? false : approximate, pages, hasTable: false, noResults, ban };
   }
 
   const items = [];
@@ -101,5 +114,5 @@ export function parseGallery(html, requestUrl) {
       tagGroups,
     });
   }
-  return { searchText, items, total, approximate, pages, hasTable: true };
+  return { searchText, items, total, approximate, pages, hasTable: true, ban: null };
 }

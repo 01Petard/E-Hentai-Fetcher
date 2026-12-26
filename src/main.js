@@ -4,6 +4,7 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import {initializeTheme} from './lib/theme.js';
+import {applySavedDisplay, applySavedPreferences, initializeAppState} from './lib/appState.js';
 import {createApp, defineAsyncComponent, watchEffect} from 'vue';
 import {enableTouchPrivacy, privacyMode} from './lib/privacyMode.js';
 import App from './App.vue';
@@ -22,6 +23,9 @@ watchEffect(() => document.documentElement.classList.toggle('privacy-mode', priv
 enableTouchPrivacy(document);
 
 initializeTheme();
+initializeAppState();
+applySavedDisplay();
+applySavedPreferences();
 startLiquidBackground();
 
 const url = new URL(window.location.href);

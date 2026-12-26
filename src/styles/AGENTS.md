@@ -5,7 +5,7 @@
 - `index.css` 固定全局样式的层叠顺序。
 - `palettes.css` 将皮肤色板映射为语义色。
 - `theme.css` 定义界面字体和画廊标题的多语言回退顺序，定义明暗主题、圆角和液态背景变量。
-- `style.css` 提供首页、设置和共享控件的基础布局。
+- `style.css` 提供首页、设置和共享控件的基础布局；首页组件样式按 `SearchBox`、`QuickNavigation`、`GalleryTracking`、`SearchResults` 的边界在 `system.css` 与 `refinements.css` 中分层组织，组件私有规则置于对应 Vue 文件的 scoped 样式中。
 - `loadingIndicator.css` 定义加载指示器及其动画。
 - `details.css` 布局画廊目录、详情与阅读器。
 - `privacyMode.css` 控制图片模糊和临时显示。
