@@ -2291,38 +2291,94 @@
     }
 }
 
-/* Reserve the existing overview and catalog layout while source pages arrive. */
+/* 骨架占位沿用真实内容的容器与类名，只把叶子文本替换为色块，保证加载前后盒模型一致。 */
 .detail-placeholder {
     display: block;
-    background: var(--skeleton-bg, #e7eeea);
+    background-color: var(--skeleton-bg, #e7eeea);
     border-radius: var(--radius-2)
 }
 
-.detail-heading-skeleton {
-    display: grid;
-    align-content: start;
-    gap: var(--space-3);
-    min-height: 99px
+.detail-title-row .detail-skeleton-category { flex: none; width: 61px; height: 36px; border-radius: 0 }
+.detail-title-row .detail-skeleton-rating { flex: none; width: 81px; height: 16px }
+.detail-title-actions .detail-skeleton-action { flex: none; height: 38px }
+.detail-title-actions .detail-skeleton-action.is-primary { height: var(--control-lg, 40px) }
+.detail-overview-heading .detail-skeleton-title .detail-placeholder {
+    display: inline-block;
+    width: min(85%, 640px);
+    height: 1em;
+    vertical-align: middle
+}
+.detail-overview-heading .detail-skeleton-subtitle .detail-placeholder {
+    display: inline-block;
+    width: min(65%, 460px);
+    height: 1em;
+    vertical-align: middle
 }
 
-.detail-placeholder-category { width: 80px; height: 28px }
-.detail-placeholder-title { width: min(85%, 640px); height: 22px }
-.detail-placeholder-subtitle { width: min(65%, 460px); height: 16px }
-
 .detail-overview-body > .detail-cover-skeleton {
-    min-height: 260px;
-    height: auto;
     box-shadow: none
 }
 
-.detail-metadata-skeleton { display: grid; gap: var(--space-3) }
-.detail-metadata-skeleton > div { display: grid; grid-template-columns: 80px 1fr; gap: var(--space-4) }
-.detail-metadata-skeleton .detail-placeholder { height: var(--space-4) }
-.detail-tags-skeleton { display: flex; flex-wrap: wrap; align-content: start; gap: var(--space-3) }
-.detail-tags-skeleton .detail-placeholder { width: 90px; height: 28px; border-radius: var(--radius-4) }
-.detail-tags-skeleton .detail-placeholder:nth-child(3n) { width: 65px }
-.detail-placeholder-filename { height: var(--radius-4); margin: var(--space-1) var(--space-3) var(--space-6) }
+.detail-metadata-skeleton { display: grid; gap: 0 }
+.detail-metadata-skeleton > div {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--border, #edf0ed);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body)
+}
+.detail-metadata-skeleton > div:first-child { padding-top: 0 }
+.detail-metadata-skeleton > div:last-child { border-bottom: 0 }
+.detail-metadata-skeleton .detail-placeholder { height: 1.5em }
+.detail-metadata-skeleton .detail-placeholder:first-child { width: 50% }
+.detail-metadata-skeleton .detail-placeholder:last-child { width: 62% }
+
+.detail-skeleton-count {
+    display: inline-block;
+    width: 2.4em;
+    height: 1em;
+    vertical-align: middle
+}
+.detail-comments-title .detail-skeleton-count { width: 1.85em }
+.detail-tags-panel .detail-skeleton-button { flex: none; width: 108px; height: var(--control-sm, 32px); border-radius: 0 }
+.detail-tags-skeleton { display: grid; padding-top: 0 }
+.detail-skeleton-tag-row {
+    display: grid;
+    grid-template-columns: 4em minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: center;
+    min-height: 47px;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border, #edf0ed)
+}
+.detail-skeleton-tag-row:last-child { border-bottom: 0 }
+.detail-skeleton-tag-label { width: 48px; height: 16px }
+.detail-skeleton-tag-values { display: flex; flex-wrap: wrap; gap: var(--space-1) }
+.detail-skeleton-tag-values .detail-placeholder { width: 68px; height: 24px; border-radius: var(--radius-2) }
+.detail-skeleton-tag-values .detail-placeholder:nth-child(2n) { width: 54px }
+
+.detail-catalog h2 .detail-skeleton-range { display: inline-block; width: 158px; height: 1.4em; vertical-align: middle }
+.detail-catalog-title .detail-skeleton-settings { flex: none; width: 114px; height: var(--control-lg, 40px) }
+.detail-pages-skeleton { pointer-events: none }
+.detail-pages-skeleton .detail-skeleton-page { display: block; flex: none; height: 32px }
+.detail-catalog-tail-skeleton .detail-skeleton-tail { width: 114px; height: var(--control-sm, 32px) }
+
+.detail-catalog .detail-image-link-skeleton { pointer-events: none }
+.detail-image-link-skeleton .detail-sprite-frame { aspect-ratio: 1; height: auto }
+.detail-image-link-skeleton .detail-skeleton-name .detail-placeholder {
+    display: inline-block;
+    width: 68%;
+    height: .7em;
+    vertical-align: middle
+}
 .detail-catalog .detail-image-placeholder:hover { border-color: var(--border, #e1e8e2) }
+
+.detail-comments-skeleton { display: grid; gap: var(--space-3); margin-top: var(--space-3) }
+.detail-comments-skeleton > div { display: grid; gap: var(--space-1); padding: var(--space-3) 0 }
+.detail-comments-skeleton .detail-skeleton-comment-meta { width: 168px; height: 21px }
+.detail-comments-skeleton .detail-skeleton-line { width: 86%; height: 21px }
 
 .detail-catalog-error {
     display: flex;
@@ -2343,13 +2399,27 @@
     cursor: pointer
 }
 
+@media (max-width: 760px) {
+    .detail-title-actions .detail-skeleton-action { flex: none; height: 42px }
+    .detail-title-actions .detail-skeleton-action:nth-child(1),
+    .detail-title-actions .detail-skeleton-action:nth-child(2),
+    .detail-title-actions .detail-skeleton-action:nth-child(4) { width: 87px !important }
+    .detail-title-actions .detail-skeleton-action:nth-child(3) { width: 112px !important }
+    .detail-title-actions .detail-skeleton-action:nth-child(5) { width: 95px !important }
+    .detail-title-actions .detail-skeleton-action.is-primary { height: 42px }
+}
+
 @media (max-width: 700px) {
-    .detail-overview-body > .detail-cover-skeleton { min-height: 180px }
-    .detail-metadata-skeleton > div { grid-template-columns: 1fr; gap: var(--space-1) }
-    .detail-heading-skeleton { min-height: 220px }
-    .detail-metadata-skeleton { gap: var(--space-4) }
-    .detail-metadata-skeleton .detail-placeholder { height: var(--space-3) }
-    .detail-metadata-skeleton .detail-placeholder:first-child { width: 60% }
+    .detail-metadata-skeleton > div {
+        grid-template-columns: 1fr;
+        gap: 2px;
+        padding: var(--space-1) 0;
+        font-size: var(--fs-caption)
+    }
+    .detail-metadata-skeleton .detail-placeholder:last-child { height: 1.75em }
+    .detail-tags-skeleton { padding-top: 2px }
+    .detail-skeleton-tag-row { min-height: 59px }
+    .detail-catalog-tail-skeleton .detail-skeleton-tail { height: var(--control-lg, 40px) }
 }
 
 /* ===== Gallery / Museum Experience — detail and catalog overrides ===== */

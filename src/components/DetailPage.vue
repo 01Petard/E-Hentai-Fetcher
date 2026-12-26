@@ -53,6 +53,9 @@ const detailOrigin = computed(() => source.value ? new URL(source.value).origin 
 const translations = ref({});
 const pageSize = ref(20);
 const defaultCatalogSizes = [20, 40, 60, 80, 100];
+// 骨架按钮宽度取自真实文案渲染宽度，数据到达时操作区不换行、不位移。
+const detailActionSkeletonWidths = [101, 101, 126, 101, 115];
+const catalogPageSkeletonWidths = [67, 55, 25, 25, 55];
 const usingSourceCatalogSize = ref(false);
 const catalogSizes = computed(() => [...new Set([...defaultCatalogSizes, pageSize.value])].sort((a, b) => a - b));
 const columns = ref(10);
@@ -563,6 +566,8 @@ function changeColumns() {
 }
 
 function updateCommentsCollapsed(event) {
+  // 数据到达前评论区固定展开，折叠偏好只作用于真实评论内容。
+  if (!data.value) return;
   commentsCollapsed.value = !event.currentTarget.open;
   try {
     localStorage.setItem('gallery-lens.comments-collapsed', commentsCollapsed.value ? '1' : '0');
@@ -694,34 +699,42 @@ onUnmounted(() => {
         <section class="detail-overview" :class="{ 'is-loaded': data }" :aria-busy="!data">
           <span v-if="!data" class="sr-only" role="status">正在加载画廊信息…</span>
           <div class="detail-overview-heading">
-            <template v-if="data">
             <div class="detail-title-row">
-              <span class="category detail-title-action" :data-category="data.category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span>
-              <span class="detail-rating" role="img" :aria-label="ratingLabel" :title="ratingLabel">
-                <span v-if="ratingValue !== null && data.ratingPosition" class="rating-stars" :style="{backgroundImage: `url(https://ehgt.org/g/${data.ratingSprite || 'rt.png'})`, backgroundPosition: data.ratingPosition}"></span>
-                <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
-              </span>
+              <template v-if="data">
+                <span class="category detail-title-action" :data-category="data.category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span>
+                <span class="detail-rating" role="img" :aria-label="ratingLabel" :title="ratingLabel">
+                  <span v-if="ratingValue !== null && data.ratingPosition" class="rating-stars" :style="{backgroundImage: `url(https://ehgt.org/g/${data.ratingSprite || 'rt.png'})`, backgroundPosition: data.ratingPosition}"></span>
+                  <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
+                </span>
+              </template>
+              <template v-else>
+                <span class="detail-skeleton-category detail-placeholder" aria-hidden="true"></span>
+                <span class="detail-skeleton-rating detail-placeholder" aria-hidden="true"></span>
+              </template>
               <div class="detail-title-actions" role="group" aria-label="画廊操作">
-                <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏画廊' : '收藏画廊' }}</button>
-                <button type="button" class="detail-title-action" :disabled="downloadOpening" :aria-busy="downloadOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>{{ downloadOpening ? '正在打开…' : '图库下载' }}</button>
-                <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
-                <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
-                <button type="button" class="primary-button detail-title-action" :aria-busy="readerOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openReader()">
-                  <UiIcon name="book" :size="16"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
-                </button>
+                <template v-if="data">
+                  <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏画廊' : '收藏画廊' }}</button>
+                  <button type="button" class="detail-title-action" :disabled="downloadOpening" :aria-busy="downloadOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>{{ downloadOpening ? '正在打开…' : '图库下载' }}</button>
+                  <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
+                  <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
+                  <button type="button" class="primary-button detail-title-action" :aria-busy="readerOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openReader()">
+                    <UiIcon name="book" :size="16"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
+                  </button>
+                </template>
+                <template v-else>
+                  <span v-for="(width, index) in detailActionSkeletonWidths" :key="index" class="detail-skeleton-action detail-placeholder" :class="{ 'is-primary': index === detailActionSkeletonWidths.length - 1 }" :style="{ width: `${width}px` }" aria-hidden="true"></span>
+                </template>
               </div>
             </div>
-            <h1 :lang="titleLanguage">{{ data.title }}</h1>
-            <p v-if="data.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
-            <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p>
-            <p v-if="downloadError" class="form-error" role="alert">{{ downloadError }}</p>
-            <p v-if="readerError" class="form-error" role="alert">{{ readerError }}</p>
+            <h1 v-if="data" :lang="titleLanguage">{{ data.title }}</h1>
+            <h1 v-else class="detail-skeleton-title" aria-hidden="true"><span class="detail-placeholder"></span></h1>
+            <p v-if="data?.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
+            <p v-else-if="!data" class="detail-subtitle detail-skeleton-subtitle" aria-hidden="true"><span class="detail-placeholder"></span></p>
+            <template v-if="data">
+              <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p>
+              <p v-if="downloadError" class="form-error" role="alert">{{ downloadError }}</p>
+              <p v-if="readerError" class="form-error" role="alert">{{ readerError }}</p>
             </template>
-            <div v-else class="detail-heading-skeleton" aria-hidden="true">
-              <span class="detail-placeholder detail-placeholder-category"></span>
-              <span class="detail-placeholder detail-placeholder-title"></span>
-              <span class="detail-placeholder detail-placeholder-subtitle"></span>
-            </div>
           </div>
           <div class="detail-overview-body">
             <template v-if="data">
@@ -754,10 +767,14 @@ onUnmounted(() => {
             <template v-else>
               <div class="detail-cover detail-cover-skeleton detail-placeholder" aria-hidden="true"></div>
               <div class="detail-metadata-panel"><div class="detail-panel-heading"><h2><UiIcon name="info" :size="20"/>基本信息</h2></div>
-                <div class="detail-metadata-skeleton" aria-hidden="true"><div v-for="row in 9" :key="row"><span class="detail-placeholder"></span><span class="detail-placeholder"></span></div></div>
+                <div class="detail-metadata-skeleton" aria-hidden="true"><div v-for="row in 8" :key="row"><span class="detail-placeholder"></span><span class="detail-placeholder"></span></div></div>
               </div>
-              <div class="detail-tags-panel"><div class="detail-panel-heading"><h2><UiIcon name="tag" :size="20"/>标签</h2></div>
-                <div class="detail-tags-skeleton" aria-hidden="true"><span v-for="tag in 12" :key="tag" class="detail-placeholder"></span></div>
+              <div class="detail-tags-panel">
+                <div class="detail-panel-heading">
+                  <h2><UiIcon name="tag" :size="20"/>标签 <small class="detail-skeleton-count detail-placeholder" aria-hidden="true"></small></h2>
+                  <span class="similar-search-entry detail-skeleton-button detail-placeholder" aria-hidden="true"></span>
+                </div>
+                <div class="detail-tags-skeleton" aria-hidden="true"><div v-for="row in 5" :key="row" class="detail-skeleton-tag-row"><span class="detail-placeholder detail-skeleton-tag-label"></span><div class="detail-skeleton-tag-values"><span v-for="tag in (row % 2 ? 4 : 3)" :key="tag" class="detail-placeholder"></span></div></div></div>
               </div>
             </template>
           </div>
@@ -765,33 +782,39 @@ onUnmounted(() => {
         <section class="detail-section detail-catalog" :class="{ 'is-loaded': data }" :aria-busy="loading">
           <div ref="catalogHeading" class="detail-section-heading">
             <div class="detail-catalog-title">
-              <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ catalogRange }}</small></h2>
-              <button v-if="data" type="button" class="settings-action-button" popovertarget="catalog-settings"><UiIcon name="settings" :size="15"/>显示设置</button>
-              <div v-if="data" id="catalog-settings" popover class="detail-menu detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
-                <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
-              </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
-                <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
-              </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label class="detail-seamless-toggle"><input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览</label></div>
+              <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ catalogRange }}</small><small v-else class="detail-skeleton-range detail-placeholder" aria-hidden="true"></small></h2>
+              <template v-if="data">
+                <button type="button" class="settings-action-button" popovertarget="catalog-settings"><UiIcon name="settings" :size="15"/>显示设置</button>
+                <div id="catalog-settings" popover class="detail-menu detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
+                  <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
+                </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
+                  <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
+                </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label class="detail-seamless-toggle"><input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览</label></div>
+              </template>
+              <span v-else class="detail-skeleton-settings detail-placeholder" aria-hidden="true"></span>
             </div>
-            <div v-if="data" class="detail-gallery-controls">
-              <nav class="detail-pages" aria-label="图片目录分页与评论">
-                <button type="button" @click="jumpToComments">查看评论</button>
-                <button type="button" :disabled="pageIndex === 0" @click="navigateGallery(pageIndex - 1)">上一页</button>
-                <template v-for="item in paginationItems" :key="item">
-                  <button v-if="typeof item === 'number'" type="button" :aria-current="item === pageIndex + 1 ? 'page' : undefined" :aria-label="`第 ${item} 页`" @click="navigateGallery(item - 1)">{{ item }}</button>
-                  <button v-else type="button" aria-label="跳转到指定页" :aria-expanded="jumpOpen" aria-controls="gallery-page-jump" @click="openPageJump">…</button>
-                </template>
-                <button type="button" :disabled="pageIndex >= totalPages - 1" @click="navigateGallery(pageIndex + 1)">下一页</button>
-              </nav>
-              <div v-if="jumpOpen" id="gallery-page-jump" class="detail-page-jump">
-                <form @submit.prevent="submitPageJump">
-                  <label class="sr-only" for="gallery-jump-page">跳转到第几页</label>
-                  <input id="gallery-jump-page" ref="jumpInput" v-model="jumpValue" type="number" min="1" :max="totalPages" inputmode="numeric" @keydown.esc="jumpOpen = false"/>
-                  <button type="submit">跳转</button>
-                  <button type="button" @click="jumpOpen = false">取消</button>
-                  <span v-if="jumpError" class="detail-page-error" role="alert">{{ jumpError }}</span>
-                </form>
-              </div>
+            <div class="detail-gallery-controls">
+              <template v-if="data">
+                <nav class="detail-pages" aria-label="图片目录分页与评论">
+                  <button type="button" @click="jumpToComments">查看评论</button>
+                  <button type="button" :disabled="pageIndex === 0" @click="navigateGallery(pageIndex - 1)">上一页</button>
+                  <template v-for="item in paginationItems" :key="item">
+                    <button v-if="typeof item === 'number'" type="button" :aria-current="item === pageIndex + 1 ? 'page' : undefined" :aria-label="`第 ${item} 页`" @click="navigateGallery(item - 1)">{{ item }}</button>
+                    <button v-else type="button" aria-label="跳转到指定页" :aria-expanded="jumpOpen" aria-controls="gallery-page-jump" @click="openPageJump">…</button>
+                  </template>
+                  <button type="button" :disabled="pageIndex >= totalPages - 1" @click="navigateGallery(pageIndex + 1)">下一页</button>
+                </nav>
+                <div v-if="jumpOpen" id="gallery-page-jump" class="detail-page-jump">
+                  <form @submit.prevent="submitPageJump">
+                    <label class="sr-only" for="gallery-jump-page">跳转到第几页</label>
+                    <input id="gallery-jump-page" ref="jumpInput" v-model="jumpValue" type="number" min="1" :max="totalPages" inputmode="numeric" @keydown.esc="jumpOpen = false"/>
+                    <button type="submit">跳转</button>
+                    <button type="button" @click="jumpOpen = false">取消</button>
+                    <span v-if="jumpError" class="detail-page-error" role="alert">{{ jumpError }}</span>
+                  </form>
+                </div>
+              </template>
+              <div v-else class="detail-pages detail-pages-skeleton" aria-hidden="true"><span v-for="(width, index) in catalogPageSkeletonWidths" :key="index" class="detail-skeleton-page detail-placeholder" :style="{ width: `${width}px` }"></span></div>
             </div>
           </div>
           <p v-if="catalogError" class="detail-catalog-error" role="alert">{{ catalogError }} <button type="button" @click="load">重试</button></p>
@@ -818,13 +841,16 @@ onUnmounted(() => {
               <span v-if="catalogDownloadErrors[item.number]" class="detail-image-download-error" role="alert">{{ catalogDownloadErrors[item.number] }}</span>
               </template>
               <template v-else>
-                <div class="detail-sprite-frame detail-placeholder" aria-hidden="true"></div>
-                <span class="detail-image-number">{{ item.number }}</span>
-                <span class="detail-placeholder detail-placeholder-filename" aria-hidden="true"></span>
+                <div class="detail-image-link detail-image-link-skeleton" aria-hidden="true">
+                  <div class="detail-sprite-frame detail-placeholder"></div>
+                  <span class="detail-image-number">{{ item.number }}</span>
+                  <span class="detail-image-name detail-skeleton-name"><span class="detail-placeholder"></span></span>
+                </div>
               </template>
             </div>
           </div>
           <p v-else>本页没有可显示的图片缩略图</p>
+          <div v-if="!data && seamlessBrowse" class="detail-catalog-tail detail-catalog-tail-skeleton" aria-hidden="true"><span class="detail-skeleton-tail detail-placeholder"></span></div>
           <div v-if="seamlessBrowse && hasMoreCatalogImages && !loading && !catalogError" ref="catalogTail" class="detail-catalog-tail">
             <p v-if="appendCatalogError" class="detail-catalog-error" role="alert">{{ appendCatalogError }} <button type="button" @click="appendCatalog">重试加载更多图片</button></p>
             <p v-else-if="appendingCatalog" role="status">正在加载后续图片…</p>
@@ -832,15 +858,21 @@ onUnmounted(() => {
           </div>
           <CatalogImagePreview ref="catalogPreview" :fetch-source="fetchSource" :loading-style="loadingStyle"/>
         </section>
-        <details v-if="data" ref="commentsSection" class="detail-section detail-comments" :open="!commentsCollapsed" @toggle="updateCommentsCollapsed">
-          <summary><span class="detail-comments-title">评论 <small>{{ data.comments.length }} 条</small></span><span class="detail-comments-toggle">{{ commentsCollapsed ? '展开' : '收起' }}</span>
+        <details ref="commentsSection" class="detail-section detail-comments" :aria-busy="!data" :open="!data || !commentsCollapsed" @toggle="updateCommentsCollapsed">
+          <summary><span class="detail-comments-title">评论 <small v-if="data">{{ data.comments.length }} 条</small><small v-else class="detail-skeleton-count detail-placeholder" aria-hidden="true"></small></span><span class="detail-comments-toggle">{{ data ? (commentsCollapsed ? '展开' : '收起') : '' }}</span>
           </summary>
-          <div v-if="data.comments.length" class="detail-comment-list">
-            <article v-for="(comment, index) in data.comments" :key="index" class="detail-comment">
-              <div class="detail-comment-header"><strong>{{ comment.author }}</strong><span>{{ comment.posted }}</span><span v-if="comment.score">评分 {{ comment.score }}</span></div>
-              <p>{{ comment.body }}</p></article>
+          <template v-if="data">
+            <div v-if="data.comments.length" class="detail-comment-list">
+              <article v-for="(comment, index) in data.comments" :key="index" class="detail-comment">
+                <div class="detail-comment-header"><strong>{{ comment.author }}</strong><span>{{ comment.posted }}</span><span v-if="comment.score">评分 {{ comment.score }}</span></div>
+                <p>{{ comment.body }}</p></article>
+            </div>
+            <p v-else class="detail-comment-empty">暂无评论</p>
+          </template>
+          <div v-else class="detail-comments-skeleton" aria-hidden="true">
+            <div v-for="row in 2" :key="row"><span class="detail-placeholder detail-skeleton-comment-meta"></span><span class="detail-placeholder detail-skeleton-line"></span></div>
           </div>
-          <p v-else class="detail-comment-empty">暂无评论</p></details>
+        </details>
       </template>
       <template v-else-if="data">
         <article class="image-view">

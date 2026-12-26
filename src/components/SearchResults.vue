@@ -68,7 +68,7 @@ const readingByUrl = computed(() => new Map(props.recentReading.map(item => [ite
 const totalPages = computed(() => !props.handoff && props.result?.total
   ? Math.max((props.pageIndex ?? 0) + 1, Math.ceil(props.result.total / props.preferences.searchPageSize)) : null);
 const visiblePages = computed(() => {
-  if (props.pageIndex === null) return '–';
+  if (!props.result || props.pageIndex === null) return '–';
   if (props.appended && props.firstPageIndex !== null) return `${props.firstPageIndex + 1}–${props.pageIndex + 1}`;
   return props.pageIndex + 1;
 });
@@ -196,19 +196,19 @@ defineExpose({
         <div class="results-summary">
           <div>
             <div class="results-title-row">
-              <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
+              <h2 id="results-title">搜索结果 <span class="total-pill" :class="{ 'is-placeholder': result?.total == null }">{{ result?.total != null ? `${result.approximate ? '约 ' : ''}${result.total.toLocaleString()} 条` : loading ? '搜索中…' : '—' }}</span></h2>
               <div class="site-choice" role="group" aria-label="访问站点">
                 <button v-for="mode in siteModes" :key="mode" type="button" :aria-pressed="resultsSiteMode === mode" :title="mode === 'fusion' ? '融合 EH 与 EX' : mode === 'ex' ? 'ExHentai' : 'E-Hentai'" @click="emit('select-site', mode)">{{ siteModeLabels[mode] }}</button>
               </div>
             </div>
-            <small v-if="result" class="page-count"><template v-if="pagePosition && !result.approximate && firstPageIndex * preferences.searchPageSize + result.items.length <= result.total">{{ firstPageIndex * preferences.searchPageSize + 1 }}–{{ firstPageIndex * preferences.searchPageSize + result.items.length }} / {{ result.total }}</template><template v-else>{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目</template><span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
+            <small class="page-count" :class="{ 'is-placeholder': !result }"><template v-if="result"><template v-if="pagePosition && !result.approximate && firstPageIndex * preferences.searchPageSize + result.items.length <= result.total">{{ firstPageIndex * preferences.searchPageSize + 1 }}–{{ firstPageIndex * preferences.searchPageSize + result.items.length }} / {{ result.total }}</template><template v-else>{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目</template><span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></template><span v-else class="search-placeholder page-count-placeholder" aria-hidden="true"></span></small>
           </div>
         </div>
       </div>
-      <nav v-if="result" class="pagination" aria-label="上方分页">
-        <button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="emit('navigate', page.key)"><UiIcon :name="page.icon" :size="15" /></button>
+      <nav class="pagination" aria-label="上方分页">
+        <button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="!result || loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="emit('navigate', page.key)"><UiIcon :name="page.icon" :size="15" /></button>
         <span class="pagination-current" aria-live="polite">{{ visiblePages }}<template v-if="totalPages"> / {{ result.approximate ? '约 ' : '' }}{{ totalPages }}</template></span>
-        <button v-for="page in paginationOptions.slice(2)" :key="page.key" type="button" :disabled="loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="emit('navigate', page.key)"><UiIcon :name="page.icon" :size="15" /></button>
+        <button v-for="page in paginationOptions.slice(2)" :key="page.key" type="button" :disabled="!result || loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="emit('navigate', page.key)"><UiIcon :name="page.icon" :size="15" /></button>
       </nav>
       <div class="view-switch" :data-view="view" role="group" aria-label="展示形式">
         <button type="button" :aria-pressed="view === 'thumbnail'" aria-label="缩略图模式" @click="emit('update:view', 'thumbnail')"><UiIcon name="grid" :size="16" /> <span>缩略图</span></button>
@@ -217,8 +217,8 @@ defineExpose({
         <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="emit('update:view', 'minimal')"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
       </div>
     </div>
-    <div v-if="pagePosition" class="page-position" :title="`${pagePosition.label} · 结果位置约 ${pagePosition.start}%–${pagePosition.end}%（按结果总数估算）`" role="group" :aria-label="`结果位置约 ${pagePosition.start}% 到 ${pagePosition.end}%`">
-      <div class="page-position-track" role="progressbar" :aria-valuenow="pagePosition.end" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="`约 ${pagePosition.start}% 到 ${pagePosition.end}%`" aria-label="结果位置"><span :style="{ left: `${pagePosition.start}%`, width: `${pagePosition.end - pagePosition.start}%` }"></span></div>
+    <div v-if="pagePosition || loading || result" class="page-position" :class="{ 'is-placeholder': !pagePosition }" :title="pagePosition ? `${pagePosition.label} · 结果位置约 ${pagePosition.start}%–${pagePosition.end}%（按结果总数估算）` : undefined" role="group" :aria-label="pagePosition ? `结果位置约 ${pagePosition.start}% 到 ${pagePosition.end}%` : '结果位置'" :aria-hidden="pagePosition ? undefined : 'true'">
+      <div class="page-position-track" role="progressbar" :aria-valuenow="pagePosition?.end ?? 0" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="pagePosition ? `约 ${pagePosition.start}% 到 ${pagePosition.end}%` : undefined" aria-label="结果位置"><span v-if="pagePosition" :style="{ left: `${pagePosition.start}%`, width: `${pagePosition.end - pagePosition.start}%` }"></span></div>
     </div>
 
     <div v-if="error" class="message error-message" role="alert"><span class="message-icon error-icon"><UiIcon name="alert" :size="25" /></span><strong>{{ searchErrorKind === 'ban' ? '源站已临时封禁当前 IP' : '暂时无法展示结果' }}</strong><p>{{ error }}</p><details v-if="rawResponse" class="response-source"><summary>查看原始 HTML 响应</summary><textarea readonly :value="rawResponse" aria-label="原始 HTML 响应"></textarea></details><div class="message-actions"><button v-if="searchErrorKind === 'auth'" type="button" @click="emit('open-settings')"><UiIcon name="settings" :size="16" /> 打开系统配置</button><button v-else-if="searchErrorKind !== 'ban'" type="button" @click="emit('retry')">重试</button><a v-if="searchErrorKind === 'format'" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站</a><a href="/debug"><UiIcon name="external" :size="15" /> 前往调试页</a></div></div>
@@ -314,7 +314,12 @@ defineExpose({
 .results-summary > div { min-width: 0; }
 /* 结果标题行：站点切换紧随结果数量标签，并与其保持同高。 */
 .results-title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
-.results-title-row .total-pill { margin: 0; }
+.results-title-row .total-pill { margin: 0; min-width: 72px; justify-content: center; }
 .results-title-row .site-choice { height: 24px; padding: 1px; gap: 1px; border-radius: var(--radius-1); }
 .results-title-row .site-choice button { height: 20px; min-height: 20px; padding-block: 0; padding-inline: var(--space-2); border-radius: 2px; line-height: 20px; }
+/* 数量先用文案占位，加载完成后只替换数字，避免整块骨架跳动。 */
+.total-pill.is-placeholder { min-width: 72px; justify-content: center; color: var(--text-muted, #849487) !important; }
+.page-count.is-placeholder { display: flex; align-items: center; height: 18px; line-height: 1; }
+.page-count-placeholder { display: inline-block; width: 176px; height: 12px; margin: 0; }
+@media (max-width: 760px) { .page-count.is-placeholder { display: none; } }
 </style>
