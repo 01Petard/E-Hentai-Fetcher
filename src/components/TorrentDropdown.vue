@@ -1,11 +1,11 @@
 <!--
   [INPUT]: 接收画廊标题和种子页地址并使用其指定的源站。
-  [OUTPUT]: 展示种子列表并按画廊标题保存代理下载的种子。详情页操作栏无种子时禁用入口。
+  [OUTPUT]: 预取并展示种子列表，按画廊标题保存代理下载的种子。详情页操作栏无种子时禁用入口。
   [POS]: 首页和详情页共用的种子下载按钮与下拉列表。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {computed, onUnmounted, ref, useId} from 'vue';
+import {computed, onMounted, onUnmounted, ref, useId} from 'vue';
 import {parseTorrents} from '../lib/parseTorrents.js';
 import UiIcon from './UiIcon.vue';
 import LoadingIndicator from './LoadingIndicator.vue';
@@ -33,8 +33,16 @@ const unavailable = computed(() => props.actionFirst && (!props.item.torrentUrl 
 let requestVersion = 0;
 let site;
 let observer;
+let cancelPrefetch = () => {};
+
+function torrentPageUrl() {
+  const {torrentUrl} = props.item;
+  return sourcePageUrl(torrentUrl) || sourceUrl(torrentUrl) || '';
+}
 
 async function loadTorrents() {
+  const url = torrentPageUrl();
+  if (!url) return;
   loadingStyle.value = readLoadingStyle();
   const version = ++requestVersion;
   data.value = null;
@@ -42,8 +50,6 @@ async function loadTorrents() {
   downloadError.value = '';
   loading.value = true;
   try {
-    const {torrentUrl} = props.item;
-    const url = sourcePageUrl(torrentUrl) || sourceUrl(torrentUrl);
     site = new URL(url).hostname;
     const response = await fetch('/fetch', {
       method: 'POST',
@@ -57,13 +63,30 @@ async function loadTorrents() {
     if (!parsed.hasList) throw new Error('响应中没有找到种子列表');
     if (version !== requestVersion) return;
     data.value = parsed;
-    if (unavailable.value) dropdown.value.hidePopover();
+    if (unavailable.value) dropdown.value?.hidePopover();
   } catch (failure) {
     if (version === requestVersion) error.value = failure.message || '获取种子失败';
   } finally {
     if (version === requestVersion) loading.value = false;
   }
 }
+
+function prefetchTorrents() {
+  cancelPrefetch();
+  if (data.value || loading.value || error.value) return;
+  void loadTorrents();
+}
+
+onMounted(() => {
+  if (!props.actionFirst || unavailable.value || !torrentPageUrl()) return;
+  if ('requestIdleCallback' in window) {
+    const idle = requestIdleCallback(prefetchTorrents, {timeout: 1500});
+    cancelPrefetch = () => cancelIdleCallback(idle);
+  } else {
+    const timer = setTimeout(prefetchTorrents, 400);
+    cancelPrefetch = () => clearTimeout(timer);
+  }
+});
 
 function positionDropdown() {
   const anchor = trigger.value.getBoundingClientRect();
@@ -105,14 +128,20 @@ function onBeforeToggle(event) {
     positionDropdown();
     window.addEventListener('scroll', positionDropdown, true);
     window.addEventListener('resize', positionDropdown);
-    loadTorrents();
+    cancelPrefetch();
+    if (!data.value && !loading.value) void loadTorrents();
   } else {
     requestVersion++;
+    loading.value = false;
     stopPositioning();
   }
 }
 
-onUnmounted(stopPositioning);
+onUnmounted(() => {
+  cancelPrefetch();
+  requestVersion++;
+  stopPositioning();
+});
 
 async function downloadTorrent(torrent) {
   downloading.value = torrent.downloadUrl;
@@ -151,7 +180,7 @@ async function downloadTorrent(torrent) {
 </script>
 
 <template>
-  <button ref="trigger" v-bind="$attrs" type="button" :disabled="unavailable" :popovertarget="dropdownId" @click.stop>
+  <button ref="trigger" v-bind="$attrs" type="button" :disabled="unavailable" :popovertarget="dropdownId" @pointerenter="prefetchTorrents" @focus="prefetchTorrents" @click.stop>
     <UiIcon :name="actionFirst ? 'magnet' : 'download'" :size="iconSize"/>{{ unavailable ? '暂无种子' : label }}
     <span v-if="actionFirst && !unavailable && count != null" class="torrent-count">{{ count }}</span>
   </button>
@@ -180,7 +209,6 @@ async function downloadTorrent(torrent) {
           <UiIcon name="download" :size="15"/>{{ downloading === torrent.downloadUrl ? '下载中…' : '下载种子' }}
         </button>
       </article>
-      <p class="torrent-dropdown-count">共 {{ data.items.length }} 个种子</p>
     </template>
     <p v-if="downloadError" class="torrent-download-error" role="alert">{{ downloadError }}</p>
   </div>

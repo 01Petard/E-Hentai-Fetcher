@@ -124,8 +124,12 @@ try {
     const trigger = page.getByRole('button', {name: '下载种子 1', exact: true});
     const dropdown = page.getByRole('region', {name: '种子列表'});
     assert.equal(await trigger.locator('.torrent-count').innerText(), '1');
+    const torrentRequests = () => torrents.state.requests.filter(url => url.pathname === '/gallerytorrents.php').length;
+    for (let i = 0; i < 60 && !torrentRequests(); i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(torrentRequests(), 1);
     await trigger.click();
     await dropdown.getByText('Fixture.zip').waitFor();
+    assert.equal(torrentRequests(), 1);
     assert.equal(await page.locator('dialog[open]').count(), 0);
     await page.waitForFunction(() => {
       const box = document.querySelector(".torrent-dropdown:popover-open")?.getBoundingClientRect();
@@ -150,8 +154,9 @@ try {
         const action = document.querySelector('.torrent-download').getBoundingClientRect();
         return Math.abs(trigger.x + trigger.width / 2 - action.x - action.width / 2) < 1;
       });
-      await dropdown.locator('strong').evaluate(node => { node.textContent = 'Long title '.repeat(12); });
+      await dropdown.locator('strong').evaluate(node => { node.dataset.original = node.textContent; node.textContent = 'Long title '.repeat(12); });
       assert.ok((await dropdown.boundingBox()).width > bounds.width);
+      await dropdown.locator('strong').evaluate(node => { node.textContent = node.dataset.original; delete node.dataset.original; });
     }
 
     await trigger.click();

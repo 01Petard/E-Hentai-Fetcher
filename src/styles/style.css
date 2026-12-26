@@ -2021,7 +2021,6 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 .torrent-dropdown { position: fixed; inset: auto; margin: 0; box-sizing: border-box; padding: var(--space-3) var(--space-4); line-height: 1.35; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-4); background: var(--surface); color: var(--text-primary); box-shadow: var(--elevation-3); }
 .torrent-dropdown-state { margin: 0; padding: var(--space-2); color: var(--text-secondary); font-size: var(--fs-body); text-align: center; }
 .torrent-dropdown-error, .torrent-download-error { color: var(--text-danger); }
-.torrent-dropdown-count { margin: var(--space-2) 0 0; padding-top: var(--space-2); border-top: 1px solid var(--border, #e4ebe3); color: var(--text-secondary); font-size: var(--fs-caption); }
 .torrent-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name action' 'facts action'; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) 0; border-top: 1px solid var(--border, #e4ebe3); }
 .torrent-entry:last-child { padding-bottom: 0; }
 .torrent-entry-heading { grid-area: name; display: flex; align-items: start; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
