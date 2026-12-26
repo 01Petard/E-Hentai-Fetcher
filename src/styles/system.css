@@ -1673,7 +1673,6 @@ dialog.settings-dialog::backdrop {
     font-size: var(--fs-body);
 }
 
-.inbox-import :deep(.settings-select-trigger),
 .inbox-import .settings-select-trigger {
     min-height: var(--control-lg);
     border-radius: 0;

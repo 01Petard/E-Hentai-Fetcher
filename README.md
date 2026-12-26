@@ -91,7 +91,7 @@ Cookie 保存在当前站点的 HttpOnly `eh_cookie` 中，前端不会直接读
 
 ## 本地运行
 
-使用 Node.js **`^20.19.0` 或 `≥22.12.0`**，推荐 pnpm。
+使用 Node.js **`≥24`**，推荐 pnpm。
 
 ```sh
 pnpm install

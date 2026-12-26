@@ -1,2 +1,7 @@
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@zip.js/zip.js@2.29.0'
+  - agent-base@9.0.1
+  - https-proxy-agent@9.1.1
+  - proxy-agent-negotiate@1.1.1

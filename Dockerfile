@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -10,11 +10,11 @@ COPY server ./server
 ENV VITE_SERVER_QUICK_LINKS=1
 RUN pnpm build
 
-FROM node:22-alpine AS runtime-deps
+FROM node:24-alpine AS runtime-deps
 WORKDIR /app
-RUN npm install --no-save --omit=dev --ignore-scripts https-proxy-agent@9.1.0
+RUN npm install --no-save --omit=dev --ignore-scripts https-proxy-agent@9.1.1
 
-FROM node:22-alpine
+FROM node:24-alpine
 ENV NODE_ENV=production QUICK_LINKS_FILE=/data/quick-links.json
 WORKDIR /app
 COPY --from=build /app/dist ./dist
