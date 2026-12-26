@@ -13,7 +13,13 @@ export const searchColumnCounts = [5, 6, 7, 8, 9, 10];
 export const themeValues = ['system', 'light', 'dark', 'immersive'];
 export const ambientStrengthRange = {min: 0, max: 100};
 export const defaultPreferences = { onboardingSeen: false, searchPageSize: 25, searchColumns: 5, mobileSingleColumn: false, searchAutoLoad: true, translateTags: true, tagDetails: true, tagSuggestions: true, relativeTime: true, autoUpdate: true, updateHours: 24, gallerySeamlessBrowse: true, immersivePreload: true, immersivePreloadCount: 20, immersivePreloadBeforeCount: 10, immersiveSaveProgress: false, immersiveImageSnap: false, loadingStyle: 'spinner', theme: 'system', palette: defaultPalette, ambientStrength: 70, siteMode: 'eh', useEx: false, privacyMode: false, useLowFidelityPreview: false };
+export const searchViewValues = ['thumbnail', 'waterfall', 'expanded', 'minimal'];
 export const defaultSearchDisplay = {view: 'thumbnail', filters: {advanced: false, f_sh: false, f_sto: false, f_spf: '', f_spt: '', f_srdd: '', f_sfl: false, f_sfu: false, f_sft: false}};
+
+// 旧版「扩展」已更名为「瀑布流」，历史存档中的 extended 需迁移到 waterfall。
+export function normalizeSearchView(view) {
+  return view === 'extended' ? 'waterfall' : view;
+}
 const galleryKeys = {pageSize: 'gallery-lens.gallery-page-size', columns: 'gallery-lens.gallery-columns', commentsCollapsed: 'gallery-lens.comments-collapsed'};
 
 // Initialize only missing configuration; never copy session state, credentials or caches.
@@ -57,14 +63,15 @@ export function normalizeConfiguration(input) {
   const gallery = input.gallery;
   if (!gallery || ![20, 40, 60, 80, 100].includes(gallery.pageSize) || !Number.isInteger(gallery.columns) || gallery.columns < 2 || gallery.columns > 10 || typeof gallery.commentsCollapsed !== 'boolean') invalid();
   const search = input.search;
-  if (!['thumbnail', 'extended', 'minimal'].includes(search?.view)) invalid();
+  const searchView = normalizeSearchView(search?.view);
+  if (!searchViewValues.includes(searchView)) invalid();
   const filters = {};
   for (const [key, fallback] of Object.entries(defaultSearchDisplay.filters)) {
     const value = search.filters?.[key];
     if (typeof value !== typeof fallback || (typeof value === 'string' && value.length > 100)) invalid();
     filters[key] = value;
   }
-  return {format: 'gallery-lens.configuration', version: 1, preferences, quickLinks, gallery: {pageSize: gallery.pageSize, columns: gallery.columns, commentsCollapsed: gallery.commentsCollapsed}, search: {view: search.view, filters}};
+  return {format: 'gallery-lens.configuration', version: 1, preferences, quickLinks, gallery: {pageSize: gallery.pageSize, columns: gallery.columns, commentsCollapsed: gallery.commentsCollapsed}, search: {view: searchView, filters}};
 }
 
 export function readConfiguration(storage, quickLinks, search) {

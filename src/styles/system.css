@@ -669,7 +669,7 @@ select:focus-visible {
 }
 
 .gallery.thumbnail .gallery-item,
-.gallery.extended .gallery-item,
+.gallery:is(.waterfall, .expanded) .gallery-item,
 .gallery-item {
     padding: var(--space-3);
     border: 1px solid var(--border);
@@ -681,7 +681,7 @@ select:focus-visible {
 }
 
 .gallery.thumbnail .gallery-item:hover,
-.gallery.extended .gallery-item:hover {
+.gallery:is(.waterfall, .expanded) .gallery-item:hover {
     border-color: var(--border-strong);
     background: var(--paper-0);
     box-shadow: none;
@@ -690,7 +690,7 @@ select:focus-visible {
 
 .item-image,
 .gallery.thumbnail .item-image,
-.gallery.extended .item-image {
+.gallery:is(.waterfall, .expanded) .item-image {
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -789,7 +789,7 @@ select:focus-visible {
 
 .item-details,
 .gallery.thumbnail .item-details,
-.gallery.extended .item-details {
+.gallery:is(.waterfall, .expanded) .item-details {
     margin-top: var(--space-2);
     padding-top: var(--space-2);
     border-top: 1px solid var(--border);
@@ -799,7 +799,7 @@ select:focus-visible {
     gap: var(--space-1) var(--space-3);
 }
 
-.gallery.extended .gallery-item {
+.gallery:is(.waterfall, .expanded) .gallery-item {
     padding: var(--space-4) 0;
     border: 0;
     border-bottom: 1px solid var(--border);
@@ -3267,13 +3267,13 @@ dialog.settings-dialog::backdrop {
     font-size: calc(var(--fs-caption) - 1px);
 }
 
-.gallery.extended {
+.gallery:is(.waterfall, .expanded) {
     display: block;
     column-width: 400px;
     column-gap: var(--space-4);
 }
 
-.gallery.extended .gallery-item {
+.gallery:is(.waterfall, .expanded) .gallery-item {
     grid-template-columns: clamp(72px, 21%, 112px) minmax(0, 1fr);
     grid-template-rows: auto auto auto 1fr;
     gap: var(--space-1) var(--space-3);
@@ -3285,24 +3285,24 @@ dialog.settings-dialog::backdrop {
     align-content: start;
 }
 
-.gallery.extended .gallery-item:hover {
+.gallery:is(.waterfall, .expanded) .gallery-item:hover {
     border-color: var(--border-strong);
     background: var(--paper-0);
 }
 
-.gallery.extended .item-image {
+.gallery:is(.waterfall, .expanded) .item-image {
     width: 100%;
     min-width: 0;
     height: 128px;
 }
 
-.gallery.extended :is(.item-main, .item-title, .item-details, .item-extra) {
+.gallery:is(.waterfall, .expanded) :is(.item-main, .item-title, .item-details, .item-extra) {
     min-width: 0;
     overflow-wrap: anywhere;
 }
-.gallery.extended :is(.item-title, .item-extra) { margin: 0; }
-.gallery.extended .item-title { font-size: var(--fs-body); }
-.gallery.extended .item-details { margin-top: 0; padding-top: var(--space-1); }
+.gallery:is(.waterfall, .expanded) :is(.item-title, .item-extra) { margin: 0; }
+.gallery:is(.waterfall, .expanded) .item-title { font-size: var(--fs-body); }
+.gallery:is(.waterfall, .expanded) .item-details { margin-top: 0; padding-top: var(--space-1); }
 
 .search-page-divider {
     grid-column: 1 / -1;
@@ -3314,7 +3314,28 @@ dialog.settings-dialog::backdrop {
     font-size: var(--fs-caption);
 }
 
-.gallery.extended > .search-page-divider { column-span: all; }
+.gallery:is(.waterfall, .expanded) > .search-page-divider { column-span: all; }
+
+/* 扩展：沿用瀑布流卡片外观，但按整行单列排布，一行只展示一个画廊。 */
+.gallery.expanded {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-width: auto;
+    gap: var(--space-3);
+}
+
+.gallery.expanded .gallery-item {
+    grid-template-columns: clamp(88px, 16%, 196px) minmax(0, 1fr);
+    margin-bottom: 0;
+}
+
+.gallery.expanded .item-image {
+    height: clamp(128px, 13vw, 176px);
+}
+
+.gallery.expanded > .search-page-divider {
+    grid-column: 1 / -1;
+}
 
 .search-page-divider::before,
 .search-page-divider::after {

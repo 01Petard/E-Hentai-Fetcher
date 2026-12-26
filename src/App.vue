@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索、探索与搜索布局、EH/EX/融合站点分段选择、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
+  [OUTPUT]: 提供首页搜索、探索与缩略图/瀑布流/扩展/最小化四种结果布局、EH/EX/融合站点分段选择、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -37,7 +37,7 @@ import {createFusionCursor, firstSearchTarget, fusionBaseUrl, isFusionCursor, lo
 import {privacyMode} from './lib/privacyMode.js';
 import {ambientStrengthRange, initializeTheme, themeOptions} from './lib/theme.js';
 import {paletteOptions} from './lib/palettes.js';
-import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchColumnCounts, searchDisplayKey, searchPageSizes, normalizeConfiguration, readConfiguration, writeConfiguration} from './lib/configuration.js';
+import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchColumnCounts, searchDisplayKey, searchPageSizes, searchViewValues, normalizeConfiguration, normalizeSearchView, readConfiguration, writeConfiguration} from './lib/configuration.js';
 
 const {settingsOnly} = defineProps({settingsOnly: Boolean});
 
@@ -1420,7 +1420,8 @@ onMounted(async () => {
   window.addEventListener('gallery-lens:settings', onSettingsRequest);
   try {
     const saved = JSON.parse(localStorage.getItem(searchDisplayKey));
-    if (['thumbnail', 'extended', 'minimal'].includes(saved?.view)) view.value = saved.view;
+    const savedView = normalizeSearchView(saved?.view);
+    if (searchViewValues.includes(savedView)) view.value = savedView;
     for (const key of Object.keys(filters)) if (typeof saved?.filters?.[key] === typeof filters[key]) filters[key] = saved.filters[key];
   } catch { /* Keep default display settings when storage is unavailable. */ }
   const configRequest = loadConfig();
@@ -1468,7 +1469,8 @@ onMounted(async () => {
     const saved = pageReload ? null : (history.state?.gallerySearchSession || JSON.parse(sessionStorage.getItem(searchSessionKey)));
     if (saved && typeof saved === 'object') {
       if (typeof saved.searchText === 'string') searchText.value = saved.searchText;
-      if (['thumbnail', 'extended', 'minimal'].includes(saved.view)) view.value = saved.view;
+      const savedView = normalizeSearchView(saved.view);
+      if (searchViewValues.includes(savedView)) view.value = savedView;
       if (saved.filters && typeof saved.filters === 'object') {
         for (const key of ['advanced', 'f_sh', 'f_sto', 'f_sfl', 'f_sfu', 'f_sft']) {
           if (typeof saved.filters[key] === 'boolean') filters[key] = saved.filters[key];
@@ -1762,7 +1764,8 @@ onUnmounted(() => {
           </nav>
           <div class="view-switch" :data-view="view" role="group" aria-label="展示形式">
               <button type="button" :aria-pressed="view === 'thumbnail'" aria-label="缩略图模式" @click="view = 'thumbnail'"><UiIcon name="grid" :size="16" /> <span>缩略图</span></button>
-              <button type="button" :aria-pressed="view === 'extended'" aria-label="扩展模式" @click="view = 'extended'"><UiIcon name="list" :size="17" /> <span>扩展</span></button>
+              <button type="button" :aria-pressed="view === 'waterfall'" aria-label="瀑布流模式" @click="view = 'waterfall'"><UiIcon name="columns" :size="17" /> <span>瀑布流</span></button>
+              <button type="button" :aria-pressed="view === 'expanded'" aria-label="扩展模式" @click="view = 'expanded'"><UiIcon name="list" :size="17" /> <span>扩展</span></button>
               <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="view = 'minimal'"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
           </div>
         </div>
@@ -1813,12 +1816,12 @@ onUnmounted(() => {
                 </template>
               </a>
               <h3 class="item-title"><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="leaveSearchResult($event, item)">{{ item.title }}</a></h3>
-              <div class="item-main"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span><span v-if="view === 'extended' && item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
+              <div class="item-main"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span><span v-if="view !== 'thumbnail' && item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="toggleFavorite(item)"><UiIcon name="bookmark" :size="15" /></button></div>
                 <div class="item-details">
                   <span v-if="view === 'thumbnail' && item.uploader" class="card-uploader" :title="item.uploader">{{ item.uploader }}</span>
                   <time :datetime="item.published.replace(' ', 'T')" :title="item.published">
                     <UiIcon :size="14" name="calendar"/>
-                    {{ view === 'extended' ? (item.published || '时间未知') : relativePublished(item.published) }}
+                    {{ view !== 'thumbnail' ? (item.published || '时间未知') : relativePublished(item.published) }}
                   </time>
                   <span v-if="view !== 'thumbnail'" :title="item.pages" class="item-pages"><UiIcon :size="14" name="book"/>{{ item.pages || '页数未知' }}</span>
                   <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link item-torrent" label="种子" title="打开种子" :icon-size="14"/>

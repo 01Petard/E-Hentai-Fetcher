@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initializeConfiguration, readConfiguration, writeConfiguration, normalizeConfiguration, defaultPreferences, defaultSearchDisplay, preferencesKey} from '../src/lib/configuration.js';
+import {initializeConfiguration, readConfiguration, writeConfiguration, normalizeConfiguration, normalizeSearchView, defaultPreferences, defaultSearchDisplay, preferencesKey} from '../src/lib/configuration.js';
 import {paletteOptions} from '../src/lib/palettes.js';
 
 function storage() {
@@ -109,6 +109,24 @@ test('invalid files are rejected before any settings are written', () => {
     assert.deepEqual(snapshot(store), original);
   }
   assert.throws(() => normalizeConfiguration(null));
+});
+
+test('legacy extended view migrates to waterfall and new display modes round trip', () => {
+  const store = storage();
+  initializeConfiguration(store);
+  const config = snapshot(store);
+  assert.equal(normalizeSearchView('extended'), 'waterfall');
+  for (const view of ['thumbnail', 'waterfall', 'expanded', 'minimal']) {
+    config.search.view = view;
+    const written = writeConfiguration(store, config);
+    assert.equal(written.search.view, view);
+    assert.equal(JSON.parse(store.getItem('gallery-lens.search-display')).view, view);
+  }
+  config.search.view = 'extended';
+  const migrated = writeConfiguration(store, config);
+  assert.equal(migrated.search.view, 'waterfall');
+  assert.equal(JSON.parse(store.getItem('gallery-lens.search-display')).view, 'waterfall');
+  assert.throws(() => normalizeConfiguration({...config, search: {...config.search, view: 'unknown'}}));
 });
 
 test('configuration files exported before themes remain importable with the system default', () => {

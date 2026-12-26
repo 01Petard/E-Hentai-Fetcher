@@ -1,5 +1,5 @@
 /* [INPUT]: 读取主题变量、搜索状态和原生浮层状态。
- * [OUTPUT]: 首页与搜索结果共用导航换行布局。定义搜索、阅读、订阅与配置的响应式布局和交互反馈及 EX 独占光晕边框。
+ * [OUTPUT]: 首页与搜索结果共用导航换行布局。定义搜索、阅读、订阅与配置的响应式布局、交互反馈及 EX 独占光晕边框。
  * [POS]: 在系统基础样式之后细化控件，保留动效层的减少动态效果规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 
@@ -9,7 +9,7 @@ body :is(.primary-button, .settings-action-button, .quick-search-list button, .q
     .settings-nav-list button, .header-actions > *, .gallery-favorite) { border-radius: var(--radius-2); }
 body :is(.settings-category, .inbox-import) :is(input:not([type=checkbox],[type=radio]), textarea, select),
 .search-shell .search-form { border-radius: 6px; }
-body :is(.detail-overview, .detail-catalog, .inbox-composer, .gallery:is(.thumbnail,.extended) .gallery-item) {
+body :is(.detail-overview, .detail-catalog, .inbox-composer, .gallery:is(.thumbnail,.waterfall,.expanded) .gallery-item) {
     border-radius: var(--radius-3);
     border-color: color-mix(in srgb, var(--border) 65%, transparent);
 }
@@ -250,7 +250,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
 .search-shell .view-switch {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     isolation: isolate;
 }
 .search-shell .view-switch::before {
@@ -258,12 +258,13 @@ body .gallery-item .category { border-radius: var(--radius-1); }
     position: absolute;
     z-index: -1;
     inset: 2px auto 2px 2px;
-    width: calc((100% - 8px) / 3);
+    width: calc((100% - 10px) / 4);
     background: var(--action-bg);
     border-radius: 4px;
 }
-.search-shell .view-switch[data-view=extended]::before { translate: calc(100% + 2px) 0; }
-.search-shell .view-switch[data-view=minimal]::before { translate: calc(200% + 4px) 0; }
+.search-shell .view-switch[data-view=waterfall]::before { translate: calc(100% + 2px) 0; }
+.search-shell .view-switch[data-view=expanded]::before { translate: calc(200% + 4px) 0; }
+.search-shell .view-switch[data-view=minimal]::before { translate: calc(300% + 6px) 0; }
 .search-shell .view-switch button[aria-pressed=true] { background: transparent; color: var(--action-text); }
 @media (max-width: 760px) {
     .search-shell .results-heading { scroll-margin-top: 60px; }

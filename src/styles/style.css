@@ -629,11 +629,11 @@ main {
     display: none
 }
 
-.gallery.extended {
+.gallery:is(.waterfall, .expanded) {
     border-top: 1px solid var(--border, #e0e5df)
 }
 
-.gallery.extended .gallery-item {
+.gallery:is(.waterfall, .expanded) .gallery-item {
     display: grid;
     grid-template-columns:150px minmax(0, 1fr);
     grid-template-areas:'image main' 'image title' 'image details' 'image extra';
@@ -643,27 +643,27 @@ main {
     border-bottom: 1px solid var(--border, #e0e5df)
 }
 
-.gallery.extended .item-image {
+.gallery:is(.waterfall, .expanded) .item-image {
     grid-area: image;
     height: 205px
 }
 
-.gallery.extended .item-main {
+.gallery:is(.waterfall, .expanded) .item-main {
     grid-area: main;
     justify-content: flex-start;
     gap: var(--space-4)
 }
 
-.gallery.extended .item-title {
+.gallery:is(.waterfall, .expanded) .item-title {
     grid-area: title;
     font-size: var(--fs-section)
 }
 
-.gallery.extended .item-details {
+.gallery:is(.waterfall, .expanded) .item-details {
     grid-area: details
 }
 
-.gallery.extended .item-extra {
+.gallery:is(.waterfall, .expanded) .item-extra {
     grid-area: extra;
     display: flex;
     flex-wrap: wrap;
@@ -675,7 +675,7 @@ main {
     margin-top: var(--space-1)
 }
 
-.gallery.extended .item-extra > a {
+.gallery:is(.waterfall, .expanded) .item-extra > a {
     flex-basis: 100%;
 }
 
@@ -961,20 +961,20 @@ main {
         font-size: var(--fs-caption)
     }
 
-    .gallery.extended .gallery-item {
+    .gallery:is(.waterfall, .expanded) .gallery-item {
         grid-template-columns:98px minmax(0, 1fr);
         column-gap: var(--space-3)
     }
 
-    .gallery.extended .item-image {
+    .gallery:is(.waterfall, .expanded) .item-image {
         height: 145px
     }
 
-    .gallery.extended .item-title {
+    .gallery:is(.waterfall, .expanded) .item-title {
         font-size: var(--fs-body)
     }
 
-    .gallery.extended .item-extra {
+    .gallery:is(.waterfall, .expanded) .item-extra {
         font-size: var(--fs-caption)
     }
 
@@ -1273,11 +1273,11 @@ main {
     color: var(--text-muted, #a0aaa0);
 }
 
-.gallery.extended .gallery-item {
+.gallery:is(.waterfall, .expanded) .gallery-item {
     transition: background-color .2s;
 }
 
-.gallery.extended .gallery-item:hover {
+.gallery:is(.waterfall, .expanded) .gallery-item:hover {
     background: var(--surface-glass, #ffffffa6);
 }
 
@@ -2166,13 +2166,13 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     flex: none;
 }
 
-.gallery.extended {
+.gallery:is(.waterfall, .expanded) {
     display: grid;
     gap: var(--space-3);
     border: 0;
 }
 
-.gallery.extended .gallery-item {
+.gallery:is(.waterfall, .expanded) .gallery-item {
     grid-template-columns: minmax(190px, 22%) minmax(0, 1fr);
     grid-template-rows: auto auto auto 1fr;
     column-gap: var(--space-5);
@@ -2184,36 +2184,36 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     box-shadow:  var(--elevation-2);
 }
 
-.gallery.extended .item-image {
+.gallery:is(.waterfall, .expanded) .item-image {
     width: 100%;
     height: 155px;
     align-self: start;
 }
 
-.gallery.extended .item-image img {
+.gallery:is(.waterfall, .expanded) .item-image img {
     object-fit: contain;
 }
 
-.gallery.extended .item-main {
+.gallery:is(.waterfall, .expanded) .item-main {
     gap: var(--space-3);
 }
 
-.gallery.extended .item-title {
+.gallery:is(.waterfall, .expanded) .item-title {
     font-size: var(--fs-title);
     line-height: var(--lh-heading);
 }
 
-.gallery.extended .item-details {
+.gallery:is(.waterfall, .expanded) .item-details {
     gap: var(--space-1) var(--space-4);
 }
 
-.gallery.extended .item-extra {
+.gallery:is(.waterfall, .expanded) .item-extra {
     gap: var(--space-2) var(--space-3);
     margin-top: 0;
     line-height: var(--lh-body);
 }
 
-.gallery.extended .tag {
+.gallery:is(.waterfall, .expanded) .tag {
     background: var(--surface-soft, #f0f4f0);
     color: var(--text-secondary, #4f6b59);
 }
@@ -2342,12 +2342,12 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
         justify-self: center;
     }
 
-    .gallery.extended .gallery-item {
+    .gallery:is(.waterfall, .expanded) .gallery-item {
         grid-template-columns: 150px minmax(0, 1fr);
         column-gap: var(--space-4);
     }
 
-    .gallery.extended .item-image {
+    .gallery:is(.waterfall, .expanded) .item-image {
         height: 160px;
     }
 
@@ -2439,26 +2439,26 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
         flex-basis: 100%;
     }
 
-    .gallery.extended .gallery-item {
+    .gallery:is(.waterfall, .expanded) .gallery-item {
         grid-template-columns: 105px minmax(0, 1fr);
         grid-template-rows: auto auto 1fr;
         gap: var(--space-1) var(--space-3);
         padding: var(--space-2);
     }
 
-    .gallery.extended .item-image {
+    .gallery:is(.waterfall, .expanded) .item-image {
         height: 145px;
     }
 
-    .gallery.extended .item-title {
+    .gallery:is(.waterfall, .expanded) .item-title {
         font-size: var(--fs-body);
     }
 
-    .gallery.extended .item-extra {
+    .gallery:is(.waterfall, .expanded) .item-extra {
         font-size: var(--fs-caption);
     }
 
-    .gallery.extended .item-extra .tag-group {
+    .gallery:is(.waterfall, .expanded) .item-extra .tag-group {
         display: none;
     }
 
@@ -2772,7 +2772,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     box-shadow:  var(--elevation-1);
 }
 .gallery.thumbnail .gallery-item,
-.gallery.extended .gallery-item {
+.gallery:is(.waterfall, .expanded) .gallery-item {
     padding: var(--space-3);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
@@ -2782,13 +2782,13 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     transition: border-color var(--dur-1) var(--ease-out);
 }
 .gallery.thumbnail .gallery-item:hover,
-.gallery.extended .gallery-item:hover {
+.gallery:is(.waterfall, .expanded) .gallery-item:hover {
     border-color: var(--border-strong);
     background: var(--paper-0);
     box-shadow:  var(--elevation-1);
     transform: none !important;
 }
-.item-image, .gallery.thumbnail .item-image, .gallery.extended .item-image {
+.item-image, .gallery.thumbnail .item-image, .gallery:is(.waterfall, .expanded) .item-image {
     padding: var(--space-3);
     border: 0;
     border-radius: var(--radius-1);
@@ -2808,7 +2808,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
 }
 .gallery.thumbnail .item-title { min-height: calc(2 * var(--lh-body) * 1em); max-height: calc(2 * var(--lh-body) * 1em); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .item-main { margin-top: var(--space-2); }
-.item-details, .gallery.thumbnail .item-details, .gallery.extended .item-details {
+.item-details, .gallery.thumbnail .item-details, .gallery:is(.waterfall, .expanded) .item-details {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1) var(--space-3);
@@ -2821,8 +2821,8 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     font-variant-numeric: tabular-nums;
 }
 .item-details svg { width: 12px; height: 12px; }
-.gallery.extended { gap: var(--space-4); }
-.gallery.extended .gallery-item {
+.gallery:is(.waterfall, .expanded) { gap: var(--space-4); }
+.gallery:is(.waterfall, .expanded) .gallery-item {
     grid-template-columns: 176px minmax(0, 1fr);
     column-gap: var(--space-4);
     row-gap: var(--space-2);
@@ -2833,7 +2833,7 @@ button.tag:hover { background: var(--surface-hover, #dfe9df); color: var(--text-
     background: transparent;
     box-shadow: none;
 }
-.gallery.extended .gallery-item:hover { border-bottom-color: var(--border-strong); background: transparent; }
+.gallery:is(.waterfall, .expanded) .gallery-item:hover { border-bottom-color: var(--border-strong); background: transparent; }
 .gallery.minimal .gallery-item { min-height: 44px; padding: 0 var(--space-3); border-color: var(--border); border-radius: 0; background: var(--paper-0); box-shadow: none; }
 .gallery.minimal .gallery-item:hover { background: var(--paper-0); }
 .minimal-date, .minimal-pages, .minimal-meta { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }

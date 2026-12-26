@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收视图、列数和手机单列偏好。
-  [OUTPUT]: 按当前断点生成两行缩略图或列表占位。
+  [OUTPUT]: 按当前断点和视图生成缩略图、瀑布流、扩展或最小化占位。
   [POS]: 与首页结果网格共享布局。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -28,9 +28,10 @@ const effectiveColumns = computed(() => {
   return preferred;
 });
 
+const isCardList = computed(() => props.view === 'waterfall' || props.view === 'expanded');
 const skeletonCount = computed(() => {
   if (props.view === 'thumbnail') return effectiveColumns.value * 2;
-  return props.view === 'extended' ? 6 : 12;
+  return isCardList.value ? 6 : 12;
 });
 </script>
 
@@ -51,7 +52,7 @@ const skeletonCount = computed(() => {
           <span class="item-title search-placeholder search-placeholder-title"></span>
           <div class="item-main"><span class="search-placeholder search-placeholder-chip"></span></div>
           <div class="item-details"><span class="search-placeholder search-placeholder-date"></span><span class="search-placeholder search-placeholder-chip"></span></div>
-          <div v-if="view === 'extended'" class="item-extra"><span class="search-placeholder search-placeholder-line"></span></div>
+          <div v-if="isCardList" class="item-extra"><span class="search-placeholder search-placeholder-line"></span></div>
         </template>
       </article>
     </div>
