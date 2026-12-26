@@ -179,3 +179,23 @@ test('invalid palettes reject the import without changing stored settings', () =
     assert.deepEqual(snapshot(store), original);
   }
 });
+
+test('site mode migrates legacy EX preference and round trips fusion mode', () => {
+  const store = storage();
+  store.setItem(preferencesKey, JSON.stringify({useEx: true}));
+  initializeConfiguration(store);
+  assert.equal(snapshot(store).preferences.siteMode, 'ex');
+  assert.equal(snapshot(store).preferences.useEx, true);
+
+  const config = snapshot(store);
+  config.preferences.siteMode = 'fusion';
+  writeConfiguration(store, config);
+  initializeConfiguration(store);
+  assert.equal(snapshot(store).preferences.siteMode, 'fusion');
+  assert.equal(snapshot(store).preferences.useEx, false);
+
+  const invalid = structuredClone(config);
+  invalid.preferences.siteMode = 'unknown';
+  assert.throws(() => writeConfiguration(store, invalid));
+  assert.equal(snapshot(store).preferences.siteMode, 'fusion');
+});

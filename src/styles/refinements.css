@@ -1,5 +1,5 @@
 /* [INPUT]: 读取主题变量、搜索状态和原生浮层状态。
- * [OUTPUT]: 首页与搜索结果共用导航换行布局。定义搜索、阅读、订阅与配置的响应式布局和交互反馈。
+ * [OUTPUT]: 首页与搜索结果共用导航换行布局。定义搜索、阅读、订阅与配置的响应式布局和交互反馈及 EX 独占光晕边框。
  * [POS]: 在系统基础样式之后细化控件，保留动效层的减少动态效果规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 
@@ -268,4 +268,67 @@ body .gallery-item .category { border-radius: var(--radius-1); }
 @media (max-width: 760px) {
     .search-shell .results-heading { scroll-margin-top: 60px; }
     .search-shell .view-switch button span { display: none; }
+}
+
+/* 融合模式：仅 ExHentai 收录的画廊采用当前配色方案的光晕边框与「焰息」描边。 */
+.settings-site-row .site-choice { flex: none; }
+.gallery .gallery-item.is-exclusive {
+    position: relative;
+    --ex-glow: var(--theme-accent, var(--interaction, var(--focus)));
+    --ex-glow-halo: color-mix(in srgb, var(--ex-glow) 42%, transparent);
+    --ex-glow-wisp: color-mix(in srgb, var(--ex-glow) 18%, transparent);
+    border-color: var(--ex-glow) !important;
+    box-shadow: 0 0 9px 1px var(--ex-glow-halo), 0 0 22px 3px var(--ex-glow-wisp);
+}
+/* 焰息：沿描边游走的亮色火舌，只覆盖 1.5px 边框区域，不影响卡片内容。 */
+.gallery:not(.minimal) .gallery-item.is-exclusive::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: linear-gradient(115deg,
+        transparent 0%,
+        color-mix(in srgb, var(--ex-glow) 55%, #fff) 24%,
+        transparent 48%,
+        color-mix(in srgb, var(--ex-glow) 70%, #fff) 72%,
+        transparent 100%) 0 0 / 220% 100%;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: .8;
+}
+@keyframes ex-flame-breath {
+    0%, 100% { box-shadow: 0 0 8px 1px var(--ex-glow-halo), 0 0 20px 2px var(--ex-glow-wisp); }
+    50% { box-shadow: 0 0 13px 2px var(--ex-glow-halo), 0 0 30px 4px var(--ex-glow-wisp); }
+}
+@keyframes ex-flame-lick {
+    0%, 100% { background-position: 0 0; opacity: .68; }
+    50% { background-position: 100% 0; opacity: .95; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .gallery:not(.minimal) .gallery-item.is-exclusive { animation: ex-flame-breath 3.6s ease-in-out infinite; }
+    .gallery:not(.minimal) .gallery-item.is-exclusive::after { animation: ex-flame-lick 4.8s ease-in-out infinite; }
+}
+/* 最小化模式为表格式行布局，改用左侧强调条和轻微底色，避免整圈光晕框与边框突兀。 */
+.gallery.minimal .gallery-item.is-exclusive {
+    border-bottom-color: var(--border) !important;
+    background: color-mix(in srgb, var(--ex-glow) 9%, var(--paper-0));
+    box-shadow: none;
+    animation: none;
+}
+.gallery.minimal .gallery-item.is-exclusive:hover {
+    background: color-mix(in srgb, var(--ex-glow) 13%, var(--paper-0));
+}
+.gallery.minimal .gallery-item.is-exclusive::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--ex-glow);
+    box-shadow: 0 0 7px 1px var(--ex-glow-halo);
+    pointer-events: none;
 }

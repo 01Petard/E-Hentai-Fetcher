@@ -8,6 +8,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {test} from 'node:test';
 import {loadSearchPage} from '../src/lib/searchResults.js';
+import {createFusionCursor, isFusionCursor, loadFusionPage, normalizeSiteMode} from '../src/lib/fusionSearch.js';
 
 // Execute the search orchestration with controlled requests, without mounting unrelated UI.
 const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8');
@@ -16,10 +17,11 @@ const oldResult = {items: [{title: 'Previous gallery'}], pages: {}, total: 1};
 function setup() {
   const requests = [];
   const state = {
-    searchVersion: 0, disposed: false, preferences: {useEx: false, searchPageSize: 25}, searchHandoff: {value: null},
-    visitedSearchPages: [], scrollIntentUntil: 0, loadSearchPage, reactive: page => page,
+    searchVersion: 0, disposed: false, preferences: {siteMode: 'eh', useEx: false, searchPageSize: 25}, searchHandoff: {value: null},
+    visitedSearchPages: [], scrollIntentUntil: 0, loadSearchPage, loadFusionPage, reactive: page => page,
+    normalizeSiteMode, isFusionCursor, createFusionCursor,
     sourceUrl: url => url, URL,
-    searchLoader: {load: () => new Promise((resolve, reject) => requests.push({resolve, reject}))},
+    searchLoader: {load: url => new Promise((resolve, reject) => requests.push({url, resolve, reject}))},
     enrichPostedTimes() {},
   };
   for (const [key, value] of Object.entries({result: oldResult, loading: false,
@@ -83,4 +85,22 @@ test('failed or stale append leaves existing cards intact and never joins a new 
   await retry;
   assert.equal(state.result.value.items[0].title, 'New');
   assert.equal(state.result.value.items.length, 1);
+});
+
+test('fusion mode merges EH and EX results through the search orchestration', async () => {
+  const {state, requests, runSearch} = setup();
+  state.preferences.siteMode = 'fusion';
+  const pending = runSearch('https://e-hentai.org/?f_search=test', 0);
+  assert.equal(requests.length, 2);
+  const eh = requests.find(request => request.url.includes('e-hentai.org'));
+  const ex = requests.find(request => request.url.includes('exhentai.org'));
+  assert.ok(eh && ex);
+  const ehItem = {url: 'https://e-hentai.org/g/10/aaa/', title: 'EH', image: '', published: '2026-01-01 00:00', pages: '10', tagGroups: []};
+  const exItem = {url: 'https://exhentai.org/g/20/bbb/', title: 'EX', image: '', published: '2026-01-01 00:00', pages: '20', tagGroups: []};
+  eh.resolve({result: {hasTable: true, items: [ehItem], pages: {first: '', prev: '', next: '', last: ''}, total: 1}});
+  ex.resolve({result: {hasTable: true, items: [ehItem, exItem], pages: {first: '', prev: '', next: '', last: ''}, total: 2}});
+  await pending;
+  assert.equal(state.error.value, '');
+  assert.deepEqual(state.result.value.items.map(item => [item.title, Boolean(item.exclusive)]), [['EH', false], ['EX', true]]);
+  assert.equal(state.requestUrl.value.startsWith('fusion:v1:'), true);
 });

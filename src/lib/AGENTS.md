@@ -5,6 +5,7 @@
 - `configuration.js` 初始化、验证及导入导出浏览器配置，包含手机单列和目录无缝浏览偏好。
 - `galleryDetails.js` 按图片范围加载目录，保留源站分页并按会话缓存响应。
 - `galleryDownload.js` 计算下载范围，收集图库图片并命名归档文件。
+- `fusionSearch.js` 定义 EH/EX/融合站点模式、融合游标编解码与 EH 优先的 EX 独占合并分页。
 - `galleryLibrary.js` 保存本机收藏和最近阅读记录。
 - `immersiveCache.js` 预载阅读图片并维护内存缓存。
 - `immersiveProgress.js` 读写及清除本机阅读进度。

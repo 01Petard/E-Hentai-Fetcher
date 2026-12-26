@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 提供首页搜索、探索与搜索布局、站点分段选择、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
+  [OUTPUT]: 提供首页搜索、探索与搜索布局、EH/EX/融合站点分段选择、种子下载下拉列表与续页分隔、连接验证、配置迁移和全站配置浮层。导航与链接设置统一编辑快捷导航和画廊跟踪。
   [POS]: 编排首页查询和结果列表，支持独立挂载系统配置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -33,6 +33,7 @@ import {clearImmersiveProgress} from './lib/immersiveProgress.js';
 import {favoritesKey, libraryGalleryUrl, readGalleryLibrary, recentReadingKey, saveGalleryFavorites, toggleGalleryFavorite} from './lib/galleryLibrary.js';
 import {loadingStyleOptions, normalizeLoadingStyle} from './lib/loadingStyle.js';
 import {displayImageUrl, sourceHosts, sourceOrigin, sourceUrl} from './lib/sourceSite.js';
+import {createFusionCursor, firstSearchTarget, fusionBaseUrl, isFusionCursor, loadFusionPage, normalizeSiteMode, siteModes} from './lib/fusionSearch.js';
 import {privacyMode} from './lib/privacyMode.js';
 import {ambientStrengthRange, initializeTheme, themeOptions} from './lib/theme.js';
 import {paletteOptions} from './lib/palettes.js';
@@ -85,7 +86,7 @@ const settingsSections = [
 const activeSettingsSection = computed(() => settingsSections.find(section => section.key === settingsCategory.value) ?? settingsSections[0]);
 /* 设置项索引：只负责「这个名字在哪」，点击后跳到对应菜单并高亮所在分组。 */
 const settingsSearchIndex = [
-  { label: '访问站点', section: 'connection', anchor: 'site', keywords: 'ex exhentai e-hentai 站点 源站 域名 切换' },
+  { label: '访问站点', section: 'connection', anchor: 'site', keywords: 'ex exhentai e-hentai 融合 fusion 站点 源站 域名 切换' },
   { label: '源站个人设置', section: 'connection', anchor: 'site', keywords: 'uconfig' },
   { label: 'Cookie', section: 'connection', anchor: 'cookie', keywords: 'cookie cf_clearance ipb_member_id 登录 凭据 会话' },
   { label: '上手教程', section: 'connection', anchor: 'tools', keywords: '教程 引导 新手 上手 帮助 步骤' },
@@ -173,7 +174,7 @@ const visibleRecentReading = computed(() => preferences.immersiveSaveProgress ? 
   new URL(item.url).origin === sourceOrigin(preferences.useEx) && Number.isSafeInteger(item.page) && item.page > 0 && item.page <= item.total) : []);
 const currentSavedSearch = computed(() => {
   if (!requestUrl.value || !result.value || loading.value) return null;
-  const target = new URL(firstSearchPage(requestUrl.value));
+  const target = new URL(firstSearchPage(fusionBaseUrl(requestUrl.value)));
   if (!target.searchParams.has('f_search') && !target.pathname.startsWith('/uploader/')) return null;
   return {url: target.pathname + target.search, label: target.searchParams.get('f_search')?.trim() || activeQuickLink.value || '常用搜索'};
 });
@@ -184,7 +185,7 @@ function refreshSubscriptions() { subscriptions.value = readSubscriptionInbox(lo
 const subscribedSource = computed(() => subscriptions.value.find(item => subscriptionUrl(item.url) === currentSubscription.value)?.url);
 const currentSubscription = computed(() => {
   if (!requestUrl.value || !result.value || loading.value) return '';
-  const url = subscriptionUrl(requestUrl.value);
+  const url = subscriptionUrl(fusionBaseUrl(requestUrl.value));
   return url && url !== new URL('/', url).href ? url : '';
 });
 
@@ -244,7 +245,8 @@ const rawResponse = ref('');
 const searchErrorKind = ref('');
 const inputError = ref('');
 const requestUrl = ref('');
-const resultsUseEx = computed(() => searchHandoff.value ? searchHandoff.value.hostname === 'exhentai.org' : preferences.useEx);
+const siteModeLabels = {eh: 'EH', ex: 'EX', fusion: '融合'};
+const resultsSiteMode = computed(() => searchHandoff.value ? (searchHandoff.value.hostname === 'exhentai.org' ? 'ex' : 'eh') : normalizeSiteMode(preferences.siteMode, preferences.useEx));
 const compactSearch = computed(() => !!requestUrl.value && requestUrl.value !== siteHomeUrl.value);
 const expandedShelf = ref('');
 const readingByUrl = computed(() => new Map(visibleRecentReading.value.map(item => [item.url, item.page / item.total])));
@@ -340,11 +342,11 @@ function resetFilters() {
 }
 
 const siteHomeUrl = computed(() => `${sourceOrigin(preferences.useEx)}/`);
-const sampleSearchHref = computed(() => `/?${new URLSearchParams({
-  url: buildSearchUrl('landscape', defaultSearchDisplay.filters, preferences.useEx),
-  from: 'connection',
-})}`);
-watch(() => preferences.useEx, resetConnectionCheck, {flush: 'sync'});
+const sampleSearchHref = computed(() => `/?${new URLSearchParams(preferences.siteMode === 'fusion'
+  ? {from: 'connection', site: 'fusion'}
+  : {url: buildSearchUrl('landscape', defaultSearchDisplay.filters, preferences.useEx), from: 'connection'})}`);
+watch(() => preferences.siteMode, mode => { preferences.useEx = mode === 'ex'; }, {flush: 'sync'});
+watch([() => preferences.siteMode, () => preferences.useEx], resetConnectionCheck, {flush: 'sync'});
 
 function tagText(tag) {
   if (!preferences.translateTags) return tag.original;
@@ -744,7 +746,7 @@ const linkSettings = computed(() => [
   {
     key: 'quick-links', formId: 'quick-link-manager', label: '快捷导航', addLabel: '添加链接',
     nameKey: 'label', fieldLabel: '名称', addressExample: '/?f_search=example',
-    note: '可粘贴完整链接。访问站点随 EX 模式切换。',
+    note: '可粘贴完整链接。访问站点随站点选择切换。',
     empty: '暂无快捷导航，可以添加链接，或在「数据与备份」中导入个人配置。',
     dirty: quickLinkDrafts.value.length !== quickLinks.value.length || quickLinkDrafts.value.some((item, i) =>
       item.label !== quickLinks.value[i].label || item.url !== quickLinks.value[i].url),
@@ -994,13 +996,17 @@ async function testConnection() {
   resetConnectionCheck();
   const controller = new AbortController();
   connectionController = controller;
-  const site = preferences.useEx ? 'ExHentai' : 'E-Hentai';
+  const fusion = preferences.siteMode === 'fusion';
+  const site = fusion ? 'E-Hentai 与 ExHentai' : preferences.useEx ? 'ExHentai' : 'E-Hentai';
   connectionCheck.value = {status: 'pending', message: `正在验证 ${site} 的搜索连接…`};
   try {
-    await requestSearchPage(siteHomeUrl.value, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
-    });
-    if (controller.signal.aborted) return false;
+    const targets = fusion ? [siteHomeUrl.value, `${sourceOrigin(true)}/`] : [siteHomeUrl.value];
+    for (const target of targets) {
+      await requestSearchPage(target, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+      });
+      if (controller.signal.aborted) return false;
+    }
     connectionCheck.value = {status: 'success', message: `${site} 连接成功，可以开始搜索。`};
     return true;
   } catch (failure) {
@@ -1163,8 +1169,11 @@ async function runSearch(url, targetIndex = null, options = {}) {
   const version = append ? searchVersion : ++searchVersion;
   const isCurrent = () => version === searchVersion && !disposed;
   const handoff = searchHandoff.value;
-  const target = sourceUrl(url, handoff ? handoff.hostname === 'exhentai.org' : preferences.useEx);
+  const siteMode = handoff ? (handoff.hostname === 'exhentai.org' ? 'ex' : 'eh') : normalizeSiteMode(preferences.siteMode, preferences.useEx);
+  const fusion = siteMode === 'fusion';
+  const target = fusion ? (isFusionCursor(url) ? url : createFusionCursor(url)) : sourceUrl(url, handoff ? handoff.hostname === 'exhentai.org' : preferences.useEx);
   const size = preferences.searchPageSize;
+  const previousSeen = result.value?.seen || [];
   scrollIntentUntil = 0;
   appendLoading.value = append;
   appendError.value = '';
@@ -1190,10 +1199,18 @@ async function runSearch(url, targetIndex = null, options = {}) {
 
   let batch;
   try {
-    batch = await loadSearchPage(searchLoader, target, {size, direction, force, isCurrent,
-      existing: previous?.items, visited: visitedSearchPages, sourcePageOnly: Boolean(handoff)});
+    batch = fusion
+      ? await loadFusionPage({loader: searchLoader, url: target, size, direction, force, isCurrent,
+        existing: previous?.items, visited: visitedSearchPages,
+        seen: direction === 'next' && targetIndex === 0 && !append ? [] : previousSeen})
+      : await loadSearchPage(searchLoader, target, {size, direction, force, isCurrent,
+        existing: previous?.items, visited: visitedSearchPages, sourcePageOnly: Boolean(handoff)});
     if (!isCurrent()) return;
-    if (append && !batch?.items.length) {
+    if (!batch) {
+      if (!append) error.value = '融合搜索请求地址无效';
+      return;
+    }
+    if (append && !batch.items.length) {
       result.value.pages.next = result.value.pages.last = '';
       return;
     }
@@ -1218,12 +1235,13 @@ async function runSearch(url, targetIndex = null, options = {}) {
       previous.items.push(...items);
       previous.pages.next = pages.next;
       previous.pages.last = pages.last;
+      if (batch.seen) previous.seen = batch.seen;
       appended.value = true;
       requestUrl.value = target;
       pageDirection.value = direction;
     } else {
       firstPageIndex.value = pageIndex.value;
-      result.value = {items, pages, total, approximate};
+      result.value = {items, pages, total, approximate, seen: batch.seen || []};
     }
   } catch (failure) {
     if (isCurrent()) {
@@ -1286,15 +1304,16 @@ function clearSearchHandoff() {
   }
 }
 
-function selectResultsSite(useEx) {
-  if (useEx === resultsUseEx.value) return;
-  if (useEx !== preferences.useEx) {
-    preferences.useEx = useEx;
+function selectResultsSite(mode) {
+  if (mode === resultsSiteMode.value) return;
+  if (mode !== preferences.siteMode) {
+    preferences.siteMode = mode;
+    preferences.useEx = mode === 'ex';
     return;
   }
   // 转交站点与偏好不同。切回偏好时不会触发偏好监听器。
   clearSearchHandoff();
-  void runSearch(firstSearchPage(requestUrl.value) || siteHomeUrl.value, 0);
+  void runSearch(firstSearchTarget(requestUrl.value) || siteHomeUrl.value, 0);
 }
 
 function handleHomeClick(event) {
@@ -1321,7 +1340,7 @@ function submitSearch() {
     const handoff = searchHandoff.value;
     const extras = handoff?.pathname === '/' ? handoff.extras : [];
     filters.advanced = filtersOpen.value || activeFilterCount.value > 0;
-    const url = buildSearchUrl(searchText.value, filters, handoff ? handoff.hostname === 'exhentai.org' : preferences.useEx, extras);
+    const url = buildSearchUrl(searchText.value, filters, handoff ? handoff.hostname === 'exhentai.org' : preferences.siteMode === 'ex', extras);
     handoffError.value = '';
     filtersOpen.value = false;
     expandedShelf.value = '';
@@ -1426,6 +1445,10 @@ onMounted(async () => {
       if ([6, 24, 168].includes(Number(saved.updateHours))) preferences.updateHours = Number(saved.updateHours);
       if ([10, 20, 40, 60].includes(Number(saved.immersivePreloadCount))) preferences.immersivePreloadCount = Number(saved.immersivePreloadCount);
       if ([0, 5, 10, 20].includes(Number(saved.immersivePreloadBeforeCount))) preferences.immersivePreloadBeforeCount = Number(saved.immersivePreloadBeforeCount);
+      preferences.siteMode = siteModes.includes(saved.siteMode)
+        ? (saved.useEx === true && saved.siteMode === 'eh' ? 'ex' : saved.siteMode)
+        : normalizeSiteMode(saved.siteMode, saved.useEx === true);
+      preferences.useEx = preferences.siteMode === 'ex';
       preferences.loadingStyle = normalizeLoadingStyle(saved.loadingStyle);
     }
   } catch { /* Keep default preferences when storage is unavailable. */ }
@@ -1454,7 +1477,8 @@ onMounted(async () => {
           if (typeof saved.filters[key] === 'string') filters[key] = saved.filters[key];
         }
       }
-      if (typeof saved.requestUrl === 'string') {
+      if (isFusionCursor(saved.requestUrl)) requestUrl.value = saved.requestUrl;
+      else if (typeof saved.requestUrl === 'string') {
         const url = new URL(saved.requestUrl);
         if (url.protocol === 'https:' && sourceHosts.includes(url.hostname) &&
             (!url.port || url.port === '443') && !url.username && !url.password && !url.hash) requestUrl.value = url.href;
@@ -1480,19 +1504,23 @@ onMounted(async () => {
   window.addEventListener('touchmove', onResultsTouchMove, {passive: true});
   window.addEventListener('keydown', onResultsScrollKey);
   if (requestUrl.value && savedSearchPageSize !== preferences.searchPageSize) {
-    requestUrl.value = firstSearchPage(requestUrl.value);
+    requestUrl.value = firstSearchTarget(requestUrl.value);
     pageIndex.value = 0;
     pageDirection.value = 'next';
   }
-  watch([() => preferences.useEx, () => preferences.searchPageSize], async ([useEx], [previousUseEx]) => {
+  watch([() => preferences.siteMode, () => preferences.searchPageSize], async ([mode], [previousMode]) => {
     if (!preferencesReady) return;
-    if (useEx !== previousUseEx) clearSearchHandoff();
-    else if (searchHandoff.value) return;
-    const target = result.value?.pages.first || firstSearchPage(requestUrl.value) || siteHomeUrl.value;
+    if (mode !== previousMode) clearSearchHandoff();
+    const base = fusionBaseUrl(result.value?.pages.first || firstSearchTarget(requestUrl.value) || siteHomeUrl.value);
+    const target = sourceUrl(base, preferences.useEx);
     await configRequest;
     if (!disposed && preferencesReady) void runSearch(target, 0);
   });
   const currentUrl = new URL(window.location.href);
+  if (currentUrl.searchParams.get('site') === 'fusion') {
+    preferences.siteMode = 'fusion';
+    preferences.useEx = false;
+  }
   const linkedSource = currentUrl.searchParams.get('url');
   const linkedSearch = parseSearchHandoff(linkedSource);
   const returningToSearch = currentUrl.searchParams.get('return') === '1'
@@ -1555,6 +1583,7 @@ onMounted(async () => {
   }
   currentUrl.searchParams.delete('tutorial');
   currentUrl.searchParams.delete('return');
+  currentUrl.searchParams.delete('site');
   if (currentUrl.href !== location.href) {
     window.history.replaceState(window.history.state, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
   }
@@ -1719,7 +1748,7 @@ onUnmounted(() => {
                 <div class="results-title-row">
                   <h2 id="results-title">搜索结果 <span v-if="result?.total != null" class="total-pill">{{ result.approximate ? '约 ' : '' }}{{ result.total.toLocaleString() }} 条</span></h2>
                   <div class="site-choice" role="group" aria-label="访问站点">
-                    <button v-for="site in [false, true]" :key="String(site)" type="button" :aria-pressed="resultsUseEx === site" :title="site ? 'ExHentai' : 'E-Hentai'" @click="selectResultsSite(site)">{{ site ? 'EX' : 'EH' }}</button>
+                    <button v-for="mode in siteModes" :key="mode" type="button" :aria-pressed="resultsSiteMode === mode" :title="mode === 'fusion' ? '融合 EH 与 EX' : mode === 'ex' ? 'ExHentai' : 'E-Hentai'" @click="selectResultsSite(mode)">{{ siteModeLabels[mode] }}</button>
                   </div>
                 </div>
                 <small v-if="result" class="page-count"><template v-if="pagePosition && !result.approximate && firstPageIndex * preferences.searchPageSize + result.items.length <= result.total">{{ firstPageIndex * preferences.searchPageSize + 1 }}–{{ firstPageIndex * preferences.searchPageSize + result.items.length }} / {{ result.total }}</template><template v-else>{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目</template><span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></small>
@@ -1750,7 +1779,7 @@ onUnmounted(() => {
             <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
             <template v-for="(item, index) in result.items" :key="item.url || index">
               <div v-if="result.pageBreaks?.[index]" class="search-page-divider" role="separator" :aria-label="result.pageBreaks[index]">{{ result.pageBreaks[index] }}</div>
-            <article class="gallery-item" :class="{'compare-selected': comparisonItems.some(entry => entry.url === item.url)}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
+            <article class="gallery-item" :class="{'compare-selected': comparisonItems.some(entry => entry.url === item.url), 'is-exclusive': item.exclusive}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
               <span v-if="isSimilarOrigin(item)" class="similar-origin-badge">当前画廊</span>
               <template v-if="view === 'minimal'">
                 <div class="minimal-category"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span></div>
@@ -1867,8 +1896,10 @@ onUnmounted(() => {
               <section v-show="settingsCategory === 'connection'" class="settings-category" aria-label="站点与连接设置">
                 <div data-setting="site">
                   <div class="settings-site-row">
-                    <div><h4>访问站点</h4><p>默认访问 E-Hentai。开启后切换到 ExHentai。</p></div>
-                    <label class="source-site-setting"><input v-model="preferences.useEx" type="checkbox"/> 启用 EX（ExHentai）</label>
+                    <div><h4>访问站点</h4><p>优先展示 E-Hentai；融合模式额外补充仅 ExHentai 收录的画廊（带光晕边框）。</p></div>
+                    <div class="site-choice settings-site-choice" role="group" aria-label="访问站点">
+                      <button v-for="mode in siteModes" :key="mode" type="button" :aria-pressed="preferences.siteMode === mode" :title="mode === 'fusion' ? '融合 EH 与 EX' : mode === 'ex' ? 'ExHentai' : 'E-Hentai'" @click="preferences.siteMode = mode">{{ siteModeLabels[mode] }}</button>
+                    </div>
                   </div>
                   <div class="settings-debug-entry" data-setting="tools">
                     <a class="settings-action-button" :href="`${siteHomeUrl}uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 源站个人设置</a>

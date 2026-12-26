@@ -1,5 +1,5 @@
 // [INPUT]: 接收源站地址与浏览器的站点偏好。
-// [OUTPUT]: 校验源站地址，保留明确指定的域名或按偏好切换。
+// [OUTPUT]: 校验源站地址，保留明确指定的域名或按站点模式切换。
 // [POS]: 搜索、详情和媒体请求的站点地址规则。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -10,8 +10,10 @@ export function sourceOrigin(useEx = false) {
 }
 
 export function readExEnabled() {
-  try { return JSON.parse(localStorage.getItem('gallery-lens.preferences'))?.useEx === true; }
-  catch { return false; }
+  try {
+    const saved = JSON.parse(localStorage.getItem('gallery-lens.preferences'));
+    return saved?.siteMode ? saved.siteMode === 'ex' : saved?.useEx === true;
+  } catch { return false; }
 }
 
 export function sourceUrl(value, useEx = readExEnabled(), base = sourceOrigin(useEx)) {
