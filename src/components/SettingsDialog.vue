@@ -20,7 +20,7 @@ import {clearImmersiveProgress} from '../lib/immersiveProgress.js';
 import {favoritesKey, readGalleryLibrary, recentReadingKey, saveGalleryFavorites} from '../lib/galleryLibrary.js';
 import {loadingStyleOptions} from '../lib/loadingStyle.js';
 import {sourceOrigin} from '../lib/sourceSite.js';
-import {siteModes} from '../lib/fusionSearch.js';
+import {siteModeLabels, siteModes} from '../lib/fusionSearch.js';
 import {inboxKey, subscriptionLimit, subscriptionsHref} from '../lib/subscriptionInbox.js';
 import {ambientStrengthRange, themeOptions} from '../lib/theme.js';
 import {paletteOptions} from '../lib/palettes.js';
@@ -41,7 +41,6 @@ const {embedded = false, autoOpen = false, section = ''} = defineProps({
 });
 const emit = defineEmits(['tag-data', 'search-reset', 'close']);
 
-const siteModeLabels = {eh: 'EH', ex: 'EX', fusion: '融合'};
 const quickLinkDrafts = ref([]);
 const quickLinkError = ref('');
 const quickLinkMessage = ref('');

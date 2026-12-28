@@ -25,7 +25,7 @@ import {galleryCacheScopeKey} from './lib/galleryDetails.js';
 import {plainText} from './lib/plainText.js';
 import {addSubscriptions, inboxKey, readSubscriptionInbox, subscriptionUrl, updateSubscriptionInbox} from './lib/subscriptionInbox.js';
 import {displayImageUrl, sourceHosts, sourceUrl} from './lib/sourceSite.js';
-import {createFusionCursor, firstSearchTarget, fusionBaseUrl, isFusionCursor, loadFusionPage, normalizeSiteMode} from './lib/fusionSearch.js';
+import {createFusionCursor, firstSearchTarget, fusionBaseUrl, isFusionCursor, loadFusionPage, normalizeSiteMode, siteLabels, siteModeLabels} from './lib/fusionSearch.js';
 import {favoritesKey, libraryGalleryUrl, recentReadingKey, toggleGalleryFavorite} from './lib/galleryLibrary.js';
 import {defaultPreferences, defaultSearchDisplay, searchPageSizes} from './lib/configuration.js';
 import {
@@ -139,7 +139,7 @@ const error = ref('');
 const rawResponse = ref('');
 const searchErrorKind = ref('');
 const requestUrl = ref('');
-const siteModeLabels = {eh: 'EH', ex: 'EX', fusion: '融合'};
+const fusionNotice = ref('');
 const resultsSiteMode = computed(() => searchHandoff.value ? (searchHandoff.value.hostname === 'exhentai.org' ? 'ex' : 'eh') : normalizeSiteMode(preferences.siteMode, preferences.useEx));
 const compactSearch = computed(() => !!requestUrl.value && requestUrl.value !== siteHomeUrl.value);
 const expandedShelf = ref('');
@@ -277,6 +277,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
   const {append = false, direction = 'next', force = false} = options;
   if (append && (loading.value || appendLoading.value || !result.value?.pages.next)) return;
   const previous = append ? result.value : null;
+  const appendStart = previous?.items.length ?? 0;
   const version = append ? searchVersion : ++searchVersion;
   const isCurrent = () => version === searchVersion && !disposed;
   const handoff = searchHandoff.value;
@@ -285,6 +286,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
   const target = fusion ? (isFusionCursor(url) ? url : createFusionCursor(url)) : sourceUrl(url, handoff ? handoff.hostname === 'exhentai.org' : preferences.useEx);
   const size = preferences.searchPageSize;
   const previousSeen = result.value?.seen || [];
+  const seen = direction === 'next' && targetIndex === 0 && !append ? [] : previousSeen;
   scrollIntentUntil = 0;
   appendLoading.value = append;
   appendError.value = '';
@@ -292,6 +294,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
     error.value = '';
     rawResponse.value = '';
     searchErrorKind.value = '';
+    fusionNotice.value = '';
     requestUrl.value = target;
     pageIndex.value = targetIndex;
     pageDirection.value = direction;
@@ -308,25 +311,26 @@ async function runSearch(url, targetIndex = null, options = {}) {
     loading.value = true;
   }
 
-  let batch;
-  try {
-    batch = fusion
-      ? await loadFusionPage({loader: searchLoader, url: target, size, direction, force, isCurrent,
-        existing: previous?.items, visited: visitedSearchPages,
-        seen: direction === 'next' && targetIndex === 0 && !append ? [] : previousSeen})
-      : await loadSearchPage(searchLoader, target, {size, direction, force, isCurrent,
-        existing: previous?.items, visited: visitedSearchPages, sourcePageOnly: Boolean(handoff)});
-    if (!isCurrent()) return;
-    if (!batch) {
-      if (!append) error.value = '融合搜索请求地址无效';
-      return;
-    }
-    if (append && !batch.items.length) {
+  const enrichedSources = new Set();
+  const enrichments = [];
+  let handoffApplied = false;
+  const applyBatch = (incoming, {partial = false} = {}) => {
+    if (!isCurrent() || !incoming) return;
+    const {items, pages, total, approximate, sources, fallback, fallbackSite, fallbackReason, fallbackUrl} = incoming;
+    fusionNotice.value = fallback ? `${fallbackReason}，已回退到 ${siteLabels[fallbackSite]} 单站结果` : '';
+    if (append && !partial && !items.length) {
       result.value.pages.next = result.value.pages.last = '';
       return;
     }
-    const {items, pages, total, approximate, sources} = batch;
-    if (handoff && !append && target === handoff.url) {
+    for (const {url: source, page} of sources) {
+      if (!visitedSearchPages.includes(source)) visitedSearchPages.push(source);
+      if (!enrichedSources.has(source)) {
+        enrichedSources.add(source);
+        if (!page.postedEnriched) enrichments.push(enrichPostedTimes(reactive(page), version, source));
+      }
+    }
+    if (handoff && !append && !handoffApplied && target === handoff.url && sources.length) {
+      handoffApplied = true;
       if (pendingHandoffText) {
         searchText.value = sources[0].page.searchText ?? searchText.value;
         pendingHandoffText = false;
@@ -338,22 +342,49 @@ async function runSearch(url, targetIndex = null, options = {}) {
         handoffMessageTimer = window.setTimeout(() => { handoffMessage.value = ''; }, 3000);
       }
     }
-    visitedSearchPages.push(...sources.map(source => source.url));
     pageIndex.value = !pages.prev ? 0 : targetIndex ?? (!pages.next && total ? Math.ceil(total / size) - 1 : null);
     if (previous) {
       previous.pageBreaks ||= {};
-      previous.pageBreaks[previous.items.length] = pageIndex.value === null ? '续载结果' : `第 ${pageIndex.value + 1} 页`;
+      delete previous.pageBreaks[appendStart];
+      previous.items.length = appendStart;
+      if (!partial && items.length) {
+        previous.pageBreaks[appendStart] = pageIndex.value === null ? '续载结果' : `第 ${pageIndex.value + 1} 页`;
+      }
       previous.items.push(...items);
       previous.pages.next = pages.next;
       previous.pages.last = pages.last;
-      if (batch.seen) previous.seen = batch.seen;
+      if (incoming.seen) previous.seen = incoming.seen;
       appended.value = true;
-      requestUrl.value = target;
-      pageDirection.value = direction;
     } else {
       firstPageIndex.value = pageIndex.value;
-      result.value = {items, pages, total, approximate, seen: batch.seen || []};
+      result.value = {items, pages, total, approximate, seen: incoming.seen || []};
     }
+    requestUrl.value = fallbackUrl || target;
+    pageDirection.value = direction;
+    error.value = '';
+    searchErrorKind.value = '';
+    if (!partial) {
+      loading.value = false;
+      appendLoading.value = false;
+    }
+  };
+
+  let batch;
+  try {
+    batch = fusion
+      ? await loadFusionPage({
+        loader: searchLoader, url: target, size, direction, force, isCurrent,
+        existing: previous?.items, visited: visitedSearchPages, seen,
+        onProgress: partial => applyBatch(partial, {partial: true}),
+      })
+      : await loadSearchPage(searchLoader, target, {size, direction, force, isCurrent,
+        existing: previous?.items, visited: visitedSearchPages, sourcePageOnly: Boolean(handoff)});
+    if (!isCurrent()) return;
+    if (!batch) {
+      if (!append) error.value = '融合搜索请求地址无效';
+      return;
+    }
+    applyBatch(batch);
   } catch (failure) {
     if (isCurrent()) {
       if (append) {
@@ -371,10 +402,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
       appendLoading.value = false;
     }
   }
-  for (const {url: source, page} of batch.sources) {
-    if (!isCurrent()) return;
-    if (!page.postedEnriched) await enrichPostedTimes(reactive(page), version, source);
-  }
+  await Promise.all(enrichments);
 }
 
 async function onCacheScopeChange(event) {
@@ -705,12 +733,12 @@ onUnmounted(() => {
                      :error="error" :raw-response="rawResponse" :search-error-kind="searchErrorKind"
                      :handoff="Boolean(searchHandoff)" :page-index="pageIndex" :first-page-index="firstPageIndex"
                      :page-direction="pageDirection" :appended="appended" :append-loading="appendLoading"
-                     :append-error="appendError" :results-site-mode="resultsSiteMode" :active-quick-link="activeQuickLink"
+                     :append-error="appendError" :results-site-mode="resultsSiteMode" :fusion-notice="fusionNotice" :active-quick-link="activeQuickLink"
                      :site-home-url="siteHomeUrl" :similar-origin="similarOrigin" :similar-gallery="similarGallery"
                      :tag-translations="tagTranslations" :tag-details="tagDetails" :favorites="favorites"
                      :recent-reading="visibleRecentReading" :clock="clock" :plain-text="plainText"
                      @back="goBackToGallery" @select-site="selectResultsSite" @navigate="navigate"
-                     @append="appendNextPage" @retry="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})"
+                     @append="appendNextPage" @retry="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})" @retry-fusion="runSearch(requestUrl, 0)"
                      @open-settings="openSettings()" @toggle-favorite="toggleFavorite" @leave-result="leaveSearchResult" />
     </main>
     <PageMessage ref="searchMessages" />

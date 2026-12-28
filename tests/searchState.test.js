@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {test} from 'node:test';
 import {loadSearchPage} from '../src/lib/searchResults.js';
-import {createFusionCursor, isFusionCursor, loadFusionPage, normalizeSiteMode} from '../src/lib/fusionSearch.js';
+import {createFusionCursor, isFusionCursor, loadFusionPage, normalizeSiteMode, siteLabels} from '../src/lib/fusionSearch.js';
 
 // Execute the search orchestration with controlled requests, without mounting unrelated UI.
 const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8');
@@ -19,13 +19,14 @@ function setup() {
   const state = {
     searchVersion: 0, disposed: false, preferences: {siteMode: 'eh', useEx: false, searchPageSize: 25}, searchHandoff: {value: null},
     visitedSearchPages: [], scrollIntentUntil: 0, loadSearchPage, loadFusionPage, reactive: page => page,
-    normalizeSiteMode, isFusionCursor, createFusionCursor,
+    normalizeSiteMode, isFusionCursor, createFusionCursor, siteLabels,
     sourceUrl: url => url, URL,
     searchLoader: {load: url => new Promise((resolve, reject) => requests.push({url, resolve, reject}))},
     enrichPostedTimes() {},
   };
   for (const [key, value] of Object.entries({result: oldResult, loading: false,
-    error: '', rawResponse: '', searchErrorKind: '', requestUrl: '', cookieConfigured: true, pageIndex: 0, firstPageIndex: 0,
+    error: '', rawResponse: '', searchErrorKind: '', requestUrl: '', fusionNotice: '',
+    cookieConfigured: true, pageIndex: 0, firstPageIndex: 0,
     appendLoading: false, appendError: '', appended: false, pageDirection: 'next'})) {
     state[key] = {value};
   }
@@ -103,4 +104,40 @@ test('fusion mode merges EH and EX results through the search orchestration', as
   assert.equal(state.error.value, '');
   assert.deepEqual(state.result.value.items.map(item => [item.title, Boolean(item.exclusive)]), [['EH', false], ['EX', true]]);
   assert.equal(state.requestUrl.value.startsWith('fusion:v1:'), true);
+});
+
+test('fusion mode shows EH results while EX is still loading, then merges EX results', async () => {
+  const {state, requests, runSearch} = setup();
+  state.preferences.siteMode = 'fusion';
+  const pending = runSearch('https://e-hentai.org/?f_search=test', 0);
+  const eh = requests.find(request => request.url.includes('e-hentai.org'));
+  const ex = requests.find(request => request.url.includes('exhentai.org'));
+  const ehItem = {url: 'https://e-hentai.org/g/10/aaa/', title: 'EH', image: '', published: '2026-01-01 00:00', pages: '10', tagGroups: []};
+  const exItem = {url: 'https://exhentai.org/g/20/bbb/', title: 'EX', image: '', published: '2026-01-01 00:00', pages: '20', tagGroups: []};
+  eh.resolve({result: {hasTable: true, items: [ehItem], pages: {first: '', prev: '', next: '', last: ''}, total: 1}});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(state.result.value.items.map(item => item.title), ['EH']);
+  assert.equal(state.loading.value, true);
+  ex.resolve({result: {hasTable: true, items: [ehItem, exItem], pages: {first: '', prev: '', next: '', last: ''}, total: 2}});
+  await pending;
+  assert.equal(state.loading.value, false);
+  assert.deepEqual(state.result.value.items.map(item => [item.title, Boolean(item.exclusive)]), [['EH', false], ['EX', true]]);
+});
+
+test('fusion falls back to single-site mode when one side fails', async () => {
+  const {state, requests, runSearch} = setup();
+  state.preferences.siteMode = 'fusion';
+  const pending = runSearch('https://e-hentai.org/?f_search=test', 0);
+  const eh = requests.find(request => request.url.includes('e-hentai.org'));
+  const ex = requests.find(request => request.url.includes('exhentai.org'));
+  const ehItem = {url: 'https://e-hentai.org/g/10/aaa/', title: 'EH', image: '', published: '2026-01-01 00:00', pages: '10', tagGroups: []};
+  eh.resolve({result: {hasTable: true, items: [ehItem], pages: {first: '', prev: '', next: '', last: ''}, total: 1}});
+  ex.reject(new Error('503'));
+  await pending;
+  assert.deepEqual(state.result.value.items.map(item => item.title), ['EH']);
+  assert.equal(state.error.value, '');
+  assert.equal(state.loading.value, false);
+  assert.equal(state.preferences.siteMode, 'fusion');
+  assert.equal(state.requestUrl.value, 'https://e-hentai.org/?f_search=test');
+  assert.match(state.fusionNotice.value, /ExHentai.*E-Hentai/);
 });

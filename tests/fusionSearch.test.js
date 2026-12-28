@@ -119,3 +119,88 @@ test('fusion pagination stops when current search is superseded', async () => {
   const result = await loadFusionPage({loader, url: createFusionCursor(eh), size: 25, isCurrent: () => false});
   assert.equal(result, null);
 });
+
+test('progressive fusion shows the first side before the other settles, then refines the merged page', async () => {
+  const deferred = {};
+  const loader = {
+    load(url) {
+      return new Promise((resolve, reject) => { deferred[url] = {resolve, reject}; });
+    },
+    update() {},
+  };
+  const events = [];
+  const pending = loadFusionPage({
+    loader, url: createFusionCursor(eh), size: 3, isCurrent: () => true,
+    onProgress: batch => events.push({arrived: batch.arrived, titles: batch.items.map(entry => entry.title), pending: batch.pending}),
+  });
+  while (!deferred[eh] || !deferred[ex]) await new Promise(resolve => setTimeout(resolve, 1));
+  deferred[eh].resolve({result: page([item(10), item(9)], {first: '', prev: '', next: '', last: ''}, 2), fromCache: false});
+  while (!events.length) await new Promise(resolve => setTimeout(resolve, 1));
+  assert.equal(events[0].arrived, 'eh');
+  assert.deepEqual(events[0].titles, ['G10', 'G9']);
+  assert.deepEqual(events[0].pending, ['ex']);
+  deferred[ex].resolve({result: page([item(9, 'exhentai.org'), item(91, 'exhentai.org')], {first: '', prev: '', next: '', last: ''}, 3), fromCache: false});
+  const final = await pending;
+  assert.deepEqual(final.items.map(entry => [entry.title, Boolean(entry.exclusive)]),
+    [['G10', false], ['G9', false], ['G91', true]]);
+  assert.equal(events.length, 1);
+});
+
+test('a failing side falls back to the surviving side with single-site pagination', async () => {
+  const ehNext = `${eh}&next=10`;
+  const loader = loaderFor({
+    [eh]: page([item(10)], {first: '', prev: '', next: ehNext, last: ''}, 5),
+  });
+  const progress = [];
+  const final = await loadFusionPage({
+    loader, url: createFusionCursor(eh), size: 1, isCurrent: () => true,
+    onProgress: batch => progress.push(batch),
+  });
+  assert.deepEqual(final.items.map(entry => entry.title), ['G10']);
+  assert.equal(final.failures.length, 1);
+  assert.match(final.failures[0], /ExHentai/);
+  assert.equal(final.fallback, true);
+  assert.equal(final.fallbackSite, 'eh');
+  assert.equal(final.fallbackFrom, 'ex');
+  assert.equal(final.fallbackUrl, eh);
+  assert.equal(final.pages.next, ehNext);
+  assert.equal(isFusionCursor(final.pages.next), false);
+  assert.equal(final.total, 5);
+  assert.ok(progress.some(batch => batch.items.length === 1 && !batch.fallback));
+});
+
+test('fallback keeps EX pagination when EH fails', async () => {
+  const exNext = `${ex}&next=91`;
+  const loader = loaderFor({
+    [ex]: page([item(91, 'exhentai.org')], {first: '', prev: '', next: exNext, last: ''}, 8),
+  });
+  const final = await loadFusionPage({loader, url: createFusionCursor(eh), size: 1, isCurrent: () => true});
+  assert.deepEqual(final.items.map(entry => [entry.title, Boolean(entry.exclusive)]), [['G91', true]]);
+  assert.equal(final.fallback, true);
+  assert.equal(final.fallbackSite, 'ex');
+  assert.equal(final.fallbackFrom, 'eh');
+  assert.equal(final.fallbackUrl, ex);
+  assert.equal(final.pages.next, exNext);
+  assert.equal(isFusionCursor(final.pages.next), false);
+});
+
+test('a stalled side is aborted on timeout while the fast side still renders', async () => {
+  let aborted = false;
+  const loader = {
+    load(url, {signal} = {}) {
+      if (url === eh) return Promise.resolve({result: page([item(10)], {first: '', prev: '', next: '', last: ''}, 1), fromCache: false});
+      return new Promise((_, reject) => {
+        signal?.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); });
+      });
+    },
+    update() {},
+  };
+  const final = await loadFusionPage({loader, url: createFusionCursor(eh), size: 3, isCurrent: () => true, timeout: 30});
+  assert.equal(aborted, true);
+  assert.deepEqual(final.items.map(entry => entry.title), ['G10']);
+  assert.equal(final.failures.length, 1);
+  assert.match(final.failures[0], /超时/);
+  assert.equal(final.fallback, true);
+  assert.equal(final.fallbackSite, 'eh');
+  assert.equal(isFusionCursor(final.pages.next), false);
+});

@@ -22,7 +22,7 @@ function searchCursor(url, direction, id) {
   return target.href;
 }
 
-export async function loadSearchPage(loader, url, {size, direction, force, isCurrent, existing = [], visited = [], sourcePageOnly = false}) {
+export async function loadSearchPage(loader, url, {size, direction, force, isCurrent, existing = [], visited = [], sourcePageOnly = false, signal}) {
   const backward = direction === 'prev' || direction === 'last';
   const step = backward ? 'prev' : 'next';
   const sources = [];
@@ -32,7 +32,7 @@ export async function loadSearchPage(loader, url, {size, direction, force, isCur
   let items = [];
   let limit = size;
   while (cursor && !fetched.has(cursor)) {
-    const {result: page} = await loader.load(cursor, {force});
+    const {result: page} = await loader.load(cursor, {force, signal});
     if (!isCurrent()) return null;
     sources.push({url: cursor, page});
     fetched.add(cursor);
@@ -102,14 +102,14 @@ export function createSearchResultsLoader({fetchPage, storage, scope, now = Date
     catch { /* Keep the memory cache when storage is full. */ }
   }
 
-  async function load(url, {force = false} = {}) {
+  async function load(url, {force = false, signal} = {}) {
     syncScope();
     const cached = pages.get(url);
     if (!force && cached?.expiresAt > now()) return {result: JSON.parse(JSON.stringify(cached.data)), fromCache: true};
     pages.delete(url);
     const requestScope = activeScope;
     if (!pending.has(url)) {
-      const request = fetchPage(url).then(data => {
+      const request = fetchPage(url, {signal}).then(data => {
         if (requestScope === scope()) {
           pages.set(url, {data, expiresAt: now() + ttl});
           while (pages.size > maxPages) pages.delete(pages.keys().next().value);

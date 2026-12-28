@@ -919,20 +919,6 @@ select:focus-visible {
     background: transparent;
 }
 
-.message::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 32px;
-    height: 2px;
-    background: var(--ink-900);
-}
-
-.message.error-message::before {
-    background: var(--text-danger);
-}
-
 .message strong {
     font-family: var(--font-sans);
     font-size: var(--fs-section);
@@ -1912,6 +1898,7 @@ dialog.settings-dialog::backdrop {
     .results-heading > .view-switch {
         grid-column: 1;
         justify-self: start;
+        max-width: 100%;
         margin: 0;
     }
 

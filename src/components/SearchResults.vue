@@ -13,7 +13,7 @@ import GalleryCompare from './GalleryCompare.vue';
 import {displayImageUrl} from '../lib/sourceSite.js';
 import {localGalleryUrl} from '../lib/parseDetails.js';
 import {libraryGalleryUrl} from '../lib/galleryLibrary.js';
-import {siteModes} from '../lib/fusionSearch.js';
+import {siteModeLabels, siteModes} from '../lib/fusionSearch.js';
 
 const props = defineProps({
   result: Object,
@@ -31,6 +31,7 @@ const props = defineProps({
   appendLoading: Boolean,
   appendError: {type: String, default: ''},
   resultsSiteMode: {type: String, default: 'eh'},
+  fusionNotice: {type: String, default: ''},
   activeQuickLink: {type: String, default: ''},
   siteHomeUrl: {type: String, default: '/'},
   similarOrigin: Boolean,
@@ -43,11 +44,10 @@ const props = defineProps({
   plainText: {type: Function, required: true},
 });
 const emit = defineEmits([
-  'update:view', 'back', 'select-site', 'navigate', 'append', 'retry',
+  'update:view', 'back', 'select-site', 'navigate', 'append', 'retry', 'retry-fusion',
   'open-settings', 'toggle-favorite', 'leave-result',
 ]);
 
-const siteModeLabels = {eh: 'EH', ex: 'EX', fusion: '融合'};
 const paginationOptions = [
   { key: 'first', label: '首页', icon: 'first' },
   { key: 'prev', label: '上一页', icon: 'previous' },
@@ -200,6 +200,7 @@ defineExpose({
               <div class="site-choice" role="group" aria-label="访问站点">
                 <button v-for="mode in siteModes" :key="mode" type="button" :aria-pressed="resultsSiteMode === mode" :title="mode === 'fusion' ? '融合 EH 与 EX' : mode === 'ex' ? 'ExHentai' : 'E-Hentai'" @click="emit('select-site', mode)">{{ siteModeLabels[mode] }}</button>
               </div>
+              <p v-if="fusionNotice" class="fusion-fallback-note" role="status" :title="fusionNotice"><UiIcon name="alert" :size="14" /><span>{{ fusionNotice }}</span><button v-if="resultsSiteMode === 'fusion'" type="button" @click="emit('retry-fusion')">重试融合</button></p>
             </div>
             <small class="page-count" :class="{ 'is-placeholder': !result }"><template v-if="result"><template v-if="pagePosition && !result.approximate && firstPageIndex * preferences.searchPageSize + result.items.length <= result.total">{{ firstPageIndex * preferences.searchPageSize + 1 }}–{{ firstPageIndex * preferences.searchPageSize + result.items.length }} / {{ result.total }}</template><template v-else>{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目</template><span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></template><span v-else class="search-placeholder page-count-placeholder" aria-hidden="true"></span></small>
           </div>
@@ -310,10 +311,10 @@ defineExpose({
 .compare-actions button, .compare-select { border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); padding: 5px 10px; cursor: pointer; }
 .compare-actions button:disabled, .compare-select:disabled { opacity: .5; cursor: default; }
 .compare-select[aria-pressed='true'] { color: var(--text-accent); border-color: currentColor; }
-.results-summary { display: flex; align-items: center; gap: var(--space-4); }
-.results-summary > div { min-width: 0; }
+.results-summary { display: flex; align-items: center; gap: var(--space-4); max-width: 100%; }
+.results-summary > div { min-width: 0; max-width: 100%; }
 /* 结果标题行：站点切换紧随结果数量标签，并与其保持同高。 */
-.results-title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
+.results-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; max-width: 100%; }
 .results-title-row .total-pill { margin: 0; min-width: 72px; justify-content: center; }
 .results-title-row .site-choice { height: 24px; padding: 1px; gap: 1px; border-radius: var(--radius-1); }
 .results-title-row .site-choice button { height: 20px; min-height: 20px; padding-block: 0; padding-inline: var(--space-2); border-radius: 2px; line-height: 20px; }
@@ -322,4 +323,12 @@ defineExpose({
 .page-count.is-placeholder { display: flex; align-items: center; height: 18px; line-height: 1; }
 .page-count-placeholder { display: inline-block; width: 176px; height: 12px; margin: 0; }
 @media (max-width: 760px) { .page-count.is-placeholder { display: none; } }
+.fusion-fallback-note { display: inline-flex; flex: 1 1 120px; align-items: center; gap: var(--space-1); min-width: 0; max-width: 100%; margin: 0; color: var(--text-muted, #87968b); font-size: var(--fs-caption); line-height: 24px; }
+.fusion-fallback-note > svg { flex: none; }
+.fusion-fallback-note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fusion-fallback-note button { flex: none; padding: 0; border: 0; background: transparent; color: var(--text-accent, #315e43); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (min-width: 961px) {
+    .results-heading > .pagination,
+    .results-heading > .view-switch { transform: translateY(-11px); }
+}
 </style>

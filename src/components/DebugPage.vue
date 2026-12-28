@@ -13,7 +13,7 @@ import UiIcon from './UiIcon.vue';
 import SearchBox from './SearchBox.vue';
 import {openPageSettings} from '../settingsOverlay.js';
 import {parseGallery} from '../lib/parseGallery.js';
-import {mergeFusionItems, normalizeSiteMode, siteModes} from '../lib/fusionSearch.js';
+import {mergeFusionSides, normalizeSiteMode, runFusionSides, siteLabels, siteModeLabels, siteModes} from '../lib/fusionSearch.js';
 import {defaultPreferences, defaultSearchDisplay, normalizeSearchView, preferencesKey, searchDisplayKey, searchViewValues} from '../lib/configuration.js';
 import {displayImageUrl, sourceUrl} from '../lib/sourceSite.js';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
@@ -22,8 +22,6 @@ import {readTagCache} from '../lib/tagTranslations.js';
 
 document.title = '响应调试 · Gallery Lens';
 
-const siteModeLabels = {eh: 'EH', ex: 'EX', fusion: '融合'};
-const siteLabels = {eh: 'E-Hentai', ex: 'ExHentai'};
 const responseSites = ['eh', 'ex'];
 const invalidAddress = '请输入有效的 E-Hentai 或 ExHentai 地址';
 const paginationOptions = [
@@ -58,6 +56,7 @@ function readSaved() {
 
 const saved = readSaved();
 const siteMode = ref(saved.siteMode);
+const fallbackSite = ref('');
 const debugMode = ref('url');
 const debugQuery = ref('');
 const debugFilters = reactive({...defaultSearchDisplay.filters});
@@ -80,12 +79,13 @@ let fusionHome = null;
 let requestVersion = 0;
 
 const siteModeHint = computed(() => siteMode.value === 'fusion'
-  ? '融合模式同时请求 E-Hentai 与 ExHentai，按 EH 优先合并结果，仅 EX 收录的条目带光晕边框。'
+  ? '融合模式同时请求 E-Hentai 与 ExHentai，先到先展示，双方完成后按 EH 优先合并，仅 EX 收录的条目带光晕边框。'
   : `请求将发往 ${siteLabels[siteMode.value]}，切换站点会自动改写地址域名。`);
 
 function selectSiteMode(mode) {
   if (siteMode.value === mode) return;
   siteMode.value = mode;
+  fallbackSite.value = '';
   const rewritten = sourceUrl(address.value, mode === 'ex');
   if (rewritten) address.value = rewritten;
   requestVersion++;
@@ -99,12 +99,13 @@ function selectSiteMode(mode) {
   fusionHome = null;
 }
 
-async function requestPage(url, site) {
+async function requestPage(url, site, {signal} = {}) {
   const started = performance.now();
   const response = await fetch('/fetch', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({url, cookie: cookie.value.trim(), userAgent: navigator.userAgent, extended: true}),
+    signal,
   });
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new Error(`代理返回 HTTP ${response.status}，请检查 /fetch 服务`);
@@ -183,61 +184,75 @@ async function loadFusion(target, {resetHistory = false, recordHistory = false} 
     fusionSeen = [];
     fusionHome = null;
   }
+  const baseSeen = [...fusionSeen];
   beginRequest();
-  const planned = [['eh', target.eh], ['ex', target.ex]].filter(([, url]) => Boolean(url));
-  const outcomes = await Promise.allSettled(planned.map(([site, url]) => requestPage(url, site)));
-  if (version !== requestVersion) return false;
-  const entries = [];
-  const failures = [];
-  const parsedSides = {};
-  outcomes.forEach((outcome, index) => {
-    const [site, url] = planned[index];
-    if (outcome.status === 'fulfilled') {
-      entries.push(outcome.value);
-      parsedSides[site] = outcome.value.parsed;
-    } else {
-      const message = outcome.reason?.message || '请求失败';
-      entries.push({key: site, label: siteLabels[site], url, error: message});
-      failures.push(`${siteLabels[site]}：${message}`);
-    }
+  const planned = {eh: target.eh || '', ex: target.ex || ''};
+  const render = (settled, pending) => {
+    if (version !== requestVersion) return null;
+    const ehEntry = settled.eh?.status === 'fulfilled' ? settled.eh.value : null;
+    const exEntry = settled.ex?.status === 'fulfilled' ? settled.ex.value : null;
+    if (!ehEntry && !exEntry) return null;
+    const usable = entry => Boolean(entry && !entry.error && !entry.ban && /^HTTP 200\b/.test(entry.statusLabel || ''));
+    const ehUsable = usable(ehEntry);
+    const exUsable = usable(exEntry);
+    const failures = responseSites.filter(site => settled[site] && (settled[site].status !== 'fulfilled' || !usable(settled[site].value)))
+      .map(site => `${siteLabels[site]}：${settled[site].error?.message || settled[site].value?.statusLabel || '请求失败'}`);
+    const entries = responseSites.filter(site => planned[site]).map(site => {
+      const outcome = settled[site];
+      if (!outcome) return {key: site, label: siteLabels[site], url: planned[site], pending: true};
+      return outcome.status === 'fulfilled'
+        ? outcome.value
+        : {key: site, label: siteLabels[site], url: planned[site], error: outcome.error?.message || '请求失败'};
+    });
+    responses.value = entries;
+    if (!ehUsable && !exUsable && pending.length) return null;
+    const isFallback = !pending.length && failures.length === 1 && ehUsable !== exUsable;
+    const survivor = ehUsable ? 'eh' : 'ex';
+    const survivorParsed = isFallback ? (survivor === 'eh' ? ehEntry.parsed : exEntry.parsed) : null;
+    const merged = mergeFusionSides({eh: ehUsable ? ehEntry.parsed : null, ex: exUsable ? exEntry.parsed : null, seen: baseSeen});
+    fusionSeen = merged.seen;
+    gallery.value = {
+      fusion: !isFallback,
+      items: merged.items,
+      total: isFallback ? survivorParsed.total : merged.total,
+      approximate: isFallback ? survivorParsed.approximate : merged.approximate,
+      hasTable: merged.hasTable,
+      noResults: merged.noResults,
+      ban: merged.ban,
+      pages: isFallback
+        ? survivorParsed.pages
+        : {next: merged.next.eh || merged.next.ex ? merged.next : '', last: merged.last.eh || merged.last.ex ? merged.last : ''},
+    };
+    fallbackSite.value = isFallback ? survivor : '';
+    const detail = entries.filter(entry => !entry.pending).map(entry => entry.error
+      ? `${entry.label} 失败：${entry.error}`
+      : `${entry.label} ${entry.statusLabel} · ${entry.duration} ms`);
+    const waiting = pending.length ? ` · 等待 ${pending.map(site => siteLabels[site]).join('、')} 响应` : '';
+    const note = isFallback ? ` · 已回退到 ${siteLabels[survivor]} 单站` : '';
+    summary.value = detail.join(' · ') + waiting + note;
+    error.value = isFallback ? '' : (failures.length ? failures.join('；') : '');
+    loading.value = pending.length > 0;
+    return {merged, failures, pending};
+  };
+  const {outcomes, failures} = await runFusionSides({
+    targets: planned,
+    loadSide: (site, url, {signal}) => requestPage(url, site, {signal}),
+    onSide: ({outcomes: settled, pending}) => render(settled, pending),
+    isCurrent: () => version === requestVersion,
   });
-  responses.value = entries;
-  const eh = parsedSides.eh;
-  const ex = parsedSides.ex;
-  if (!eh && !ex) {
+  if (version !== requestVersion) return false;
+  const result = render(outcomes, []);
+  if (!result) {
     error.value = failures.join('；') || '请求失败';
     summary.value = '请求失败';
     loading.value = false;
     return false;
   }
-  const merged = mergeFusionItems(eh?.items || [], ex?.items || [], fusionSeen);
-  fusionSeen = merged.seen;
-  const sides = [eh, ex].filter(Boolean);
-  const nextTarget = {eh: eh?.pages.next || '', ex: ex?.pages.next || ''};
-  const lastTarget = {eh: eh?.pages.last || '', ex: ex?.pages.last || ''};
-  gallery.value = {
-    fusion: true,
-    items: merged.items,
-    total: Math.max(eh?.total ?? 0, ex?.total ?? 0),
-    approximate: Boolean(eh?.approximate || ex?.approximate),
-    hasTable: sides.some(side => side.hasTable),
-    noResults: merged.items.length === 0 && sides.some(side => side.noResults || (side.hasTable && !side.items.length)),
-    ban: merged.items.length === 0 ? [...new Set(sides.map(side => side.ban).filter(Boolean))].join('；') : '',
-    pages: {
-      next: nextTarget.eh || nextTarget.ex ? nextTarget : '',
-      last: lastTarget.eh || lastTarget.ex ? lastTarget : '',
-    },
-  };
-  summary.value = entries.map(entry => entry.error
-    ? `${entry.label} 失败：${entry.error}`
-    : `${entry.label} ${entry.statusLabel} · ${entry.duration} ms`).join(' · ');
-  if (failures.length) error.value = failures.join('；');
   if (resetHistory) {
     fusionHome = captureFusion();
   } else if (recordHistory && previous) {
     fusionHistory.value = [...fusionHistory.value, previous];
   }
-  loading.value = false;
   return true;
 }
 
@@ -292,7 +307,7 @@ function goTo(key) {
   const current = gallery.value;
   heading.value?.scrollIntoView({block: 'start'});
   if (!current.fusion) {
-    void loadSingle(current.pages[key], siteMode.value);
+    void loadSingle(current.pages[key], fallbackSite.value || siteMode.value);
     return;
   }
   if (key === 'prev' || key === 'first') {
@@ -395,7 +410,10 @@ function pageBadge(item) {
             <header class="debug-response-heading">
               <div>
                 <strong>{{ siteLabels[site] }}</strong>
-                <template v-if="responseBySite[site]">
+                <template v-if="responseBySite[site]?.pending">
+                  <span class="debug-response-pending">等待响应…</span>
+                </template>
+                <template v-else-if="responseBySite[site]">
                   <span v-if="responseBySite[site].statusLabel">{{ responseBySite[site].statusLabel }} · {{ responseBySite[site].duration }} ms</span>
                   <span v-if="responseBySite[site].error || responseBySite[site].ban" class="debug-response-error">{{ responseBySite[site].error || responseBySite[site].ban }}</span>
                 </template>
@@ -403,9 +421,9 @@ function pageBadge(item) {
               </div>
               <a v-if="responseBySite[site]?.url" :href="responseBySite[site].url" target="_blank" rel="noopener noreferrer">打开请求地址<UiIcon name="external" :size="13" /></a>
             </header>
-            <pre v-if="responseBySite[site] && !responseBySite[site].error" tabindex="0"
+            <pre v-if="responseBySite[site] && !responseBySite[site].error && !responseBySite[site].pending" tabindex="0"
                  :aria-label="`响应源码 · ${siteLabels[site]}`">{{ responseBySite[site].text }}</pre>
-            <pre v-else class="is-placeholder" :aria-label="`${siteLabels[site]} 响应占位`">{{ responseBySite[site]?.error ? '请求失败，请查看上方提示后重试' : `尚未向 ${siteLabels[site]} 发送请求，发起调试后响应内容会显示在这里。` }}</pre>
+            <pre v-else class="is-placeholder" :aria-label="`${siteLabels[site]} 响应占位`">{{ responseBySite[site]?.pending ? `正在等待 ${siteLabels[site]} 响应…` : responseBySite[site]?.error ? '请求失败，请查看上方提示后重试' : `尚未向 ${siteLabels[site]} 发送请求，发起调试后响应内容会显示在这里。` }}</pre>
           </article>
         </div>
       </section>

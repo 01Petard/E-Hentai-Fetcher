@@ -3,7 +3,7 @@
 > L2 | Parent: [src/AGENTS.md](../AGENTS.md)
 
 - `CatalogImagePreview.vue` 显示目录图片的悬浮预览。
-- `DebugPage.vue` 支持网址与搜索两种调试入口，固定 Extended 布局并按 EH/EX/融合填充固定并排的原始响应占位槽位，用搜索页四种视图分页预览解析结果。
+- `DebugPage.vue` 支持网址与搜索两种调试入口，固定 Extended 布局并按 EH/EX/融合填充固定并排的原始响应占位槽位；融合模式复用 `fusionSearch.js` 的渐进式双源加载，先到先展示、双方完成后合并，单侧失败时回退到单站结果与分页，并用搜索页四种视图分页预览解析结果。
 - `DetailPage.vue` 按传入站点打开画廊详情，编排目录分页、无缝续载、评论跳转、收藏、图库与种子下载、原站入口、目录显示设置、续读、订阅返回和相似画廊搜索；加载骨架复用真实头部、元数据、标签、目录卡与评论的容器和槽位，只替换叶子内容。
 - `GalleryCompare.vue` 读取两个画廊的详情，并并排比较标签。
 - `GalleryDownloadDialog.vue` 收集下载选项并显示成功比例、剩余页数和失败页。
