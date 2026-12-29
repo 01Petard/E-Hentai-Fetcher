@@ -3,6 +3,7 @@
 // [POS]: Gallery Lens 首页的扩展转交协议。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+import {normalizeCategoryMask} from './categoryFilter.js';
 import {defaultSearchDisplay} from './configuration.js';
 import {sourcePageUrl} from './sourceSite.js';
 
@@ -24,6 +25,7 @@ export function parseSearchHandoff(value) {
   filters.advanced = params.has('advsearch') || Object.keys(filters).some(key => key !== 'advanced' && params.has(key));
   const extras = [...params].filter(([key]) => key !== 'f_search' && key !== 'advsearch' && !Object.hasOwn(filters, key) && !cursorKeys.has(key));
   return {url: url.href, pathname: url.pathname, hostname: url.hostname, searchText: params.get('f_search') ?? '', filters, extras,
+    categoryMask: normalizeCategoryMask(params.get('f_cats')),
     pageIndex: [...cursorKeys].some(key => params.has(key)) ? null : 0,
     direction: params.has('prev') ? 'prev' : 'next'};
 }

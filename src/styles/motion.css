@@ -93,7 +93,7 @@
     animation: block-enter 680ms var(--ease-enter) 180ms backwards;
 }
 
-.search-hero .search-form {
+.search-hero .search-controls {
     animation: fade-blur 560ms var(--ease-enter) 280ms backwards;
 }
 
@@ -290,7 +290,7 @@ dialog.gallery-download-dialog:not([open]) {
 
 @media (prefers-reduced-motion: reduce) {
     .app-shell, .detail-shell, .subscription-inbox, .site-header,
-    .hero-statement, .hero-subtitle, .hero-artwork, .search-hero .search-form,
+    .hero-statement, .hero-subtitle, .hero-artwork, .search-hero .search-controls,
     .quick-searches, .results-section, .detail-overview, .detail-catalog, .detail-comments,
     .inbox-intro, .inbox-layout, .gallery, .gallery-item, .minimal-header,
     .immersive-backdrop, .immersive-reader,

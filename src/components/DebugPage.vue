@@ -60,6 +60,7 @@ const fallbackSite = ref('');
 const debugMode = ref('url');
 const debugQuery = ref('');
 const debugFilters = reactive({...defaultSearchDisplay.filters});
+const debugCategoryMask = ref(0);
 const debugFiltersOpen = ref(false);
 const tagIndex = shallowRef([]);
 const address = ref(sourceUrl('/?f_search=AHY', saved.siteMode === 'ex'));
@@ -381,6 +382,7 @@ function pageBadge(item) {
           </div>
           <div v-else class="search-hero debug-search-hero">
             <SearchBox v-model:query="debugQuery" v-model:expanded="debugFiltersOpen" :filters="debugFilters"
+                       :category-mask="debugCategoryMask" @update:category-mask="debugCategoryMask = $event"
                        :tag-index="tagIndex" :tag-suggestions="saved.tagSuggestions" :use-ex="siteMode === 'ex'"
                        :loading="loading" submit-label="发起调试" loading-label="请求中…" id-prefix="debug-search"
                        @submit="debugFromSearch" />

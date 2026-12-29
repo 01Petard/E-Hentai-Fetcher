@@ -3,6 +3,7 @@
 > L2 | Parent: [src/AGENTS.md](../AGENTS.md)
 
 - `appState.js` 全站单例状态与持久化编排，共享偏好、快捷导航、画廊跟踪、本机书库、展示视图与 Cookie 配置。
+- `categoryFilter.js` 定义 E-Hentai 分类位掩码、分类清单与点击切换规则，1023 回落为全不过滤。
 - `configuration.js` 初始化、验证及导入导出浏览器配置，包含手机单列和目录无缝浏览偏好。
 - `galleryDetails.js` 按图片范围加载目录，保留源站分页并按会话缓存响应。
 - `galleryDownload.js` 计算下载范围，收集图库图片并命名归档文件。

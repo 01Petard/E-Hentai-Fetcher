@@ -34,6 +34,7 @@ defineProps({
     <template v-else-if="name === 'x'"><path d="M5 5 19 19M19 5 5 19"/></template>
     <template v-else-if="name === 'arrow-right'"><path d="M4 12h16m-6-6 6 6-6 6"/></template>
     <template v-else-if="name === 'reset'"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/></template>
+    <template v-else-if="name === 'swap'"><path d="M4 8h13l-3-3M20 16H7l3 3"/></template>
     <template v-else-if="name === 'pause'"><path d="M9 5v14m6-14v14"/></template>
     <template v-else-if="name === 'play'"><path d="m8 5 11 7-11 7z"/></template>
     <template v-else-if="name === 'image'"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 16-5-5-8 10"/></template>

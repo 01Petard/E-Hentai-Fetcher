@@ -6,6 +6,7 @@
 -->
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch} from 'vue';
+import {normalizeCategoryMask} from './lib/categoryFilter.js';
 import {buildSearchUrl} from './lib/search.js';
 import SearchBox from './components/SearchBox.vue';
 import QuickNavigation from './components/QuickNavigation.vue';
@@ -35,6 +36,7 @@ import {
 } from './lib/appState.js';
 
 const searchText = ref('');
+const categoryMask = ref(0);
 const similarOrigin = new URLSearchParams(location.search).get('from') === 'similar' && document.referrer.startsWith(`${location.origin}/gallery`);
 const similarGallery = (() => { try { const url = libraryGalleryUrl(new URLSearchParams(location.search).get('originGallery') || ''); return url ? new URL(url).pathname : ''; } catch { return ''; } })();
 const goBackToGallery = () => window.history.back();
@@ -198,6 +200,7 @@ function saveSearchSession() {
     const session = {
       searchText: searchText.value,
       filters: { ...filters },
+      categoryMask: categoryMask.value,
       view: view.value,
       requestUrl: requestUrl.value,
       activeQuickLink: activeQuickLink.value,
@@ -237,7 +240,7 @@ function toggleFavorite(item) {
   catch { libraryError.value = '无法保存跟踪项，请检查浏览器存储'; }
 }
 
-watch([searchText, filters, view, requestUrl, activeQuickLink, pageIndex, pageDirection, searchHandoff], saveSearchSession,
+watch([searchText, categoryMask, filters, view, requestUrl, activeQuickLink, pageIndex, pageDirection, searchHandoff], saveSearchSession,
   { deep: true });
 
 /** 打开系统配置。首页编辑入口可指定导航与链接中的分组。 */
@@ -425,6 +428,7 @@ function goHome() {
   filtersOpen.value = false;
   expandedShelf.value = '';
   searchBox.value?.resetFilters();
+  categoryMask.value = 0;
   requestUrl.value = '';
   pageIndex.value = 0;
   void runSearch(siteHomeUrl.value, 0);
@@ -555,6 +559,7 @@ onMounted(async () => {
     const saved = pageReload ? null : (history.state?.gallerySearchSession || JSON.parse(sessionStorage.getItem(searchSessionKey)));
     if (saved && typeof saved === 'object') {
       if (typeof saved.searchText === 'string') searchText.value = saved.searchText;
+      if (Number.isSafeInteger(saved.categoryMask)) categoryMask.value = normalizeCategoryMask(saved.categoryMask);
       if (isFusionCursor(saved.requestUrl)) requestUrl.value = saved.requestUrl;
       else if (typeof saved.requestUrl === 'string') {
         const url = new URL(saved.requestUrl);
@@ -616,6 +621,7 @@ onMounted(async () => {
   if (linkedSearch && !resumeTransfer) {
     searchHandoff.value = linkedSearch;
     searchText.value = linkedSearch.searchText;
+    categoryMask.value = linkedSearch.categoryMask;
     pendingHandoffText = true;
     pendingHandoffMessage = !returningToSearch && !fromSubscription && !pageReload && !['similar', 'connection'].includes(currentUrl.searchParams.get('from'));
     Object.assign(filters, linkedSearch.filters);
@@ -627,6 +633,7 @@ onMounted(async () => {
     handoffError.value = '此源站地址不能作为搜索结果页打开';
     searchHandoff.value = null;
     searchText.value = '';
+    categoryMask.value = 0;
     Object.assign(filters, defaultSearchDisplay.filters);
     activeQuickLink.value = '';
     requestUrl.value = '';
@@ -702,6 +709,7 @@ onUnmounted(() => {
           <p class="hero-subtitle">更便捷的 E-Hentai 搜索与浏览体验</p>
         </div>
         <SearchBox ref="searchBox" v-model:query="searchText" v-model:expanded="filtersOpen" :filters="filters"
+                   :category-mask="categoryMask" @update:category-mask="categoryMask = $event"
                    :tag-index="tagSearchIndex" :tag-suggestions="preferences.tagSuggestions"
                    :use-ex="handoff ? handoff.hostname === 'exhentai.org' : preferences.siteMode === 'ex'"
                    :extra-parameters="handoff?.pathname === '/' ? handoff.extras : []"

@@ -1,8 +1,9 @@
-// [INPUT]: 接收关键词、首页筛选和源站额外查询参数。
+// [INPUT]: 接收关键词、首页筛选、画廊分类位掩码和源站额外查询参数。
 // [OUTPUT]: 构造可发送给所选源站的搜索地址。
 // [POS]: 首页搜索表单的查询编码与校验。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+import {normalizeCategoryMask} from './categoryFilter.js';
 import {sourceOrigin} from './sourceSite.js';
 
 const flags = ['f_sh', 'f_sto', 'f_sfl', 'f_sfu', 'f_sft'];
@@ -11,8 +12,13 @@ function encodeSearch(value) {
 }
 
 export function buildSearchUrl(term, options, useEx = false, extraParameters = []) {
-  if (!term.trim() && !extraParameters.length) throw new Error('请输入搜索内容');
+  const extras = extraParameters.filter(([key]) => key !== 'f_cats');
+  const categoryMask = normalizeCategoryMask(options.f_cats === undefined
+    ? extraParameters.find(([key]) => key === 'f_cats')?.[1]
+    : options.f_cats);
+  if (!term.trim() && !extras.length && !categoryMask) throw new Error('请输入搜索内容');
   const params = term.trim() ? [`f_search=${encodeSearch(term)}`] : [];
+  if (categoryMask) params.push(`f_cats=${categoryMask}`);
   if (options.advanced) {
     const min = options.f_spf.trim();
     const max = options.f_spt.trim();
@@ -35,6 +41,6 @@ export function buildSearchUrl(term, options, useEx = false, extraParameters = [
     for (const key of flags.slice(2)) if (options[key]) params.push(`${key}=on`);
     params.push('advsearch=1');
   }
-  if (extraParameters.length) params.push(new URLSearchParams(extraParameters).toString());
+  if (extras.length) params.push(new URLSearchParams(extras).toString());
   return `${sourceOrigin(useEx)}/?${params.join('&')}`;
 }
