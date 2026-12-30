@@ -4,12 +4,15 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 @import './palettes.css';
 
+/* 内置无衬线字体仅覆盖界面常用汉字；若放开中文，评论等动态文本会逐字回退到系统字体，造成同行粗细不一。
+   因此只用于拉丁字符，中文统一由系统字体渲染。 */
 @font-face {
     font-family: "Gallery Lens Sans";
     src: url("/gallery-lens-sans.woff2") format("woff2");
     font-weight: 350 600;
     font-style: normal;
     font-display: swap;
+    unicode-range: U+0020-024F, U+1E00-1EFF;
 }
 
 /* 标题西文固定为 450，中文沿用标题的 600 字重。 */
