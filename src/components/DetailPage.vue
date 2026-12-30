@@ -867,7 +867,11 @@ onUnmounted(() => {
                 <div class="detail-comment-header"><strong>{{ comment.author }}</strong><span>{{ comment.posted }}</span><span v-if="comment.score">评分 {{ comment.score }}</span></div>
                 <p>{{ comment.body }}</p></article>
             </div>
-            <p v-else class="detail-comment-empty">暂无评论</p>
+            <div v-else class="detail-comment-empty">
+              <span class="detail-comment-empty-icon"><UiIcon name="comment" :size="24" /></span>
+              <strong>暂无评论</strong>
+              <p>这个图库还没有收到评论</p>
+            </div>
           </template>
           <div v-else class="detail-comments-skeleton" aria-hidden="true">
             <div v-for="row in 2" :key="row"><span class="detail-placeholder detail-skeleton-comment-meta"></span><span class="detail-placeholder detail-skeleton-line"></span></div>
