@@ -12,8 +12,8 @@ const steps = [
   {anchor: 'connection', title: '先连接源站', description: '在电脑上登录要使用的源站，打开开发者工具的「网络」并刷新，复制该站请求头里的 Cookie 值。选择对应站点，粘贴并保存，Gallery Lens 会验证连接。'},
   {anchor: 'search', title: '搜索你感兴趣的画廊', description: '输入作品名、作者或标签，点击「开始搜索」。输入标签时可以直接点选搜索建议。'},
   {anchor: 'filters', title: '用筛选缩小范围', description: '打开「高级筛选」，可以设定页数、最低评分，或只查看有种子的画廊。设置后再次点击「开始搜索」。'},
-  {anchor: 'results', title: '打开并阅读画廊', description: '切换缩略图或列表视图，点击结果标题打开详情。进入「沉浸式浏览」后，电脑用方向键翻页，手机轻点画面两侧。'},
-  {anchor: 'shortcuts', title: '下次接着看', description: '点击快速导航末尾的「保存搜索链接」，下次可从这里的快捷导航重开。在结果或详情里点击收藏图标，首页「画廊跟踪」里就能找到。开启「保存浏览进度」后，也能从首页继续阅读。'},
+  {anchor: 'results', title: '打开并阅读画廊', description: '点标题查看详情。阅读时用方向键或轻点画面两侧翻页。'},
+  {anchor: 'shortcuts', title: '下次接着看', description: '常用搜索可保存到快速导航。收藏画廊后，在「我的收藏」中打开。保存进度后可从首页续读。'},
 ];
 const stepIndex = ref(-1);
 const step = computed(() => steps[stepIndex.value]);

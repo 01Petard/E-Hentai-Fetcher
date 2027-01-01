@@ -1,4 +1,4 @@
-// [INPUT]: 接收规范化的画廊地址、标题和阅读位置。
+// [INPUT]: 接收规范化的画廊地址、标题、封面和阅读位置。
 // [OUTPUT]: 提供本机收藏与最近阅读记录的读写，以及系统配置的手动写入接口。
 // [POS]: 首页书库、系统配置、详情和阅读器共用的存储层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -59,6 +59,6 @@ export function recordRecentReading(storage, gallery, page) {
   const url = libraryGalleryUrl(gallery.source);
   if (!url || !Number.isSafeInteger(page) || page < 1 || page > gallery.totalImages) return;
   const entries = readGalleryLibrary(storage, recentReadingKey).filter(entry => entry.url !== url);
-  const current = {url, title: gallery.title, page, total: gallery.totalImages};
+  const current = {url, title: gallery.title, ...(gallery.cover ? {cover: gallery.cover} : {}), page, total: gallery.totalImages};
   storage.setItem(recentReadingKey, JSON.stringify([current, ...entries].slice(0, 8)));
 }

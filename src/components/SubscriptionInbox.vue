@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。读取本机订阅、封面地址、搜索代理和 ntfy 配置。
-  [OUTPUT]: 提供首次订阅入口，按查看状态筛选画廊更新，并行检查订阅，并从订阅名称打开搜索结果。
+  [OUTPUT]: 提供首次订阅入口，按查看状态筛选画廊更新，可停止的并行检查、失败重试和持久摘要，并从订阅名称打开搜索结果。
   [POS]: 独立的订阅中心页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -29,14 +29,29 @@ const sourceEntries = computed(() => activeSource.value
   ? inbox.value.entries.filter(item => item.sources.includes(activeSource.value.url)) : inbox.value.entries);
 const sourceUnread = computed(() => sourceEntries.value.filter(item => !item.read).length);
 const emptyInbox = computed(() => !inbox.value.subscriptions.length && !inbox.value.entries.length);
-const unreadOnly = ref(false);
+const returnKey = 'gallery-lens.inbox-return';
+let previousView = history.state;
+if (params.get('resume') === '1') {
+  try { previousView = JSON.parse(sessionStorage.getItem(returnKey)); } catch { /* 默认显示全部。 */ }
+  history.replaceState(previousView, '', subscriptionsHref(selectedSource.value));
+}
+const unreadOnly = ref(Boolean(previousView?.unreadOnly));
+const retained = ref(new Set(previousView?.retained || []));
+watch([unreadOnly,selectedSource], () => {
+  retained.value.clear();
+  history.replaceState({...history.state, unreadOnly:unreadOnly.value,retained:[]},'');
+});
+const firstSource = computed(() => inbox.value.subscriptions.find(item => item.checkedAt == null));
+const checkProgress = ref({done:0,total:0});
+let controller;
+function stopRefresh() { controller?.abort(); }
 const composerOpen = ref(false);
 const composerTrigger = ref(null);
 const composerPanel = ref(null);
 const composerMethod = ref('url');
 const subscriptionInput = ref(null);
 const failedCovers = ref(new Set());
-const visibleEntries = computed(() => sourceEntries.value.filter(item => !unreadOnly.value || !item.read).reverse());
+const visibleEntries = computed(() => sourceEntries.value.filter(item => !unreadOnly.value || !item.read || retained.value.has(item.id)).reverse());
 const entryDays = computed(() => {
   const groups = new Map();
   const today = new Date();
@@ -58,7 +73,7 @@ const inputError = ref('');
 const messages = ref(null);
 const clearDialog = ref(null);
 const refreshing = ref(false);
-const scanErrors = ref({});
+const scanErrors = ref({...inbox.value.lastScan?.errors});
 const notificationError = ref('');
 const notificationBusy = ref(false);
 const pendingNotifications = ref(0);
@@ -109,7 +124,15 @@ function returnContext() {
 
 function rememberScroll(event) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (unreadOnly.value) {
+    for (const item of visibleEntries.value) retained.value.add(item.id);
+    const view = {unreadOnly:true, retained:[...retained.value]};
+    history.replaceState({...history.state,...view},'');
+    try { sessionStorage.setItem(returnKey,JSON.stringify(view)); } catch { /* 浏览器返回仍可恢复。 */ }
+  }
   const target = new URL(event.currentTarget.href);
+  if (unreadOnly.value) target.searchParams.set('subscriptionUnread','1');
+  else target.searchParams.delete('subscriptionUnread');
   target.searchParams.set('subscriptionScroll', String(Math.round(window.scrollY)));
   event.currentTarget.href = target.href;
 }
@@ -148,6 +171,7 @@ async function changeSubscription(subscription, remove = false) {
     await updateInbox(current => ({...current, subscriptions: remove
       ? current.subscriptions.filter(item => item.url !== subscription.url)
       : current.subscriptions.map(item => item.url === subscription.url ? {...item, paused: !item.paused} : item)}));
+    if (remove) delete scanErrors.value[subscription.url];
     if (remove && selectedSource.value === subscription.url) selectedSource.value = '';
   } catch { messages.value.show('action', '无法保存订阅变更，请检查浏览器存储', 'error'); }
 }
@@ -191,27 +215,31 @@ async function removeEntries(id = null) {
 
 async function refreshAll(url = '') {
   if (refreshing.value || notificationBusy.value) return;
-  const subscriptions = readSubscriptionInbox(localStorage).subscriptions.filter(item => !item.paused && (!url || item.url === url));
+  const retry = url === 'failed';
+  const subscriptions = readSubscriptionInbox(localStorage).subscriptions.filter(item => !item.paused && (retry ? scanErrors.value[item.url] : !url || item.url === url));
   if (!subscriptions.length) return;
   refreshing.value = true;
-  if (url) delete scanErrors.value[url];
-  else scanErrors.value = {};
+  controller = new AbortController();
+  retained.value.clear();
+  history.replaceState({...history.state,retained:[]},'');
+  for (const item of subscriptions) delete scanErrors.value[item.url];
   const scans = new Map();
   const scope = localStorage.getItem(galleryCacheScopeKey);
   let next = 0;
   let completed = 0;
   const sameSession = () => scope === localStorage.getItem(galleryCacheScopeKey);
-  const progress = () => messages.value.show('refresh', `正在检查订阅，已完成 ${completed} / ${subscriptions.length} 条…`, 'info', 0);
+  const progress = () => { checkProgress.value = {done:completed, total:subscriptions.length}; };
   const scanNext = async () => {
-    while (next < subscriptions.length && sameSession()) {
+    while (!controller.signal.aborted && next < subscriptions.length && sameSession()) {
       const subscription = subscriptions[next++];
       try {
         const scan = await scanSubscription(subscription.url, target => {
           if (!sameSession()) throw new Error('源站会话已变更，请重新刷新');
-          return requestSearchPage(target, {signal: AbortSignal.timeout(12000)});
+          return requestSearchPage(target, {signal: AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
         });
         scans.set(subscription.url, scan);
       } catch (failure) {
+        if (controller.signal.aborted) return;
         if (sameSession()) scanErrors.value[subscription.url] = failure.message;
       }
       completed++;
@@ -223,16 +251,16 @@ async function refreshAll(url = '') {
     await Promise.all([scanNext(), scanNext()]);
     if (!sameSession()) throw new Error('源站会话已变更，请重新刷新');
     let added = 0;
-    if (scans.size) {
+    if (completed || controller.signal.aborted) {
       await updateInbox(current => {
         if (!sameSession()) throw new Error('源站会话已变更，请重新刷新');
         const merged = applySubscriptionScans(current, scans, Date.now());
         added = merged.added;
-        return merged.inbox;
+        return {...merged.inbox, lastScan:{at:Date.now(), success:scans.size, failed:completed - scans.size, added, stopped:controller.signal.aborted, errors:{...scanErrors.value}}};
       });
       failedCovers.value.clear();
     }
-    messages.value.show('refresh', `${scans.size} 条检查成功，${subscriptions.length - scans.size} 条失败，新增 ${added} 个画廊`, scans.size === subscriptions.length ? 'success' : 'info');
+
     if (added && readNtfySettings(localStorage).enabled) {
       pendingNotifications.value += added;
       await sendNotification();
@@ -291,6 +319,7 @@ onMounted(() => {
   void loadQuickLinks();
 });
 onUnmounted(() => {
+  stopRefresh();
   window.removeEventListener('storage', onStorage);
   window.removeEventListener('pageshow', restoreInbox);
   window.removeEventListener('gallery-lens:settings-changed', loadQuickLinks);
@@ -322,6 +351,19 @@ onUnmounted(() => {
         </form>
       </dialog>
 
+      <div v-if="refreshing || inbox.lastScan" class="scan-summary" role="status">
+        <template v-if="refreshing">
+          正在检查订阅 {{ checkProgress.done }} / {{ checkProgress.total }}
+          <progress :value="checkProgress.done" :max="checkProgress.total || 1" />
+          <button type="button" class="inbox-text-button" @click="stopRefresh">停止检查</button>
+        </template>
+        <template v-else>
+          <time>{{ inbox.lastScan.stopped ? '已停止' : '上次检查' }} · {{ dateFormat.format(inbox.lastScan.at) }}</time>
+          <span>{{ inbox.lastScan.success }} 条检查成功，{{ inbox.lastScan.failed }} 条失败，新增 {{ inbox.lastScan.added }} 个画廊</span>
+          <button v-if="inbox.subscriptions.some(s => !s.paused && scanErrors[s.url])" type="button" class="inbox-text-button" @click="refreshAll('failed')">仅重试失败项</button>
+        </template>
+      </div>
+      <p v-if="firstSource" class="scan-summary">首次刷新只记录已有结果，之后才收录新增画廊。<a :href="searchHref(firstSource)" @click="rememberScroll">查看已有画廊</a></p>
       <div class="inbox-layout">
         <section v-if="emptyInbox && !composerOpen" class="first-subscription">
           <UiIcon name="bookmark" :size="30"/>
@@ -395,7 +437,7 @@ onUnmounted(() => {
                   <time :datetime="new Date(item.receivedAt).toISOString()"><UiIcon name="calendar" :size="14" /> {{ dateFormat.format(item.receivedAt) }}</time>
                   <span v-if="item.pages"><UiIcon name="book" :size="14" /> {{ item.pages }}</span>
                 </div>
-                <small v-if="item.sources.some(url => subscriptionLabels.has(url))">来源：{{ item.sources.map(url => subscriptionLabels.get(url)).filter(Boolean).join(' · ') }}</small>
+                <small v-if="item.sources.some(url => subscriptionLabels.has(url))">来源：<button v-for="url in item.sources.filter(key => subscriptionLabels.has(key))" :key="url" type="button" class="source-tag" @click="selectedSource = url">{{ subscriptionLabels.get(url) }}</button></small>
               </div>
               <div class="inbox-entry-actions">
                 <button v-if="!item.read" type="button" class="inbox-text-button" @click="markViewed(item.id)"><UiIcon name="check" :size="15" />标为已查看</button>
@@ -460,7 +502,7 @@ onUnmounted(() => {
             </li>
           </ul>
           <div v-else class="inbox-no-sources" role="status"><UiIcon name="list" :size="16" /> 暂无订阅</div>
-          <p v-if="!inbox.subscriptions.length || inbox.subscriptions.every(item => item.checkedAt === null)" class="inbox-baseline">
+          <p v-if="!inbox.subscriptions.length && !emptyInbox" class="inbox-baseline">
             <UiIcon name="info-circle" :size="16" />
             <span>首次刷新会记录已有结果，之后只收录新增画廊</span>
           </p>
@@ -476,6 +518,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.scan-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:10px 0; font-size:var(--fs-caption); color:var(--text-secondary); }
+.scan-summary progress { accent-color:var(--interaction); }
+.source-tag { padding:3px 6px; color:var(--interaction); background:var(--paper-1); border:0; border-radius:6px; margin:2px; font:inherit; cursor:pointer; }
+
 .app-shell > .subscription-inbox {
   --inbox-radius: 0;
   padding-block: var(--space-3) var(--space-6);

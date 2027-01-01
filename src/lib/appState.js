@@ -1,6 +1,9 @@
 // [INPUT]: 浏览器本地存储、主题控制器与配置接口。
-// [OUTPUT]: 全站共享的偏好、快捷导航、画廊跟踪、本机书库、展示视图与 Cookie 配置状态。
+// [OUTPUT]: 全站共享的偏好、快捷导航、我的收藏、本机书库、展示视图与 Cookie 配置状态。
 // [POS]: 全局单例状态层，供首页、系统配置浮层及其他页面通用编排与引用。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+import {historyKey} from './searchHistory.js';
+import {updatesKey} from './quickLinkUpdates.js';
 import {computed, nextTick, reactive, ref, watch} from 'vue';
 import {defaultPreferences, defaultSearchDisplay, preferencesKey, searchDisplayKey, searchPageSizes, searchColumnCounts, searchViewValues, normalizeSearchView} from './configuration.js';
 import {privacyMode} from './privacyMode.js';
@@ -76,7 +79,7 @@ export function applySavedPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
     if (saved && typeof saved === 'object') {
-      for (const key of ['onboardingSeen', 'mobileSingleColumn', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'gallerySeamlessBrowse', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
+      for (const key of ['onboardingSeen', 'quickLinkSmartSort', 'searchHistory', 'readerRTL', 'hidePrivateTitles', 'hidePrivateRecent', 'hidePrivateInbox', 'mobileSingleColumn', 'searchAutoLoad', 'translateTags', 'tagDetails', 'tagSuggestions', 'relativeTime', 'autoUpdate', 'gallerySeamlessBrowse', 'immersivePreload', 'immersiveSaveProgress', 'immersiveImageSnap', 'useEx', 'privacyMode', 'useLowFidelityPreview']) {
         if (typeof saved[key] === 'boolean') preferences[key] = saved[key];
       }
       if (searchPageSizes.includes(saved.searchPageSize)) preferences.searchPageSize = saved.searchPageSize;
@@ -117,7 +120,7 @@ export async function resetGlobalState() {
   clearImmersiveCache();
   await nextTick();
   try {
-    for (const key of [preferencesKey, quickLinksStorageKey, 'gallery-lens.search-updates', 'gallery-lens.gallery-page-size', 'gallery-lens.gallery-columns', 'gallery-lens.comments-collapsed', searchDisplayKey]) localStorage.removeItem(key);
+    for (const key of [preferencesKey, quickLinksStorageKey, updatesKey, historyKey, 'gallery-lens.search-updates', 'gallery-lens.gallery-page-size', 'gallery-lens.gallery-columns', 'gallery-lens.comments-collapsed', searchDisplayKey]) localStorage.removeItem(key);
   } catch { /* The current page still uses the default settings. */ }
   preferencesReady = true;
 }

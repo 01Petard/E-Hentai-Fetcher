@@ -1,10 +1,20 @@
 <!--
   [INPUT]: 接收主页地址、订阅状态和配置入口事件。
-  [OUTPUT]: 按固定顺序提供全站导航。
+  [OUTPUT]: 提供全站导航与隐私模式键盘快捷键。
   [POS]: 首页、详情、订阅和调试页共用的页眉。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {onMounted,onUnmounted} from 'vue';
+import {preferences} from '../lib/appState.js';
+function privacyShortcut(event) {
+  if (event.altKey && event.code === 'KeyP' && !event.repeat && !event.isComposing && !event.target.closest('input,textarea,select,[contenteditable]')) {
+    event.preventDefault();
+    preferences.privacyMode = !preferences.privacyMode;
+  }
+}
+onMounted(() => window.addEventListener('keydown',privacyShortcut));
+onUnmounted(() => window.removeEventListener('keydown',privacyShortcut));
 import InboxNavLink from './InboxNavLink.vue';
 import UiIcon from './UiIcon.vue';
 

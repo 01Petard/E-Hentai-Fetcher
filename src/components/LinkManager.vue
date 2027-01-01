@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 快捷导航与画廊跟踪的编辑草稿、归属配置弹窗与分组显隐状态。
-  [OUTPUT]: 两组可拖拽排序的链接编辑表单，以及新增、删除、保存与分组跳转操作。
+  [INPUT]: 快捷导航与我的收藏的编辑草稿、归属配置弹窗与分组显隐状态。
+  [OUTPUT]: 快捷导航智能排序偏好、两组手动排序表单，以及新增、删除、保存与分组跳转操作。
   [POS]: 仅用于 SettingsDialog 的「导航与链接」分类。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -106,6 +106,12 @@ defineExpose({stopItemDrag, dragItem});
           <button class="settings-action-button is-primary" type="submit">保存设置</button>
         </div>
       </div>
+      <template v-if="group.key === 'quick-links'">
+        <div class="feature-switch-setting">
+          <label><input v-model="preferences.quickLinkSmartSort" type="checkbox" /> 按更新频率智能调整排序</label>
+        </div>
+        <p class="quick-link-manager-note">开启后，首页每小时检查一次搜索链接的首屏，近期发布越多越靠前。首次检查建立基准，之后显示新增数，打开后清零。关闭后恢复下方手动顺序。</p>
+      </template>
       <p v-if="group.dirty" class="draft-note">有未保存的更改</p>
       <p v-if="group.error" class="form-error" role="alert">{{ group.error }}</p>
       <p v-else-if="group.message" class="settings-message" role="status">{{ group.message }}</p>

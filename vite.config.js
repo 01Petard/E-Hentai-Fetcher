@@ -1,6 +1,6 @@
 // [INPUT]: 接收 Vite 的开发、预览与构建请求。
 // [OUTPUT]: 构建统一 Vue 入口，并转发代理请求。
-// [POS]: 本地服务的页面和 API 配置。
+// [POS]: 本地服务的页面和 API 配置，开发与预览服务监听局域网接口。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import { defineConfig } from 'vite';
@@ -25,6 +25,6 @@ function localApi() {
 
 export default defineConfig({
   plugins: [vue(), localApi()],
-  server: { host: '127.0.0.1', port: 8765, strictPort: true },
-  preview: { host: '127.0.0.1', port: 8765, strictPort: true },
+  server: { host: '0.0.0.0', port: 8765, strictPort: true },
+  preview: { host: '0.0.0.0', port: 8765, strictPort: true },
 });

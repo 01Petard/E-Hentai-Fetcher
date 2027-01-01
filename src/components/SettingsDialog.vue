@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 全站共享状态、浏览器存储、源站配置接口与标签数据库。
-  [OUTPUT]: 提供系统配置浮层、连接验证、Cookie 管理、个人配置迁移、导航与链接管理、标签数据库维护及上手教程入口；向宿主页面派发标签数据与搜索重置事件。
+  [OUTPUT]: 提供系统配置浮层、分站连接验证、历史与隐私偏好、Cookie 管理、个人配置迁移、导航与链接管理、标签数据库维护及上手教程入口；向宿主页面派发标签数据与搜索重置事件。
   [POS]: 全局通用配置组件，可由首页或 settingsOverlay 独立挂载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,6 +20,7 @@ import {clearImmersiveProgress} from '../lib/immersiveProgress.js';
 import {favoritesKey, readGalleryLibrary, recentReadingKey, saveGalleryFavorites} from '../lib/galleryLibrary.js';
 import {loadingStyleOptions} from '../lib/loadingStyle.js';
 import {sourceOrigin} from '../lib/sourceSite.js';
+import {historyKey} from '../lib/searchHistory.js';
 import {siteModeLabels, siteModes} from '../lib/fusionSearch.js';
 import {inboxKey, subscriptionLimit, subscriptionsHref} from '../lib/subscriptionInbox.js';
 import {ambientStrengthRange, themeOptions} from '../lib/theme.js';
@@ -53,7 +54,7 @@ const configurationError = ref('');
 const configurationMessage = ref('');
 const configurationPreview = shallowRef(null);
 const migrationFormat = 'gallery-lens.personal-configuration';
-const migrationCategories = {favorites: '画廊跟踪', subscriptions: '订阅规则'};
+const migrationCategories = {favorites: '我的收藏', subscriptions: '订阅规则'};
 const settingsCategory = ref('connection');
 const settingsQuery = ref('');
 const settingsPanels = ref(null);
@@ -62,7 +63,7 @@ const settingsSections = [
   { key: 'appearance', label: '外观与主题', scope: '所有页面', icon: 'image', description: '明暗外观、氛围强度、配色皮肤与加载动画，以及图片隐私模糊。' },
   { key: 'search', label: '搜索与结果', scope: '搜索页', icon: 'search', description: '结果网格、分页方式，以及标签汉化、标签详情与搜索联想。' },
   { key: 'reading', label: '阅读与预载入', scope: '画廊与阅读窗', icon: 'book', description: '目录无缝浏览、悬浮预览来源、阅读进度保护与图片预载入。' },
-  { key: 'links', label: '导航与链接', scope: '首页', icon: 'list', description: '管理首页的快捷导航和画廊跟踪。每组单独保存。' },
+  { key: 'links', label: '导航与链接', scope: '首页', icon: 'list', description: '管理首页的快捷导航和我的收藏。每组单独保存。' },
   { key: 'notify', label: '订阅通知', scope: '订阅', icon: 'bell', description: '配置 ntfy 推送主题与访问令牌；订阅规则在订阅中心管理。' },
   { key: 'data', label: '数据与备份', scope: '本机配置', icon: 'reset', description: '导出或导入个人配置、更新标签数据库，或恢复默认设置。' },
 ];
@@ -83,6 +84,7 @@ const settingsSearchIndex = [
   { label: '手机使用单列大图', section: 'search', anchor: 'columns', keywords: '手机 单列 双列 大图' },
   { label: '每次搜索数量', section: 'search', anchor: 'paging', keywords: '分页 每页 数量 页大小 条数' },
   { label: '自动加载下一页', section: 'search', anchor: 'paging', keywords: '滚动 加载更多 自动 追加 分页' },
+  { label: '本地搜索历史', section: 'search', anchor: 'history', keywords: '记录 清空 搜索历史' },
   { label: '标签汉化', section: 'search', anchor: 'tags', keywords: '标签 中文 翻译 汉化' },
   { label: '标签详情', section: 'search', anchor: 'tags', keywords: '标签 介绍 说明 悬浮 释义' },
   { label: '搜索联想', section: 'search', anchor: 'tags', keywords: '联想 补全 建议 输入 提示' },
@@ -93,8 +95,8 @@ const settingsSearchIndex = [
   { label: '图片吸附', section: 'reading', anchor: 'reader', keywords: '吸附 双页 缝隙 间距 贴合' },
   { label: '图片预载入', section: 'reading', anchor: 'reader', keywords: '预载 预加载 缓存 提前 张数' },
   { label: '清理图片缓存', section: 'reading', anchor: 'reader', keywords: '缓存 清理 释放 内存' },
-  { label: '快捷导航', section: 'links', anchor: 'quick-links', keywords: '快捷 导航 链接 常用 搜索链接 编辑' },
-  { label: '画廊跟踪', section: 'links', anchor: 'favorites', keywords: '画廊跟踪 跟踪 收藏 书签 画廊 保存 管理' },
+  { label: '快捷导航', section: 'links', anchor: 'quick-links', keywords: '快捷 快速 导航 链接 常用 搜索链接 编辑 智能 排序 更新频率' },
+  { label: '我的收藏', section: 'links', anchor: 'favorites', keywords: '我的收藏 跟踪 收藏 书签 画廊 保存 管理' },
   { label: 'ntfy 通知', section: 'notify', anchor: 'ntfy', keywords: '通知 推送 摘要 ntfy 订阅 提醒 令牌' },
   { label: '个人配置迁移', section: 'data', anchor: 'migration', keywords: '导出 导入 备份 迁移 恢复 配置文件 json' },
   { label: '标签数据库', section: 'data', anchor: 'tagdb', keywords: '标签 数据库 更新 译名 版本 检查' },
@@ -196,6 +198,7 @@ watch(preferences, value => {
 /** 打开系统配置。首页编辑入口可指定导航与链接中的分组。 */
 async function show(target = 'connection', linkGroup = '') {
   const known = settingsSections.some(section => section.key === target);
+  sectionReminder.value = false;
   settingsCategory.value = known ? target : 'connection';
   settingsQuery.value = '';
   configError.value = '';
@@ -222,7 +225,19 @@ async function show(target = 'connection', linkGroup = '') {
   }
 }
 
+function closeWithDrafts() {
+  if (settingsDialog.value.querySelector('.draft-note') && !window.confirm('还有未保存的修改。关闭配置将放弃这些修改，确定关闭吗？')) return;
+  cookieDraft.value = '';
+  settingsDialog.value.close();
+}
+function clearHistory() {
+  try { localStorage.removeItem(historyKey); historyNotice.value = '搜索历史已清空'; }
+  catch { historyNotice.value = '清空失败，请检查本机存储权限'; }
+}
+const historyNotice = ref('');
+const sectionReminder = ref(false);
 function selectSettingsSection(key) {
+  sectionReminder.value = Boolean(settingsDialog.value?.querySelector('.draft-note'));
   linkManager.value?.stopItemDrag();
   settingsCategory.value = key;
   settingsQuery.value = '';
@@ -258,7 +273,9 @@ async function openSettingsSection(sectionName) {
   }
 }
 
+const draftVersion = ref(0);
 function onSettingsClose() {
+  draftVersion.value++;
   if (!configurationBusy.value) configurationPreview.value = null;
   linkManager.value?.stopItemDrag();
   void nextTick(() => window.dispatchEvent(new Event('gallery-lens:settings-changed')));
@@ -296,10 +313,10 @@ const linkSettings = computed(() => [
     useSitePrefix: true, save: saveQuickLinks,
   },
   {
-    key: 'favorites', formId: 'favorite-manager', label: '画廊跟踪', addLabel: '添加跟踪',
+    key: 'favorites', formId: 'favorite-manager', label: '我的收藏', addLabel: '添加收藏',
     nameKey: 'title', fieldLabel: '标题', addressExample: 'https://e-hentai.org/g/123456/abcdef/',
-    note: '支持路径或完整画廊地址。列表顺序决定首页的跟踪顺序。',
-    empty: '暂无跟踪项，可以添加画廊链接，或在搜索结果、画廊详情中收藏。',
+    note: '支持路径或完整画廊地址。列表顺序决定首页的收藏顺序。',
+    empty: '暂无收藏项，可以添加画廊链接，或在搜索结果、画廊详情中收藏。',
     dirty: favoriteDrafts.value.length !== favorites.value.length || favoriteDrafts.value.some((item, i) =>
       item.title !== favorites.value[i].title || item.url !== favorites.value[i].url),
     items: favoriteDrafts.value, error: favoriteError.value, message: favoriteMessage.value,
@@ -312,7 +329,7 @@ function closeSettingsOnBackdrop(event) {
   const rect = settingsDialog.value.getBoundingClientRect();
   // Pointer capture can target the dialog after dragging; only close outside its bounds.
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
-    settingsDialog.value.close();
+    closeWithDrafts();
   }
 }
 
@@ -322,7 +339,7 @@ function saveFavorites() {
   try {
     favorites.value = saveGalleryFavorites(localStorage, favoriteDrafts.value);
     favoriteDrafts.value = favorites.value.map(item => ({ ...item, dragId: ++favoriteDraftId }));
-    favoriteMessage.value = favorites.value.length ? `已保存 ${favorites.value.length} 个跟踪项` : '跟踪已清空';
+    favoriteMessage.value = favorites.value.length ? `已保存 ${favorites.value.length} 个收藏项` : '收藏已清空';
   } catch (failure) {
     favoriteError.value = failure.message;
   }
@@ -447,7 +464,11 @@ async function confirmConfigurationImport() {
   } finally { configurationBusy.value = false; }
 }
 
+const checks = ref([]);
+const checkedAt = ref('');
+watch(() => preferences.siteMode, resetConnectionCheck);
 function resetConnectionCheck() {
+  checks.value = [];
   connectionController?.abort();
   connectionController = null;
   connectionCheck.value = null;
@@ -462,12 +483,17 @@ async function testConnection() {
   connectionCheck.value = {status: 'pending', message: `正在验证 ${site} 的搜索连接…`};
   try {
     const targets = fusion ? [siteHomeUrl.value, `${sourceOrigin(true)}/`] : [siteHomeUrl.value];
-    for (const target of targets) {
-      await requestSearchPage(target, {
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
-      });
-      if (controller.signal.aborted) return false;
-    }
+    const report = await Promise.allSettled(targets.map(target => requestSearchPage(target, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+    })));
+    if (controller.signal.aborted) return false;
+    checks.value = report.map((row,index) => ({
+      site:new URL(targets[index]).hostname, ok:row.status === 'fulfilled',
+      message:row.status === 'fulfilled' ? (row.value.hasTable ? '连接正常 · Extended' : '连接正常 · 当前无结果') : row.reason.message,
+    }));
+    checkedAt.value = new Date().toLocaleTimeString();
+    const failure = report.find(row => row.status === 'rejected');
+    if (failure) throw failure.reason;
     connectionCheck.value = {status: 'success', message: `${site} 连接成功，可以开始搜索。`};
     return true;
   } catch (failure) {
@@ -623,8 +649,8 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
 </script>
 
 <template>
-    <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @click="closeSettingsOnBackdrop" @pointermove="linkManager?.dragItem($event)" @pointerup="linkManager?.stopItemDrag($event)" @pointercancel="linkManager?.stopItemDrag($event)" @close="onSettingsClose">
-      <div class="dialog-content"><div class="dialog-heading"><h2 id="settings-title">系统配置 <small class="settings-version">v{{ appVersion }}</small></h2><button type="button" class="close-button" aria-label="关闭配置" @click="settingsDialog.close()"><UiIcon name="x" :size="20" /></button></div>
+    <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @cancel.prevent="closeWithDrafts" @click="closeSettingsOnBackdrop" @pointermove="linkManager?.dragItem($event)" @pointerup="linkManager?.stopItemDrag($event)" @pointercancel="linkManager?.stopItemDrag($event)" @close="onSettingsClose">
+      <div class="dialog-content"><div class="dialog-heading"><h2 id="settings-title">系统配置 <small class="settings-version">v{{ appVersion }}</small></h2><button type="button" class="close-button" aria-label="关闭配置" @click="closeWithDrafts"><UiIcon name="x" :size="20" /></button></div>
           <div class="settings-layout">
             <nav class="settings-navigation" aria-label="配置分类">
               <div class="settings-nav-search">
@@ -669,6 +695,10 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                   </div>
                   <div v-if="connectionCheck" class="settings-preference-group">
                     <p :class="connectionCheck.status === 'error' ? 'form-error' : 'settings-message'" :role="connectionCheck.status === 'error' ? 'alert' : 'status'">{{ connectionCheck.message }}</p>
+                    <template v-if="checks.length">
+                      <p v-for="row in checks" :key="row.site" :class="row.ok ? 'settings-message' : 'form-error'">{{ row.site }} · {{ row.message }}</p>
+                      <small>检测于 {{ checkedAt }} · 标签数据库{{ tagUpdate.sha ? '已就绪' : '尚未同步' }}</small>
+                    </template>
                     <a v-if="connectionCheck.format" class="settings-action-button" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站检查 Extended 模式</a>
                     <a v-if="connectionCheck.status === 'success' && !savingCookie && !clearingCookie" class="settings-action-button" :href="sampleSearchHref">试一次搜索</a>
                   </div>
@@ -713,9 +743,19 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
               <label><input v-model="preferences.privacyMode" type="checkbox" /> 隐私模式</label>
               <span class="setting-hint"><button type="button" aria-label="隐私模式说明" aria-describedby="privacy-mode-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="privacy-mode-hint" class="setting-hint-tooltip" role="tooltip">隐私模式下所有图片默认模糊，悬停 500ms 后显示清晰图片，移开后恢复模糊；悬浮预览额外等待 500ms。</span></span>
             </div>
+            <p class="settings-detail-note">按 Alt / Option + P 可快速切换。图片默认模糊。</p>
+            <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.hidePrivateTitles"/> 隐私模式下模糊画廊标题</label></div>
+            <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.hidePrivateRecent"/> 隐私模式下隐藏继续阅读</label></div>
+            <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.hidePrivateInbox"/> 隐私模式下隐藏订阅封面</label></div>
 </div>
               </section>
               <section v-show="settingsCategory === 'search'" class="settings-category" aria-label="搜索与结果设置">
+                <div class="settings-preference-group" data-setting="history">
+                  <h4>本地搜索历史</h4>
+                  <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.searchHistory"/> 保存最近 30 条搜索</label>
+                    <button type="button" class="settings-action-button" @click="clearHistory">清空历史</button></div>
+                  <p class="settings-detail-note">仅保存在本浏览器。隐私模式下暂停记录和展示。{{ historyNotice }}</p>
+                </div>
                 <div class="settings-preference-group" data-setting="columns">
                   <h4>网格排版</h4>
                   <div class="loading-style-setting">
@@ -777,6 +817,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                 </div>
                 <div class="settings-preference-group" data-setting="reader">
                   <h4>阅读与预载入</h4>
+                  <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.readerRTL"/> 从右向左阅读</label></div>
                   <div class="immersive-cache-settings">
                     <div class="feature-switch-setting">
                       <label><input v-model="preferences.immersiveSaveProgress" type="checkbox"/> 保存浏览进度</label>
@@ -814,7 +855,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
               <section v-show="settingsCategory === 'data'" class="settings-category" aria-label="数据与备份设置">
                 <div class="settings-preference-group" data-setting="migration">
                   <h4>个人配置迁移</h4>
-                  <p class="settings-detail-note">备份使用偏好、快捷导航、画廊跟踪和订阅规则。阅读进度、最近阅读、订阅更新和教程状态留在本机。</p>
+                  <p class="settings-detail-note">备份使用偏好、快捷导航、我的收藏和订阅规则。阅读进度、最近阅读、订阅更新和教程状态留在本机。</p>
                   <div class="configuration-actions">
                     <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出</button>
                     <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入' }}</button>
@@ -849,7 +890,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                 <div class="settings-preference-group settings-danger-zone" data-setting="reset"><h4>恢复默认配置</h4>        <div class="settings-reset"><button class="settings-action-button" type="button" :disabled="resettingSettings || clearingCookie || savingCookie || configurationBusy" @click="requestSettingsReset">{{ resettingSettings ? '恢复中…' : '恢复默认配置' }}</button><span>同时清除浏览器 Cookie、快捷链接及已保存的画廊进度</span></div><p v-if="resetMessage" class="settings-message" role="status">{{ resetMessage }}</p></div>
               </section>
               <section v-show="settingsCategory === 'notify'" class="settings-category" aria-label="订阅通知设置">
-                <div data-setting="ntfy"><NtfySettings /></div>
+                <div data-setting="ntfy"><NtfySettings :key="draftVersion" /></div>
                 <div class="settings-preference-group">
                   <h4>订阅规则</h4>
                   <p class="settings-detail-note">订阅的画廊地址、检查频率与新增记录都在订阅中心管理，这里只负责推送方式。</p>
@@ -859,7 +900,8 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
               <LinkManager ref="linkManager" :active="settingsCategory === 'links'" :groups="linkSettings" :dialog="settingsDialog" @jump="revealSetting($event, true)" />
             </div>
           </div>
-          <div class="settings-save-note"><UiIcon name="check" :size="15" /><span>偏好设置自动保存；Cookie、快捷导航、画廊跟踪与通知设置需单独保存。</span></div>
+          <div v-if="sectionReminder" class="settings-detail-note" role="status">切换分组会保留草稿，请在关闭前保存修改。</div>
+          <div class="settings-save-note"><UiIcon name="check" :size="15" /><span>偏好设置自动保存；Cookie、快捷导航、我的收藏与通知设置需单独保存。</span></div>
 
       </div>
     </dialog>

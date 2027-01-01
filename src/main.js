@@ -1,10 +1,10 @@
 // [INPUT]: 读取地址、配置与隐私偏好。
-// [OUTPUT]: 挂载首页、详情、调试或订阅，并初始化主题、液态背景和触屏隐私交互。
+// [OUTPUT]: 挂载首页、详情、调试或订阅，并初始化主题、液态背景、标题与订阅封面隐私样式和触屏交互。
 // [POS]: Gallery Lens 浏览器入口。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 import {initializeTheme} from './lib/theme.js';
-import {applySavedDisplay, applySavedPreferences, initializeAppState} from './lib/appState.js';
+import {preferences, applySavedDisplay, applySavedPreferences, initializeAppState} from './lib/appState.js';
 import {createApp, defineAsyncComponent, watchEffect} from 'vue';
 import {enableTouchPrivacy, privacyMode} from './lib/privacyMode.js';
 import App from './App.vue';
@@ -19,7 +19,11 @@ import './styles/index.css';
 
 try { initializeConfiguration(localStorage); } catch { /* Browsing remains available when local storage is unavailable. */ }
 
-watchEffect(() => document.documentElement.classList.toggle('privacy-mode', privacyMode.value));
+watchEffect(() => {
+  document.documentElement.classList.toggle('privacy-mode', privacyMode.value);
+  document.documentElement.classList.toggle('private-titles', preferences.hidePrivateTitles);
+  document.documentElement.classList.toggle('private-inbox', preferences.hidePrivateInbox);
+});
 enableTouchPrivacy(document);
 
 initializeTheme();

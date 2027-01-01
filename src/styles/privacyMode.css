@@ -1,5 +1,5 @@
 /* [INPUT]: 使用隐私模式与图片的临时显示状态。
- * [OUTPUT]: 在桌面和触屏上应用模糊及临时显示样式。
+ * [OUTPUT]: 控制图片与标题模糊、临时显示和订阅封面隐藏。
  * [POS]: 首页、详情、目录和阅读器共享的隐私样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 .privacy-mode img, .privacy-mode .detail-sprite { filter: blur(16px); }
@@ -26,3 +26,6 @@
         animation: privacy-reveal 0s 500ms forwards;
     }
 }
+
+.privacy-mode.private-titles :is(.item-title, .detail-overview-heading h1, .detail-subtitle, .favorite-title, .gallery-download-gallery) { filter:blur(7px); }
+.privacy-mode.private-inbox .inbox-entry-cover img { visibility:hidden; }

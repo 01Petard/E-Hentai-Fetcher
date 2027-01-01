@@ -8,7 +8,7 @@
 - `style.css` 提供首页、设置和共享控件的基础布局；首页组件样式按 `SearchBox`、`QuickNavigation`、`GalleryTracking`、`SearchResults` 的边界在 `system.css` 与 `refinements.css` 中分层组织，组件私有规则置于对应 Vue 文件的 scoped 样式中；搜索骨架与真实结果共用布局容器，只用占位色块替换叶子内容。
 - `loadingIndicator.css` 定义加载指示器及其动画。
 - `details.css` 布局画廊目录、详情与阅读器；详情骨架沿用真实容器与槽位，尺寸与加载后内容对齐。
-- `privacyMode.css` 控制图片模糊和临时显示。
+- `privacyMode.css` 控制图片模糊、临时显示、标题模糊与订阅封面隐藏。
 - `system.css` 将主题变量应用到各页面和浮层。
 - `refinements.css` 调整搜索、阅读、订阅和配置的交互状态及窄屏布局。
 - `motion.css` 定义页面入场、控件反馈和减弱动效规则。

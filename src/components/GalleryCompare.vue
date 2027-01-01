@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收两条画廊地址，读取源站详情与标签。
-  [OUTPUT]: 在对话框中比较画师、作品、角色和其他标签。
+  [OUTPUT]: 在对话框中比较元数据、画师、作品、角色和其他标签。
   [POS]: 搜索结果的画廊对比视图。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,6 +13,7 @@ const emit = defineEmits(['close']);
 const dialog = ref(null);
 onMounted(() => dialog.value.showModal());
 const details = ref([]);
+const differences = ref(false);
 const loading = ref(false);
 const error = ref('');
 let version = 0;
@@ -45,6 +46,12 @@ function isShared(tag, group, index) {
   return values(details.value[1 - index], group).some(other => other.key === tag.key);
 }
 
+function attributes(item) {
+  return [item.totalImages, item.rating, ...['Posted','File Size'].map(name => item.metadata.find(row => row.label === name)?.value)];
+}
+function shown(detail, group, index) {
+  return values(detail, group).filter(tag => !differences.value || !isShared(tag,group,index));
+}
 </script>
 
 <template>
@@ -53,9 +60,13 @@ function isShared(tag, group, index) {
     <p v-if="loading" role="status">正在加载画廊详情…</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <div v-else-if="details.length === 2" class="compare-table" role="table" aria-label="画廊标签对比">
+      <label><input type="checkbox" v-model="differences"/> 仅看差异</label>
       <div role="row"><strong role="columnheader">画廊</strong><strong v-for="(detail, index) in details" :key="index" role="columnheader">{{ detail.title }}</strong></div>
+      <template v-for="(name,i) in ['页数','评分','发布时间','文件大小']" :key="name">
+        <div v-if="!differences || attributes(details[0])[i] !== attributes(details[1])[i]" role="row"><strong>{{ name }}</strong><span v-for="(detail,j) in details" :key="j">{{ attributes(detail)[i] || '—' }}</span></div>
+      </template>
       <div v-for="[key, label] in [['artist', '画师'], ['parody', '作品'], ['character', '角色'], ['其他标签', '其他标签']]" :key="key" role="row">
-        <strong role="rowheader">{{ label }}</strong><span v-for="(detail, index) in details" :key="index" role="cell"><template v-if="values(detail, key).length"><span v-for="(tag, tagIndex) in values(detail, key)" :key="tag.key"><mark v-if="isShared(tag, key, index)">{{ tag.name }}</mark><template v-else>{{ tag.name }}</template>{{ tagIndex < values(detail, key).length - 1 ? '、' : '' }}</span></template><template v-else>无</template></span>
+        <strong role="rowheader">{{ label }}</strong><span v-for="(detail, index) in details" :key="index" role="cell"><template v-if="shown(detail, key, index).length"><span v-for="(tag, tagIndex) in shown(detail, key, index)" :key="tag.key"><mark v-if="!isShared(tag, key, index)">{{ tag.name }}</mark><template v-else>{{ tag.name }}</template>{{ tagIndex < shown(detail, key, index).length - 1 ? '、' : '' }}</span></template><template v-else>无</template></span>
       </div>
     </div>
   </dialog>

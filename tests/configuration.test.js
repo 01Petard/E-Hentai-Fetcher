@@ -18,6 +18,9 @@ test('new installation creates complete defaults and fills older preferences wit
   const store = storage();
   initializeConfiguration(store);
   assert.deepEqual(snapshot(store).preferences, defaultPreferences);
+  const legacy = snapshot(store);
+  delete legacy.preferences.quickLinkSmartSort;
+  assert.equal(normalizeConfiguration(legacy).preferences.quickLinkSmartSort, false);
   assert.deepEqual(snapshot(store).gallery, {pageSize: 20, columns: 10, commentsCollapsed: false});
   store.setItem(preferencesKey, JSON.stringify({useEx: true, translateTags: false}));
   store.setItem('gallery-lens.gallery-page-size', '80');
@@ -31,12 +34,13 @@ test('new installation creates complete defaults and fills older preferences wit
 test('complete configuration round trips across computers, excluding credentials, caches and progress', () => {
   const source = storage();
   initializeConfiguration(source);
-  source.setItem(preferencesKey, JSON.stringify({...defaultPreferences, theme: 'dark', searchPageSize: 100, searchAutoLoad: false, immersiveImageSnap: true, immersiveSaveProgress: true, useLowFidelityPreview: true, cookie: 'excluded'}));
+  source.setItem(preferencesKey, JSON.stringify({...defaultPreferences, theme: 'dark', quickLinkSmartSort: true, searchPageSize: 100, searchAutoLoad: false, immersiveImageSnap: true, immersiveSaveProgress: true, useLowFidelityPreview: true, cookie: 'excluded'}));
   source.setItem('gallery-lens.gallery-page-size', '60');
   source.setItem('gallery-lens.gallery-columns', '4');
   source.setItem('gallery-lens.comments-collapsed', '1');
   source.setItem('gallery-lens.quick-links', JSON.stringify([{label: 'Second', url: 'https://exhentai.org/?f_search=test', sortOrder: 2}, {label: 'First', url: '/uploader/test', sortOrder: 1}]));
   const exported = snapshot(source);
+  assert.equal(exported.preferences.quickLinkSmartSort, true);
   assert.equal(exported.preferences.searchPageSize, 100);
   assert.equal(exported.preferences.searchAutoLoad, false);
   assert.equal(JSON.stringify(exported).includes('cookie'), false);

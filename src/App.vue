@@ -1,14 +1,15 @@
 <!--
-  [INPUT]: 使用全站共享状态与页眉。依赖搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 编排首页查询与结果状态，组合搜索框、快速导航、画廊跟踪和搜索结果组件，并引用全局系统配置浮层。
+  [INPUT]: 使用全站共享状态与页眉。依赖搜索历史、续读卡片、快捷导航更新统计、搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
+  [OUTPUT]: 编排首页查询与结果状态，组合搜索框、快速导航、我的收藏和搜索结果组件，并引用全局系统配置浮层。
   [POS]: 首页查询编排层；系统配置由独立全局组件提供。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch} from 'vue';
 import {normalizeCategoryMask} from './lib/categoryFilter.js';
-import {buildSearchUrl} from './lib/search.js';
+import ReadingShelf from './components/ReadingShelf.vue';
 import SearchBox from './components/SearchBox.vue';
+import {useQuickLinkUpdates, updatesKey} from './lib/quickLinkUpdates.js';
 import QuickNavigation from './components/QuickNavigation.vue';
 import GalleryTracking from './components/GalleryTracking.vue';
 import SearchResults from './components/SearchResults.vue';
@@ -21,17 +22,16 @@ import {parseSearchHandoff} from './lib/searchHandoff.js';
 import {requestSearchPage} from './lib/searchConnection.js';
 import {browserSearchResultsLoader, firstSearchPage, loadSearchPage} from './lib/searchResults.js';
 import {readSearchReturn, saveSearchReturn} from './lib/searchReturn.js';
-import {localGalleryUrl} from './lib/parseDetails.js';
 import {galleryCacheScopeKey} from './lib/galleryDetails.js';
 import {plainText} from './lib/plainText.js';
 import {addSubscriptions, inboxKey, readSubscriptionInbox, subscriptionUrl, updateSubscriptionInbox} from './lib/subscriptionInbox.js';
 import {displayImageUrl, sourceHosts, sourceUrl} from './lib/sourceSite.js';
-import {createFusionCursor, firstSearchTarget, fusionBaseUrl, isFusionCursor, loadFusionPage, normalizeSiteMode, siteLabels, siteModeLabels} from './lib/fusionSearch.js';
+import {createFusionCursor, firstSearchTarget, fusionBaseUrl, isFusionCursor, loadFusionPage, normalizeSiteMode, siteLabels} from './lib/fusionSearch.js';
 import {favoritesKey, libraryGalleryUrl, recentReadingKey, toggleGalleryFavorite} from './lib/galleryLibrary.js';
 import {defaultPreferences, defaultSearchDisplay, searchPageSizes} from './lib/configuration.js';
 import {
   cookieConfigured, favorites, filters, loadConfig, onboardingOpen, persistQuickLinks,
-  preferences, quickLinks, quickLinksLoaded, recentReading, refreshLibrary, siteHomeUrl,
+  preferences, quickLinks, quickLinksLoaded, refreshLibrary, siteHomeUrl,
   view, visibleFavorites, visibleRecentReading,
 } from './lib/appState.js';
 
@@ -58,7 +58,6 @@ const tagDetails = shallowRef({});
 const tagSearchIndex = shallowRef([]);
 let disposed = false;
 let searchVersion = 0;
-let configVersion = 0;
 const postedFormatter = new Intl.DateTimeFormat('en-US', {
   year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -83,8 +82,9 @@ const currentSubscription = computed(() => {
   return url && url !== new URL('/', url).href ? url : '';
 });
 
-async function subscribeCurrentSearch() {
-  const url = currentSubscription.value;
+async function subscribeCurrentSearch(item) {
+  const url = item ? subscriptionUrl(item.url) : currentSubscription.value;
+  if (item && !url) { searchMessages.value.show('subscribe','仅支持搜索、标签和上传者链接','error'); return; }
   if (!url || subscribing.value) return;
   subscribing.value = true;
   try {
@@ -103,14 +103,14 @@ async function subscribeCurrentSearch() {
 const currentSavedSearch = computed(() => {
   if (!requestUrl.value || !result.value || loading.value) return null;
   const target = new URL(firstSearchPage(fusionBaseUrl(requestUrl.value)));
-  if (!target.searchParams.has('f_search') && !target.pathname.startsWith('/uploader/')) return null;
+  if (!target.searchParams.has('f_search') && !target.searchParams.has('f_cats') && !/^\/(tag|uploader)\//.test(target.pathname)) return null;
   return {url: target.pathname + target.search, label: target.searchParams.get('f_search')?.trim() || activeQuickLink.value || '常用搜索'};
 });
 const isSearchSaved = computed(() => quickLinks.value.some(item => item.url === currentSavedSearch.value?.url));
 
-async function saveCurrentSearch() {
-  const search = currentSavedSearch.value;
-  if (!search || isSearchSaved.value || savingSearch.value) return;
+async function saveCurrentSearch(item) {
+  const search = item ? {url: new URL(item.url).pathname + new URL(item.url).search, label: parseSearchHandoff(item.url).searchText || '分类搜索'} : currentSavedSearch.value;
+  if (!search || savingSearch.value) return;
   savingSearch.value = true;
   try {
     if (!(await quickLinksLoaded)) throw new Error('快捷导航加载失败，请刷新后重试');
@@ -146,11 +146,25 @@ const resultsSiteMode = computed(() => searchHandoff.value ? (searchHandoff.valu
 const compactSearch = computed(() => !!requestUrl.value && requestUrl.value !== siteHomeUrl.value);
 const expandedShelf = ref('');
 const headerHidden = ref(false);
+const dirty = ref(false);
+const mini = ref(false);
+let restoringMode = false;
+function restoreQuery(item) {
+  clearSearchHandoff();
+  const query = parseSearchHandoff(item.url);
+  searchText.value = query.searchText;
+  categoryMask.value = query.categoryMask;
+  Object.assign(filters, query.filters);
+  restoringMode = preferences.siteMode !== item.mode;
+  preferences.siteMode = item.mode;
+  submitSearch(item.url);
+}
 let lastScrollTop = 0;
 function onSearchScroll() {
   const top = Math.max(0, window.scrollY);
   if (Math.abs(top - lastScrollTop) > 8 || top === 0) {
     headerHidden.value = top > 100 && top > lastScrollTop;
+    mini.value = top > 380 && !headerHidden.value;
     lastScrollTop = top;
   }
   maybeAppendPage();
@@ -230,6 +244,7 @@ function leaveSearchResult(event, item, offset) {
 }
 
 function onLibraryStorage(event) {
+  if ([null, updatesKey, galleryCacheScopeKey].includes(event.key)) restoreUpdates();
   if (event.key === inboxKey || event.key === null) refreshSubscriptions();
   if ([null, favoritesKey, recentReadingKey].includes(event.key)) refreshLibrary();
 }
@@ -237,7 +252,7 @@ function onLibraryStorage(event) {
 function toggleFavorite(item) {
   libraryError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, item); }
-  catch { libraryError.value = '无法保存跟踪项，请检查浏览器存储'; }
+  catch { libraryError.value = '无法保存收藏项，请检查浏览器存储'; }
 }
 
 watch([searchText, categoryMask, filters, view, requestUrl, activeQuickLink, pageIndex, pageDirection, searchHandoff], saveSearchSession,
@@ -265,8 +280,11 @@ function configureFromTour() {
 }
 
 const searchLoader = browserSearchResultsLoader(requestSearchPage);
+const {ordered: navigationLinks, viewed: markQuickLinkViewed, restore: restoreUpdates} =
+  useQuickLinkUpdates(quickLinks, preferences, cookieConfigured, searchLoader, clock);
 
 function onSearchReset({clearRawResponse = false, reload = false} = {}) {
+  restoreUpdates();
   ++searchVersion;
   loading.value = false;
   appendLoading.value = false;
@@ -346,7 +364,9 @@ async function runSearch(url, targetIndex = null, options = {}) {
       }
     }
     pageIndex.value = !pages.prev ? 0 : targetIndex ?? (!pages.next && total ? Math.ceil(total / size) - 1 : null);
+    const stats = fusion ? sources.map(({url, page}) => ({site: new URL(url).hostname, ids: page.items.map(item => item.url?.match(/\/g\/(\d+)\//)?.[1]).filter(Boolean)})) : null;
     if (previous) {
+      previous.stats = stats;
       previous.pageBreaks ||= {};
       delete previous.pageBreaks[appendStart];
       previous.items.length = appendStart;
@@ -360,7 +380,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
       appended.value = true;
     } else {
       firstPageIndex.value = pageIndex.value;
-      result.value = {items, pages, total, approximate, seen: incoming.seen || []};
+      result.value = {items, pages, total, approximate, stats, seen: incoming.seen || []};
     }
     requestUrl.value = fallbackUrl || target;
     pageDirection.value = direction;
@@ -388,6 +408,9 @@ async function runSearch(url, targetIndex = null, options = {}) {
       return;
     }
     applyBatch(batch);
+    if (preferences.quickLinkSmartSort && !append && !batch.fallback && direction === 'next') {
+      markQuickLinkViewed(fusionBaseUrl(target), siteMode, batch.sources);
+    }
   } catch (failure) {
     if (isCurrent()) {
       if (append) {
@@ -428,6 +451,7 @@ function goHome() {
   filtersOpen.value = false;
   expandedShelf.value = '';
   searchBox.value?.resetFilters();
+  nextTick(() => searchBox.value?.commit());
   categoryMask.value = 0;
   requestUrl.value = '';
   pageIndex.value = 0;
@@ -474,6 +498,8 @@ function isPageReload() {
 }
 
 function submitSearch(url) {
+  nextTick(() => searchBox.value?.commit());
+  window.scrollTo({top:0, behavior:'instant'});
   pendingHandoffText = pendingHandoffMessage = false;
   searchResults.value?.closeTagPopover();
   activeQuickLink.value = '';
@@ -491,6 +517,13 @@ function openQuickLink(item) {
   expandedShelf.value = '';
   filtersOpen.value = false;
   activeQuickLink.value = item.label;
+  const query = parseSearchHandoff(target);
+  if (query) {
+    searchText.value = query.searchText;
+    categoryMask.value = query.categoryMask;
+    Object.assign(filters, query.filters);
+    nextTick(() => searchBox.value?.commit());
+  }
   const url = new URL(target);
   runSearch(target, url.searchParams.has('next') || url.searchParams.has('prev') ? null : 0);
 }
@@ -593,6 +626,7 @@ onMounted(async () => {
     pageDirection.value = 'next';
   }
   watch([() => preferences.siteMode, () => preferences.searchPageSize], async ([mode], [previousMode]) => {
+    if (restoringMode) { restoringMode = false; return; }
     const base = fusionBaseUrl(result.value?.pages.first || firstSearchTarget(requestUrl.value) || siteHomeUrl.value);
     const target = sourceUrl(base, preferences.useEx);
     await configRequest;
@@ -641,6 +675,7 @@ onMounted(async () => {
     pageDirection.value = 'next';
   }
   refreshLibrary();
+  nextTick(() => searchBox.value?.commit());
   void configRequest.then(async () => {
     if (disposed) return;
     if (!searchReturn || !cookieConfigured.value || requestUrl.value !== searchReturn.requestUrl) {
@@ -708,7 +743,7 @@ onUnmounted(() => {
           <h1 id="search-title" class="hero-statement">探索你感兴趣的图库</h1>
           <p class="hero-subtitle">更便捷的 E-Hentai 搜索与浏览体验</p>
         </div>
-        <SearchBox ref="searchBox" v-model:query="searchText" v-model:expanded="filtersOpen" :filters="filters"
+        <SearchBox ref="searchBox" :mini="mini" :mode="resultsSiteMode" @restore="restoreQuery" @save="saveCurrentSearch" @subscribe="subscribeCurrentSearch" @dirty="dirty = $event" v-model:query="searchText" v-model:expanded="filtersOpen" :filters="filters"
                    :category-mask="categoryMask" @update:category-mask="categoryMask = $event"
                    :tag-index="tagSearchIndex" :tag-suggestions="preferences.tagSuggestions"
                    :use-ex="handoff ? handoff.hostname === 'exhentai.org' : preferences.siteMode === 'ex'"
@@ -718,7 +753,7 @@ onUnmounted(() => {
       </section>
 
       <div class="search-shelves" data-onboarding="shortcuts">
-        <QuickNavigation :links="quickLinks" :loading="loading" :active-link="activeQuickLink" :use-ex="preferences.useEx"
+        <QuickNavigation :links="navigationLinks" :loading="loading" :active-link="activeQuickLink" :use-ex="preferences.useEx"
                          :current-subscription="currentSubscription" :subscribed-source="subscribedSource"
                          :current-saved-search="currentSavedSearch" :is-search-saved="isSearchSaved"
                          :saving-search="savingSearch" :subscribing="subscribing" :expanded="expandedShelf === 'links'"
@@ -727,17 +762,10 @@ onUnmounted(() => {
         <GalleryTracking :favorites="favorites" :visible-favorites="visibleFavorites" :expanded="expandedShelf === 'favorites'"
                          @update:expanded="expandedShelf = $event ? 'favorites' : ''" @edit="openSettings('links', 'favorites')" />
       </div>
-      <section v-if="visibleRecentReading.length || libraryError" class="results-section personal-library" aria-label="本机书库">
-        <div v-if="visibleRecentReading.length">
-          <h2>继续阅读</h2>
-          <ul><li v-for="item in visibleRecentReading" :key="item.url">
-            <a :href="`${localGalleryUrl(item.url)}&read=1`">{{ item.title }}</a><small>第 {{ item.page }} / {{ item.total }} 页</small>
-          </li></ul>
-        </div>
-        <p v-if="libraryError" role="alert">{{ libraryError }}</p>
-      </section>
-
-      <SearchResults ref="searchResults" v-model:view="view" :result="result" :loading="loading" :preferences="preferences"
+      <ReadingShelf :items="visibleRecentReading" :error="libraryError" />
+      <SearchResults ref="searchResults" :dirty="dirty" :filters="filters" :category-mask="categoryMask"
+                     @resubmit="searchBox.submit()" @relax="searchBox.relax($event)" @tag="(key, action) => searchBox.tag(key, action)"
+                     @notify="(message, type) => searchMessages.show('tag', message, type)" v-model:view="view" :result="result" :loading="loading" :preferences="preferences"
                      :error="error" :raw-response="rawResponse" :search-error-kind="searchErrorKind"
                      :handoff="Boolean(searchHandoff)" :page-index="pageIndex" :first-page-index="firstPageIndex"
                      :page-direction="pageDirection" :appended="appended" :append-loading="appendLoading"
@@ -756,3 +784,9 @@ onUnmounted(() => {
 
   <SettingsDialog ref="settingsDialog" @tag-data="onTagData" @search-reset="onSearchReset" />
 </template>
+
+<style scoped>
+@media (max-width:760px) {
+  .search-shell .search-hero { padding-bottom:1px; }
+}
+</style>

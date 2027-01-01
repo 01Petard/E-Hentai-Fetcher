@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、阅读主操作、图库与种子下载、原站入口、目录显示设置、目录分页、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、阅读主操作、图库与种子下载、原站入口、目录显示设置、目录定位、阅读返回、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -86,7 +86,45 @@ const readerError = ref('');
 const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
 const originParams = new URLSearchParams(location.search);
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
-const inboxContext = fromInbox ? `&${subscriptionContext(originParams)}` : '';
+const fromSearch = originParams.get('from') === 'search';
+const inboxContext = fromInbox ? `&${subscriptionContext(originParams)}` : fromSearch ? '&from=search' : '';
+const tagsExpanded = ref(Boolean(history.state?.tagsExpanded));
+const pinned = ref(false);
+function syncFloatingRead() {
+  const button = document.querySelector('.detail-title-actions .primary-button');
+  pinned.value = !!button && button.getBoundingClientRect().bottom < 0;
+}
+function saveDetailPosition() {
+  if (kind !== 'gallery' || !data.value) return;
+  const card = [...document.querySelectorAll('.detail-image-card')].find(node => node.getBoundingClientRect().bottom > 0 && node.getBoundingClientRect().top < innerHeight);
+  history.replaceState({...history.state, tagsExpanded:tagsExpanded.value, detailScroll:scrollY,
+    tile:card?.dataset.number, tileOffset:card?.getBoundingClientRect().top, catalogEnd:catalogEnd.value}, '');
+}
+async function restoreDetailPosition() {
+  if (kind !== 'gallery' || !history.state?.detailScroll) return;
+  const saved = history.state;
+  tagsExpanded.value = saved.tagsExpanded;
+  while (seamlessBrowse.value && data.value && catalogEnd.value < saved.catalogEnd) {
+    const before = catalogEnd.value;
+    await appendCatalog();
+    if (catalogEnd.value <= before) break;
+  }
+  await nextTick();
+  const tile = document.querySelector('.detail-image-card[data-number="' + Number(saved.tile) + '"]');
+  window.scrollTo({top:tile ? scrollY + tile.getBoundingClientRect().top - saved.tileOffset : saved.detailScroll, behavior:'instant'});
+}
+async function locateReading() {
+  if (!data.value.images.some(item => item.number === resumePage.value)) {
+    await navigateGallery(Math.floor((resumePage.value - 1) / pageSize.value));
+    await nextTick();
+  }
+  document.querySelector('.resume-tile')?.scrollIntoView({block:'center', behavior:'instant'});
+}
+function returnToList() {
+  if (fromInbox) document.querySelector('.header-actions a[href^="/subscriptions"]')?.click();
+  else if (history.length > 1) history.go(-1 - (history.state?.catalogDepth || 0));
+  else location.assign('/?return=1');
+}
 let inboxEntryOpened = false;
 const galleryDownloadDialog = ref(null);
 const catalogPreview = ref(null);
@@ -282,7 +320,7 @@ function refreshGalleryLibrary() {
 function toggleFavorite() {
   favoriteError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, data.value); }
-  catch { favoriteError.value = '无法保存跟踪项，请检查浏览器存储'; }
+  catch { favoriteError.value = '无法保存收藏项，请检查浏览器存储'; }
 }
 
 function closeReader() {
@@ -487,14 +525,15 @@ function navigate(url) {
   load();
 }
 
-function navigateGallery(index) {
+async function navigateGallery(index) {
   if (!data.value || index < 0 || index >= totalPages.value) return;
   jumpOpen.value = false;
   jumpError.value = '';
-  window.history.pushState(null, '', galleryPageHref(index));
+  saveDetailPosition();
+  window.history.pushState({catalogDepth:(history.state?.catalogDepth || 0)+1}, '', galleryPageHref(index));
   pageIndex.value = index;
   window.scrollTo(0, 0);
-  load();
+  await load();
 }
 
 async function openPageJump() {
@@ -577,7 +616,7 @@ function updateCommentsCollapsed(event) {
 
 function onPopState() {
   immersiveOpen.value = false;
-  load();
+  void load().then(restoreDetailPosition);
 }
 
 function onKeydown(event) {
@@ -646,7 +685,11 @@ onMounted(async () => {
     commentsCollapsed.value = localStorage.getItem('gallery-lens.comments-collapsed') === '1';
   } catch { /* Keep the default page size. */
   }
-  load();
+  if (kind === 'gallery') {
+    window.addEventListener('scroll', syncFloatingRead, {passive:true});
+    window.addEventListener('pagehide', saveDetailPosition);
+  }
+  void load().then(restoreDetailPosition);
   const cached = await readTagCache();
   if (cached?.translations) translations.value = cached.translations;
   else {
@@ -662,6 +705,8 @@ onUnmounted(() => {
   cancelPreload?.();
   cancelPreload = null;
   catalogObserver?.disconnect();
+  window.removeEventListener('scroll', syncFloatingRead);
+  window.removeEventListener('pagehide', saveDetailPosition);
   spriteObserver.disconnect();
   metadataObserver.disconnect();
   window.removeEventListener('popstate', onPopState);
@@ -678,6 +723,7 @@ onUnmounted(() => {
     <dialog ref="similarDialog" class="settings-dialog similar-dialog" aria-labelledby="similar-title">
       <div class="dialog-heading"><h2 id="similar-title">找相似画廊</h2><button type="button" class="close-button" aria-label="关闭相似画廊搜索" @click="similarDialog.close()"><UiIcon name="x" :size="20" /></button></div>
       <form class="similar-form" @submit.prevent="searchSimilarGalleries">
+        <p>默认使用画师标签。勾选标签可缩小范围，排除标签可去掉不想看的结果。</p>
         <div class="similar-presets"><button v-for="preset in similarPresets" :key="preset.label" type="button" class="settings-action-button" @click="selectSimilarPreset(preset)">{{ preset.label }}</button></div>
         <p>选择更多条件通常会减少搜索结果。搜索基于源站标签。</p>
         <fieldset class="similar-options">
@@ -696,6 +742,7 @@ onUnmounted(() => {
       <div v-else-if="error" class="detail-state" role="alert"><h1>无法显示详情</h1>
         <p>{{ error }}</p><div class="message-actions"><a href="/">主页</a><a href="/debug">前往调试页</a></div></div>
       <template v-else-if="kind === 'gallery'">
+        <button v-if="pinned && data?.totalImages && !immersiveOpen" class="floating-read primary-button" type="button" @click="openReader">{{ resumePage > 1 ? '继续阅读 · 第 ' + resumePage + ' 页' : '开始阅读' }}</button>
         <section class="detail-overview" :class="{ 'is-loaded': data }" :aria-busy="!data">
           <span v-if="!data" class="sr-only" role="status">正在加载画廊信息…</span>
           <div class="detail-overview-heading">
@@ -757,7 +804,8 @@ onUnmounted(() => {
                   找相似画廊
                 </button>
               </div>
-              <div class="detail-tag-groups" tabindex="0" aria-label="画廊标签，可滚动查看更多">
+              <button v-if="tagCount > 12 || data.tags.length > 5" class="expand-tags" type="button" :aria-expanded="tagsExpanded" @click="tagsExpanded = !tagsExpanded">{{ tagsExpanded ? '收起标签' : '展开全部标签' }}</button>
+              <div class="detail-tag-groups" :class="{'all-tags':tagsExpanded}" tabindex="0" aria-label="画廊标签，可滚动查看更多">
                 <div v-for="group in data.tags" :key="group.label" class="detail-tag-row"><strong>{{ namespaceLabels[group.label] || group.label }}</strong>
                   <div><span v-for="tag in group.values" :key="tag.key || tag.name" :title="tag.name">{{ translatedTag(tag) }}</span></div>
                 </div>
@@ -784,6 +832,7 @@ onUnmounted(() => {
             <div class="detail-catalog-title">
               <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ catalogRange }}</small><small v-else class="detail-skeleton-range detail-placeholder" aria-hidden="true"></small></h2>
               <template v-if="data">
+                <button v-if="resumePage > 1" type="button" class="settings-action-button" @click="locateReading">定位第 {{ resumePage }} 页</button>
                 <button type="button" class="settings-action-button" popovertarget="catalog-settings"><UiIcon name="settings" :size="15"/>显示设置</button>
                 <div id="catalog-settings" popover class="detail-menu detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
                   <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
@@ -820,12 +869,13 @@ onUnmounted(() => {
           <p v-if="catalogError" class="detail-catalog-error" role="alert">{{ catalogError }} <button type="button" @click="load">重试</button></p>
           <p v-else-if="loading" class="sr-only" role="status">正在加载图片目录…</p>
           <div v-if="gallerySlots.length" class="detail-image-grid" :style="{ '--gallery-columns': columns }">
-            <div v-for="item in gallerySlots" :key="item.number" class="detail-image-card" :class="{'detail-image-placeholder': !item.url}">
+            <div v-for="item in gallerySlots" :key="item.number" class="detail-image-card" :data-number="item.number" :class="{'resume-tile': resumePage > 1 && resumePage === item.number, 'detail-image-placeholder': !item.url}">
               <template v-if="item.url">
               <a class="detail-image-link" :href="localImageUrl(item.url) + inboxContext" @pointerenter="catalogPreview.open(item, $event)" @pointerleave="catalogPreview.close()" @focus="catalogPreview.open(item, $event)" @blur="catalogPreview.close()" @click="catalogPreview.close()">
                 <div v-fit-sprite class="detail-sprite-frame">
                   <div class="detail-sprite" :style="{ width: item.width, height: item.height, backgroundImage: `url('${item.sprite}')`, backgroundPosition: item.position }"></div>
                 </div>
+                <span v-if="resumePage > 1 && resumePage === item.number" class="resume-label">上次读到这里</span>
                 <span class="detail-image-number">{{ item.number }}</span><span class="detail-image-name" :title="item.name">{{ item.name }}</span>
               </a>
               <div class="detail-image-downloads" role="group" :aria-label="`第 ${item.number} 张图片下载`">
@@ -920,13 +970,21 @@ onUnmounted(() => {
     <div v-if="readerOpening" class="immersive-backdrop immersive-opening" role="status" aria-live="polite">
       <LoadingIndicator :variant="loadingStyle" dark/><span>正在打开阅读窗…</span>
     </div>
-    <ImmersiveReader v-if="immersiveOpen && kind === 'gallery' && data" :gallery="data" :fetch-source="fetchSource" @close="closeReader"/>
+    <ImmersiveReader v-if="immersiveOpen && kind === 'gallery' && data" :gallery="data" :fetch-source="fetchSource"  :favorite="isFavorite" :return-label="fromInbox ? '返回订阅中心' : fromSearch ? '返回搜索结果' : ''" @favorite="toggleFavorite" @return="returnToList" @close="closeReader"/>
     <component :is="GalleryDownloadDialog" v-if="GalleryDownloadDialog" ref="galleryDownloadDialog" :fetch-source="fetchSource"/>
   </div>
 </template>
 
 
 <style scoped>
+.expand-tags { padding:8px; background:none; border:0; color:var(--text-secondary); cursor:pointer; font-size:var(--fs-caption); }
+.expand-tags { color:var(--interaction); font-weight:600; }
+.detail-tags-panel .detail-tag-groups.all-tags { max-height:none; height:auto; overflow:visible; }
+.detail-overview-body:has(.all-tags),.detail-tags-panel:has(.all-tags) { max-height:none; height:auto; overflow:visible; }
+.floating-read { position:fixed; right:18px; bottom:18px; z-index:24; border-radius:12px; box-shadow:0 5px 20px #0003; }
+.resume-tile { outline:2px solid var(--interaction); outline-offset:2px; position:relative; }
+.resume-label { position:absolute; top:4px; left:4px; background:var(--interaction); color:var(--paper-0); padding:3px 6px; border-radius:5px; font-size:11px; z-index:1; }
+
 .similar-dialog { width: min(540px, calc(100% - 28px)); }
 .similar-form { display: grid; gap: var(--space-3); padding: var(--space-4); }
 .similar-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); max-height: 35vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-3); margin: 0; padding: var(--space-3); }

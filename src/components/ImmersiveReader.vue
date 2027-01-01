@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收画廊目录、图片请求和本机阅读偏好。
-  [OUTPUT]: 先显示目录缩略图，再更新阅读图片，提供翻页和进度。
+  [OUTPUT]: 先显示目录缩略图，再更新阅读图片，提供方向、双页逐页翻动、缩放、进度预览与读完操作。
   [POS]: 详情页的沉浸阅读窗口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,10 +11,65 @@ import {cachedImmersiveImage, cancelPendingImmersiveImages, clearImmersiveCache,
 import {readImmersiveProgress, saveImmersiveProgress} from '../lib/immersiveProgress.js';
 import {recordRecentReading} from '../lib/galleryLibrary.js';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
+import UiIcon from './UiIcon.vue';
+import {preferences} from '../lib/appState.js';
 import LoadingIndicator from './LoadingIndicator.vue';
 
-const props = defineProps({gallery: {type: Object, required: true}, fetchSource: {type: Function, required: true}});
-const emit = defineEmits(['close']);
+const props = defineProps({favorite: Boolean, returnLabel: String, gallery: {type: Object, required: true}, fetchSource: {type: Function, required: true}});
+const emit = defineEmits(['close', 'return', 'favorite']);
+const rtl = computed(() => preferences.readerRTL);
+const finished = ref(false);
+const hovering = ref(0);
+const preview = ref(null);
+const zoom = ref(1);
+const origin = ref('50% 50%');
+let pinch;
+let previewTimer;
+let upgradeTimer;
+let warmTimer;
+let lastTap = 0;
+function magnify(event) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  origin.value = ((event.clientX - rect.left) / rect.width * 100) + '% ' + ((event.clientY - rect.top) / rect.height * 100) + '%';
+}
+function pinchStart(event) {
+  if (event.touches.length !== 2) return;
+  const [a,b] = event.touches;
+  magnify({currentTarget:event.currentTarget, clientX:(a.clientX+b.clientX)/2, clientY:(a.clientY+b.clientY)/2});
+  pinch = Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY) / zoom.value;
+}
+function pinchMove(event) {
+  if (!pinch || event.touches.length !== 2) return;
+  event.preventDefault();
+  const [a,b] = event.touches;
+  zoom.value = Math.min(4, Math.max(1, Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY) / pinch));
+}
+function previewNumber(number) {
+  if (number === hovering.value) return;
+  hovering.value = number;
+  preview.value = null;
+  clearTimeout(previewTimer);
+  if (!number) return;
+  previewTimer = setTimeout(async () => {
+    try {
+      const image = await catalogImageAt(number);
+      if (hovering.value === number) preview.value = image;
+    } catch { /* 目录不可用时仍显示目标页码。 */ }
+  }, 120);
+}
+function hoverProgress(event) {
+  if (progressDragging || event.pointerType === 'touch') return;
+  const rect = event.target.getBoundingClientRect();
+  previewNumber(Math.round(Math.min(1,Math.max(0,(event.clientX - rect.left)/rect.width)) * (total.value-1)) + 1);
+}
+function preset(event) {
+  if (event.target.value === 'custom') return;
+  const [after,before] = {save:[10,0], balanced:[20,10], fast:[40,10]}[event.target.value];
+  preloadEnabled.value = event.target.value !== 'save';
+  preloadAfterCount.value = after;
+  preloadBeforeCount.value = before;
+  saveReaderSettings();
+}
 const dialog = ref(null);
 const first = ref(1);
 const pages = ref([]);
@@ -129,7 +184,10 @@ async function upgradePage(number, current) {
     const slot = number - first.value;
     if (pages.value[slot]) pages.value[slot] = {...pages.value[slot], displayUrl};
   } catch {
-    // 低保真升级失败时保留缩略图，翻页无需等待。
+    if (current === version && pages.value[number - first.value]) {
+      imagePages.delete(number);
+      pages.value[number - first.value].upgradeFailed = true;
+    }
   }
 }
 
@@ -142,6 +200,10 @@ function storeProgress() {
 }
 
 async function show(number, navigation = '', retryCompanion = false) {
+  finished.value = false;
+  zoom.value = 1;
+  clearTimeout(upgradeTimer);
+  clearTimeout(warmTimer);
   const current = ++version;
   preloadVersion++;
   cancelPendingImmersiveImages();
@@ -170,9 +232,9 @@ async function show(number, navigation = '', retryCompanion = false) {
     else if (navigation === 'jump') backStack.length = 0;
     first.value = target;
     pages.value = prepared;
-    prepared.forEach((page, slot) => {
+    upgradeTimer = setTimeout(() => prepared.forEach((page, slot) => {
       if (!page.displayUrl) void upgradePage(target + slot, current);
-    });
+    }), navigation ? 85 : 0);
     storeProgress();
     changed = true;
   } catch {
@@ -185,7 +247,7 @@ async function show(number, navigation = '', retryCompanion = false) {
       pending.value = false;
       pendingTurn = null;
       if (changed && failedPage.value) queuedTurns = 0;
-      if (changed && !failedPage.value && !queuedTurns) void warmNearby();
+      if (changed && !failedPage.value && !queuedTurns) warmTimer = setTimeout(warmNearby, 280);
       if (changed && !failedPage.value && queuedTurns) {
         const direction = Math.sign(queuedTurns);
         queuedTurns -= direction;
@@ -213,10 +275,15 @@ function onReaderWidthChange(event) {
 }
 
 function tapReader(event) {
+  if (zoom.value > 1) {
+    if (Date.now() - lastTap < 350 || event.detail === 2) zoom.value = 1;
+    lastTap = Date.now();
+    return;
+  }
   if (!singlePage.value || event.detail === 0 || settingsOpen.value) return;
   const {left, width} = event.currentTarget.getBoundingClientRect();
-  if (event.clientX < left + width * 0.4) previousPage();
-  else if (event.clientX > left + width * 0.6) nextPage();
+  if (event.clientX < left + width * 0.4) rtl.value ? nextPage() : previousPage();
+  else if (event.clientX > left + width * 0.6) rtl.value ? previousPage() : nextPage();
   else revealControls();
 }
 
@@ -242,10 +309,7 @@ async function warmNearby() {
 }
 
 function saveReaderSettings() {
-  try {
-    const preferences = JSON.parse(localStorage.getItem('gallery-lens.preferences')) || {};
-    localStorage.setItem('gallery-lens.preferences', JSON.stringify({...preferences, immersivePreload: preloadEnabled.value, immersivePreloadCount: preloadAfterCount.value, immersivePreloadBeforeCount: preloadBeforeCount.value, immersiveSaveProgress: saveProgress.value, immersiveImageSnap: imageSnap.value}));
-  } catch { /* Settings still work for this session. */ }
+  Object.assign(preferences, {immersivePreload:preloadEnabled.value, immersivePreloadCount:preloadAfterCount.value, immersivePreloadBeforeCount:preloadBeforeCount.value, immersiveSaveProgress:saveProgress.value, immersiveImageSnap:imageSnap.value});
   if (saveProgress.value && pages.value.length) storeProgress();
   if (preloadEnabled.value) void warmNearby();
   else void clearReaderCache();
@@ -253,9 +317,12 @@ function saveReaderSettings() {
 
 async function clearReaderCache() {
   const current = ++preloadVersion;
-  pages.value = pages.value.map(page => ({...page, displayUrl: page.image}));
+  pages.value = pages.value.map(page => ({...page, displayUrl: page.image || page.displayUrl}));
   await nextTick();
-  if (current === preloadVersion) clearImmersiveCache();
+  if (current === preloadVersion) {
+    clearImmersiveCache();
+    pages.value.forEach((page,index) => { if (page.displayUrl?.startsWith('blob:')) void upgradePage(first.value + index,version); });
+  }
 }
 
 function isWide(page) {
@@ -266,7 +333,14 @@ function nextPage() {
   clearTimeout(jumpTimer);
   jumpTimer = null;
   if (pending.value) { queuedTurns = Math.min(8, queuedTurns + 1); return; }
-  if (first.value + pageCount.value > total.value) { queuedTurns = 0; return; }
+  if (first.value + pageCount.value > total.value) {
+    queuedTurns = 0;
+    finished.value = true;
+    if (saveProgress.value) {
+      try { recordRecentReading(localStorage, props.gallery, total.value); } catch { /* 本次阅读仍可结束。 */ }
+    }
+    return;
+  }
   show(first.value + pageCount.value, 'forward');
 }
 
@@ -281,7 +355,9 @@ function previousPage() {
 function onKeydown(event) {
   if (event.key === 'Escape') {
     event.preventDefault();
-    if (settingsOpen.value) closeSettings();
+    if (finished.value) finished.value = false;
+    else if (zoom.value > 1) zoom.value = 1;
+    else if (settingsOpen.value) closeSettings();
     else if (fullscreen.value) void toggleFullscreen();
     else emit('close');
     return;
@@ -295,21 +371,26 @@ function onKeydown(event) {
     }
     return;
   }
-  if (event.target instanceof Element && event.target.closest('button, input, select, textarea, [contenteditable]')) return;
+  if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
+  if (event.target instanceof Element && event.target.closest('button') && [' ', 'Enter'].includes(event.key)) return;
+  if (finished.value || settingsOpen.value) return;
+  if (!event.ctrlKey && !event.metaKey && (event.key === 'z' || event.key === 'Z')) { zoom.value = 2; return; }
   if (event.key === 'ArrowLeft') {
     event.preventDefault();
-    previousPage();
+    rtl.value ? nextPage() : previousPage();
   }
   if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'Enter') {
     event.preventDefault();
-    nextPage();
+    rtl.value && event.key === 'ArrowRight' ? previousPage() : nextPage();
   }
 }
+function releaseZoom(event) { if (event.key?.toLowerCase() === 'z') zoom.value = 1; }
 
 function jump(event) {
   clearTimeout(jumpTimer);
   queuedTurns = 0;
   const number = Number(event.target.value);
+  if (progressDragging) { previewNumber(number); return; }
   jumpTimer = setTimeout(() => {
     jumpTimer = null;
     show(number, 'jump');
@@ -337,13 +418,17 @@ function revealControls() {
   controlsTimer = setTimeout(hideControls, 1000);
 }
 
-function onProgressPointerDown() {
+function onProgressPointerDown(event) {
+  event.currentTarget.setPointerCapture(event.pointerId);
   progressDragging = true;
   clearTimeout(controlsTimer);
 }
 
-function onProgressPointerUp() {
+function onProgressPointerUp(event) {
   progressDragging = false;
+  previewNumber(0);
+  if (event.type === 'pointerup') jump(event);
+  else event.target.value = first.value;
   revealControls();
 }
 
@@ -374,6 +459,7 @@ onMounted(async () => {
   previousOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
   window.addEventListener('keydown', onKeydown, true);
+  window.addEventListener('keyup', releaseZoom);
   document.addEventListener('fullscreenchange', onFullscreenChange);
   narrowScreen.addEventListener('change', onReaderWidthChange);
   window.addEventListener('pagehide', onPageHide);
@@ -390,6 +476,10 @@ onBeforeUnmount(() => {
 onUnmounted(() => {
   version++;
   preloadVersion++;
+  clearTimeout(upgradeTimer);
+  clearTimeout(previewTimer);
+  clearTimeout(warmTimer);
+  window.removeEventListener('keyup', releaseZoom);
   thumbnailObserver.disconnect();
   clearImmersiveCache();
   unsubscribeCache?.();
@@ -411,6 +501,13 @@ onUnmounted(() => {
                @mousemove="revealControls">
         <header class="immersive-header" :inert="fullscreen && !controlsVisible">
           <div class="immersive-actions">
+            <template v-if="!singlePage">
+              <button v-for="step in (rtl ? [1, -1] : [-1, 1])" :key="step" type="button"
+                      :title="step < 0 ? '上一页' : '下一页'" :aria-label="step < 0 ? '上一页' : '下一页'"
+                      :disabled="first + step < 1 || first + step > total" @click="show(first + step, 'jump')">
+                <UiIcon :name="(step < 0) !== rtl ? 'previous' : 'next'" :size="18" />
+              </button>
+            </template>
             <button type="button" aria-label="沉浸式浏览配置" @click="settingsOpen = true; controlsVisible = true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-2.8-2.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8v-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
             </button>
@@ -430,37 +527,57 @@ onUnmounted(() => {
           </div>
         </header>
         <div class="immersive-stage">
-          <button class="immersive-turn" type="button" aria-label="向左翻页" :disabled="first === 1" :inert="fullscreen && !controlsVisible" @click="previousPage"><UiIcon name="previous" :size="24"/></button>
-          <div class="immersive-spread" :class="{'immersive-spread-single': pageCount === 1, 'immersive-spread-snapped': imageSnap && pageCount === 2}" @click="tapReader">
+          <button class="immersive-turn" type="button" aria-label="向左翻页" :disabled="!rtl && first === 1" :inert="fullscreen && !controlsVisible" @click="rtl ? nextPage() : previousPage()"><UiIcon name="previous" :size="24"/></button>
+          <div class="immersive-spread" :dir="rtl ? 'rtl' : 'ltr'" @mousemove="magnify" @touchstart="pinchStart" @touchmove="pinchMove" @touchend="pinch = null" :style="{transform:'scale(' + zoom + ')', transformOrigin:origin}" :class="{'immersive-spread-single': pageCount === 1, 'immersive-spread-snapped': imageSnap && pageCount === 2}" @click="tapReader">
             <div v-for="(page, slot) in pages" :key="first + slot" class="immersive-page">
               <img v-if="page.displayUrl" :src="page.displayUrl" :alt="`第 ${first + slot} 页`" referrerpolicy="no-referrer"/>
               <div v-else v-fit-thumbnail class="detail-sprite-frame immersive-thumbnail" role="img" :aria-label="`第 ${first + slot} 页`">
                 <div class="detail-sprite" :style="{width: `${page.width}px`, height: `${page.height}px`, backgroundImage: `url('${page.sprite}')`, backgroundPosition: page.position}"></div>
               </div>
+              <button v-if="page.upgradeFailed" class="upgrade" type="button" @click.stop="page.upgradeFailed = false; upgradePage(first+slot,version)">清晰图加载失败 · 重试</button>
+              <small v-else-if="!page.displayUrl" class="upgrade">加载清晰图…</small>
               <span class="immersive-page-number">{{ first + slot }} / {{ total }}</span>
             </div>
             <div v-if="pending && !pages.length" class="immersive-page-state" role="status"><LoadingIndicator :variant="loadingStyle" dark/>正在加载…</div>
           </div>
-          <button class="immersive-turn" type="button" aria-label="向右翻页" :disabled="first + pageCount > total" :inert="fullscreen && !controlsVisible" @click="nextPage"><UiIcon name="next" :size="24"/></button>
+          <button class="immersive-turn" type="button" aria-label="向右翻页" :disabled="rtl && first === 1" :inert="fullscreen && !controlsVisible" @click="rtl ? previousPage() : nextPage()"><UiIcon name="next" :size="24"/></button>
         </div>
         <Transition name="immersive-hint">
           <div v-if="hintVisible" class="immersive-hint" role="status">
-            <span v-if="singlePage">轻点左侧或右侧翻页</span><template v-else><span><kbd>←</kbd> 上一页</span><span><kbd>→</kbd> / <kbd>空格</kbd> 下一页</span><span><kbd>Esc</kbd> 关闭</span></template><span>拖动进度条跳转</span></div>
+            <span v-if="singlePage">轻点左侧或右侧翻页</span><template v-else><span>{{ rtl ? '→' : '←' }} 上一页</span><span>{{ rtl ? '←' : '→' }} / 空格 下一页</span><span>按住 Z 放大</span><span><kbd>Esc</kbd> 关闭</span></template><span>拖动进度条跳转</span></div>
         </Transition>
         <footer class="immersive-footer" :inert="fullscreen && !controlsVisible">
           <p v-if="failedPage" class="immersive-error" role="alert">第 {{ failedPage.page }} 页加载失败
             <button type="button" @click="retryPage">重试</button>
           </p>
-          <div class="immersive-progress"><strong>{{ first }} <span>/ {{ total }}</span></strong><input type="range" min="1" :max="total" :value="first"
+          <div class="immersive-progress">
+            <div v-if="hovering" class="jump-preview" :style="{left:'clamp(58px,' + (hovering / total * 100) + '%,100% - 58px)'}">
+              <div v-if="preview" v-fit-thumbnail class="detail-sprite-frame immersive-thumbnail" :key="hovering">
+                <div class="detail-sprite" :style="{width:preview.width+'px',height:preview.height+'px',backgroundImage:'url(' + preview.sprite + ')',backgroundPosition:preview.position}"></div>
+              </div>{{ hovering }} / {{ total }}
+            </div><strong>{{ first }} <span>/ {{ total }}</span></strong><input type="range" min="1" :max="total" :value="first"
                                                                                                         :style="{'--progress': `${(first - 1) / Math.max(1, total - 1) * 100}%`}"
-                                                                                                        aria-label="跳转到图片页" @input="jump" @pointerdown="onProgressPointerDown"
+                                                                                                        aria-label="跳转到图片页" @input="jump" @pointermove="hoverProgress" @pointerleave="!progressDragging && previewNumber(0)" @pointerdown="onProgressPointerDown"
                                                                                                         @pointerup="onProgressPointerUp" @pointercancel="onProgressPointerUp"/></div>
         </footer>
+        <div v-if="finished" class="immersive-settings-backdrop" @click.self="finished=false">
+          <section class="immersive-settings-panel end-actions" role="dialog" aria-label="已阅读完毕">
+            <h2>已阅读完毕 · {{ total }} 页</h2>
+            <button type="button" @click="emit('close')">返回目录</button>
+            <button v-if="returnLabel" type="button" @click="emit('return')">{{ returnLabel }}</button>
+            <button type="button" @click="show(1,'jump')">从头阅读</button>
+            <button type="button" :disabled="favorite" @click="emit('favorite')">{{ favorite ? '已收藏' : '收藏画廊' }}</button>
+          </section>
+        </div>
         <div v-if="settingsOpen" class="immersive-settings-backdrop" @click.self="closeSettings">
           <section class="immersive-settings-panel" role="dialog" aria-modal="true" aria-label="沉浸式浏览配置">
             <div class="immersive-settings-heading"><h2>沉浸式浏览</h2><button type="button" aria-label="关闭配置" @click="closeSettings">×</button></div>
             <label class="immersive-settings-option"><input v-model="saveProgress" type="checkbox" @change="saveReaderSettings"/> 保存浏览进度</label>
             <label class="immersive-settings-option"><input v-model="imageSnap" type="checkbox" @change="saveReaderSettings"/> 图片吸附</label>
+            <label class="immersive-settings-option"><input v-model="preferences.readerRTL" type="checkbox"/> 从右向左阅读</label>
+            <label class="immersive-settings-option">预载方案<select :value="!preloadEnabled ? 'save' : preloadBeforeCount === 10 && preloadAfterCount === 20 ? 'balanced' : preloadBeforeCount === 10 && preloadAfterCount === 40 ? 'fast' : 'custom'" @change="preset">
+              <option value="save">节省流量</option><option value="balanced">均衡</option><option value="fast">流畅</option><option value="custom">自定义</option>
+            </select></label>
             <label class="immersive-settings-option"><input v-model="preloadEnabled" type="checkbox" @change="saveReaderSettings"/> 启用预载入</label>
             <label class="immersive-settings-option" for="reader-preload-count">向后预载入 <select id="reader-preload-count" v-model.number="preloadAfterCount" :disabled="!preloadEnabled" @change="saveReaderSettings"><option v-for="count in [10, 20, 40, 60]" :key="count" :value="count">{{ count }} 张</option></select></label>
             <label class="immersive-settings-option" for="reader-preload-before-count">向前预载入 <select id="reader-preload-before-count" v-model.number="preloadBeforeCount" :disabled="!preloadEnabled" @change="saveReaderSettings"><option v-for="count in [0, 5, 10, 20]" :key="count" :value="count">{{ count ? `${count} 张` : '关闭' }}</option></select></label>
@@ -472,3 +589,18 @@ onUnmounted(() => {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.immersive-stage { overflow:hidden; }
+.immersive-spread { touch-action:none; }
+.immersive-turn { z-index:2; }
+.immersive-spread-snapped[dir=rtl] .immersive-page:first-child img { object-position:left center; }
+.immersive-spread-snapped[dir=rtl] .immersive-page:nth-child(2) img { object-position:right center; }
+.immersive-progress { position:relative; }
+.jump-preview,.upgrade { position:absolute; bottom:26px; transform:translateX(-50%); pointer-events:none; z-index:3; background:#14181def; padding:6px 9px; border:0; border-radius:8px; font-size:12px; color:white; text-align:center; white-space:nowrap; }
+.jump-preview .immersive-thumbnail { width:90px; height:118px; display:grid; place-items:center; overflow:hidden; }
+.upgrade { left:50%; bottom:12px; }
+button.upgrade { pointer-events:auto; cursor:pointer; }
+.end-actions { display:grid; gap:10px; }
+.end-actions button { padding:10px; border:1px solid #ffffff40; background:#ffffff12; color:inherit; border-radius:6px; cursor:pointer; }
+</style>

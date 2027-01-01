@@ -1,5 +1,5 @@
 // [INPUT]: 接收源站结果链接和搜索响应。
-// [OUTPUT]: 验证订阅，保留封面摘要及最新发布时间，并生成返回地址。
+// [OUTPUT]: 验证订阅，保留封面摘要及最新发布时间，并生成带来源、滚动位置和未查看筛选的返回地址。
 // [POS]: 浏览器本机订阅的数据层。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -61,7 +61,7 @@ export function subscriptionsHref(source, {scroll} = {}) {
 
 export function subscriptionContext(params) {
   const context = new URLSearchParams({from: 'subscriptions'});
-  for (const key of ['subscriptionSource', 'subscriptionScroll']) {
+  for (const key of ['subscriptionSource', 'subscriptionScroll', 'subscriptionUnread']) {
     if (params.has(key)) context.set(key, params.get(key));
   }
   return context;

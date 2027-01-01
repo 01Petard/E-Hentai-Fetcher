@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 接收画廊详情，使用 galleryDownload 获取图片。
-  [OUTPUT]: 展示图库下载进度，用 zip.js 打包并保存图片。
+  [OUTPUT]: 展示可最小化的图库下载进度和质量摘要，用 zip.js 打包并保存图片。
   [POS]: 详情页按需加载的图库下载弹窗。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -22,6 +22,17 @@ function loadZip() {
 
 const props = defineProps({fetchSource: {type: Function, required: true}});
 const dialog = ref(null);
+const minimized = ref(false);
+function restore() {
+  minimized.value = false;
+  dialog.value.showModal();
+}
+function warnOnLeave(event) {
+  if (!['collecting','downloading','saving','ready'].includes(phase.value)) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+window.addEventListener('beforeunload', warnOnLeave);
 const gallery = ref(null);
 const scope = ref('all');
 const startPage = ref('1');
@@ -39,6 +50,7 @@ let session = null;
 let closeAfterCancel = false;
 
 function open(item) {
+  if (minimized.value) return restore();
   gallery.value = item;
   scope.value = 'all';
   startPage.value = '1';
@@ -235,17 +247,21 @@ async function exportPartial() {
   }
 }
 
-onUnmounted(() => { session?.controller.abort(); void discard(); });
+onUnmounted(() => { window.removeEventListener('beforeunload',warnOnLeave); session?.controller.abort(); void discard(); });
 defineExpose({open});
 </script>
 
 <template>
+  <button v-if="minimized" type="button" class="minimized-download" @click="restore">
+    {{ ({collecting:'读取目录',downloading:'正在下载',ready:'有缺页',done:'ZIP 已保存',saving:'正在保存',error:'下载失败'})[phase] }} · {{ completed }}/{{ pages.length }}　展开
+  </button>
   <dialog ref="dialog" class="gallery-download-dialog" aria-labelledby="gallery-download-title" @cancel.prevent="close">
     <header class="gallery-download-heading">
       <div class="gallery-download-heading-text">
         <h2 id="gallery-download-title"><UiIcon name="archive" :size="18"/>图库下载</h2>
         <p class="gallery-download-gallery" :title="gallery?.title">{{ gallery?.title }}</p>
       </div>
+      <button v-if="['collecting','downloading','ready','saving'].includes(phase)" type="button" class="settings-action-button" title="离开页面会中断下载" @click="minimized = true; dialog.close()">最小化</button>
       <button type="button" class="close-button" aria-label="关闭图库下载" @click="close"><UiIcon name="x" :size="20"/></button>
     </header>
     <div class="gallery-download-content">
@@ -265,9 +281,19 @@ defineExpose({open});
           <span v-if="fallbackCount">{{ fallbackCount }} 页使用展示图</span>
           <progress aria-label="已完成页数" :value="completed" :max="pages.length"/>
         </div>
+        <div v-if="phase === 'done' || phase === 'ready'" class="gallery-download-note">
+          原图 {{ completed - fallbackCount }} 页 · 展示图 {{ fallbackCount }} 页 · 缺失 {{ failed.length }} 页
+          <details v-if="fallbackCount || failed.length"><summary>查看页码</summary>
+            <p v-if="fallbackCount">展示图 {{ pages.filter(p => p.quality === 'preview').map(p => p.number).join('、') }}</p>
+            <p v-if="failed.length">缺页 {{ failed.map(p => p.number).join('、') }}</p>
+          </details>
+        </div>
         <div v-if="pages.length" class="gallery-download-list" aria-label="逐页下载状态"><div v-for="page in pages" :key="page.number" :class="{'gallery-download-error': page.status === 'failed'}"><strong>{{ page.number }}</strong><span v-if="page.status === 'done'">{{ page.quality === 'preview' ? '展示图' : '原图' }}完成</span><span v-else-if="page.status === 'failed'" class="gallery-download-error">{{ page.error }}</span><span v-else-if="page.status === 'loading'">下载中{{ page.attempt ? `（${page.attempt}）` : '' }}</span><span v-else>等待中</span></div></div>
         <div class="gallery-download-actions"><button v-if="phase === 'idle'" type="button" class="gallery-download-primary" @click="start"><UiIcon name="download" :size="16"/>开始下载</button><span v-else-if="phase === 'collecting'">正在读取目录…</span><span v-else-if="phase === 'saving'">正在保存 ZIP…</span><span v-else-if="phase === 'done'">ZIP 已保存</span><button v-if="phase === 'ready'" type="button" @click="retryFailed">重试失败页</button><button v-if="phase === 'ready'" type="button" class="gallery-download-primary" @click="exportPartial">导出缺页 ZIP</button><button v-if="['collecting', 'downloading', 'ready'].includes(phase)" type="button" @click="cancelDownload">取消下载</button></div>
       </template>
     </div>
   </dialog>
 </template>
+<style scoped>
+.minimized-download { position:fixed; left:12px; bottom:74px; padding:12px; background:var(--paper-0); color:var(--interaction); border:1px solid var(--border); box-shadow:0 4px 18px #0002; border-radius:10px; cursor:pointer; z-index:26; }
+</style>
