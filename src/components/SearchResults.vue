@@ -1,12 +1,13 @@
 <!--
   [INPUT]: 搜索结果、展示视图、分页与站点状态、标签数据、收藏与阅读进度。
-  [OUTPUT]: 结果标题与分页/视图切换、四种画廊展示、标签搜索、位置恢复、重试封面、对比选择、错误与续载状态。
+  [OUTPUT]: 结果标题与分页/视图切换、四种画廊展示、标签搜索、位置恢复、封面自动退避重试、对比选择、错误与续载状态。
   [POS]: 置于首页 search-hero 与本机书库之后，作为结果区唯一视图组件。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import UiIcon from './UiIcon.vue';
+import SearchCover from './SearchCover.vue';
 import SearchSkeleton from './SearchSkeleton.vue';
 import TorrentDropdown from './TorrentDropdown.vue';
 import GalleryCompare from './GalleryCompare.vue';
@@ -54,7 +55,6 @@ const paginationOptions = [
   { key: 'next', label: '下一页', icon: 'next' },
   { key: 'last', label: '末页', icon: 'last' },
 ];
-const failed = ref(new Set());
 const position = ref(0);
 const viewed = ref(new Set());
 const galleryKey = url => url?.match(/\/g\/(\d+)\//)?.[1] || url;
@@ -104,12 +104,6 @@ watch([() => props.view, () => props.preferences.searchColumns, () => props.pref
 watch(() => props.result?.items.map(item => item.url), (items, previous) => {
   if (items && previous && previous.some((url,i) => url !== items[i])) preservePosition();
 });
-function retryVisible() {
-  for (const node of resultsList.value?.querySelectorAll('.retry-cover') || []) {
-    const rect = node.getBoundingClientRect();
-    if (rect.top < innerHeight && rect.bottom > 0) failed.value.delete(node.closest('article').dataset.gallery);
-  }
-}
 async function copyTag() {
   try { await navigator.clipboard.writeText(tagPopover.value.key); emit('notify','标签已复制','success'); }
   catch { emit('notify','无法复制标签','error'); }
@@ -257,7 +251,6 @@ defineExpose({
   <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
     <button v-if="position && !comparisonItems.length" class="position-chip" type="button" title="返回顶部" @click="top">{{ (firstPageIndex || 0) * preferences.searchPageSize + position }} / {{ result?.total || result?.items.length }} ↑</button>
     <div v-if="dirty && result" class="result-actions">搜索条件已修改 <button type="button" @click="emit('resubmit')">重新搜索</button></div>
-    <div v-if="failed.size > 1" class="result-actions"><button type="button" @click="retryVisible">重试可见封面</button></div>
     <div v-if="comparisonItems.length" class="compare-actions" role="region" aria-label="画廊对比操作">
       <button v-for="entry in comparisonItems" :key="entry.url" type="button" :title="'移除 ' + entry.title" @click="comparisonItems = comparisonItems.filter(row => row.url !== entry.url)"><img v-if="entry.image" :src="displayImageUrl(entry.image)" width="22" height="30" alt="" />{{ entry.title.slice(0,12) }} ×</button>
       <span>已选择 {{ comparisonItems.length }} / 2 个画廊</span>
@@ -327,17 +320,14 @@ defineExpose({
                                                                                                                                                                      :title="tag.key || tag.original">{{
                     tagText(tag)
                   }}</span><template v-if="tagIndex < group.values.length - 1"> · </template></template></span></div>
-                <div class="minimal-preview"><button v-if="failed.has(item.url)" class="retry-cover" type="button" @click="failed.delete(item.url)">重试封面</button><img v-else-if="item.image" @error="failed.add(item.url)" :src="displayImageUrl(item.image)" alt="" loading="lazy" decoding="async"/><span v-else>无封面</span></div>
+                <div class="minimal-preview"><SearchCover :key="item.image" :image="item.image" alt="" /></div>
                 <button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="emit('toggle-favorite', item)"><UiIcon name="bookmark" :size="15" /></button>
               </div>
               <div class="minimal-pages">{{ item.pages || '页数未知' }}</div>
             </template>
             <template v-else>
-              <button v-if="failed.has(item.url)" type="button" class="item-image retry-cover" @click="failed.delete(item.url)">封面加载失败 · 重试</button>
-              <a v-else class="item-image" :aria-label="`封面：${item.title}`" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="onLeaveResult($event, item)">
-                <img v-if="view === 'thumbnail' && item.image" class="item-image-matte" :src="displayImageUrl(item.image)" alt="" aria-hidden="true" loading="lazy" decoding="async" />
-                <img v-if="item.image" @error="failed.add(item.url)" :src="displayImageUrl(item.image)" :alt="item.title" loading="lazy" decoding="async" />
-                <span v-else class="missing-image"><UiIcon name="image" :size="24" /> 无封面</span>
+              <a class="item-image" :aria-label="`封面：${item.title}`" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="onLeaveResult($event, item)">
+                <SearchCover :key="item.image" :image="item.image" :alt="item.title" :matte="view === 'thumbnail'" />
                 <template v-if="view === 'thumbnail'">
                   <span class="cover-pages">{{ item.pages.match(/^\d+/)?.[0] || '?' }} 页</span>
                   <span v-if="item.ratingPosition" class="cover-rating rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span>
@@ -396,7 +386,6 @@ defineExpose({
 .compare-actions button { display:inline-flex; align-items:center; gap:4px; }
 .visited .item-title a { opacity:.65; }
 .read-status { color:var(--interaction); font-size:var(--fs-caption); margin-right:6px; }
-.retry-cover { color:var(--text-secondary); background:var(--paper-1); border:0; cursor:pointer; min-height:100px; }
 
 .similar-origin-badge { position: absolute; z-index: 3; right: 6px; bottom: 6px; padding: 2px 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text-primary); font-size: var(--fs-caption); }
 .compare-actions { position: fixed; z-index: 80; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px #0004; }

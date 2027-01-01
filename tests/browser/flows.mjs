@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证历史、快捷导航排序与搜索后可见性、阅读方向、进度预览、统一导航、调试分页、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证封面自动退避重试、长标签列表、历史、快捷导航排序与搜索后可见性、阅读方向、进度预览、统一导航、调试分页、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -39,7 +39,7 @@ const gallery = (target, total = 6) => {
   const end = Math.min(total, start + 19);
   const pages = Array.from({length: end - start + 1}, (_, i) => `<a href="${target.origin}/s/abc/${id}-${start + i}"><div title="Page ${start + i}: test" style="width:80px;height:120px;background-image:url(https://ehgt.org/sprite.svg)"></div></a>`);
   const torrent = id === '801' ? '<div id="gd5"><a href="/gallerytorrents.php?gid=801">Torrent Download (1)</a></div>' : '';
-  return `${torrent}<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><table id="taglist"><tr><td class="tc">artist:</td><td><div class="gt" id="td_artist:fixture_artist"><a>fixture artist</a></div></td></tr><tr><td class="tc">other:</td><td><div class="gt" id="td_other:landscape"><a>landscape</a></div></td></tr></table><p class="gpc">Showing ${start} - ${end} of ${total} images</p><div id="gdt">${pages.join('')}</div>`;
+  return `${torrent}<h1 id="gn">Fixture ${id}</h1><table id="gdd"></table><table id="taglist">${id === '812' ? ['female', 'male', 'character', 'parody', 'group'].map(name => `<tr><td class="tc">${name}:</td><td><div class="gt" id="td_${name}:sample"><a>sample</a></div></td></tr>`).join('') : ''}<tr><td class="tc">artist:</td><td><div class="gt" id="td_artist:fixture_artist"><a>fixture artist</a></div></td></tr><tr><td class="tc">other:</td><td><div class="gt" id="td_other:landscape"><a>landscape</a></div></td></tr></table><p class="gpc">Showing ${start} - ${end} of ${total} images</p><div id="gdt">${pages.join('')}</div>`;
 };
 
 async function fixture(options, {seen = true, configured = true} = {}) {
@@ -116,6 +116,36 @@ async function fixture(options, {seen = true, configured = true} = {}) {
 
 try {
   browser = await chromium.launch({executablePath: process.env.GALLERY_BROWSER_BIN || undefined});
+  {
+    const {page, context, state} = await fixture({viewport: {width: 1300, height: 900}});
+    const failures = [];
+    let recovered = false;
+    await page.route('https://ehgt.org/cover/3.svg', route => {
+      failures.push(Date.now());
+      return route.fulfill({status: 503, body: ''});
+    });
+    await page.route('https://ehgt.org/cover/2.svg', route => {
+      if (recovered) return route.fulfill({contentType: 'image/svg+xml', body: svg});
+      recovered = true;
+      return route.abort();
+    });
+    await page.goto(app);
+    const cards = page.locator('article.gallery-item');
+    await cards.nth(1).getByText('封面加载中…').waitFor();
+    assert.equal(await page.getByRole('button', {name: /重试.*封面|封面.*重试/}).count(), 0);
+    await page.waitForFunction(() => document.querySelectorAll('article.gallery-item')[1]?.querySelector('.item-image img:not(.item-image-matte)')?.naturalWidth > 0);
+    await cards.nth(2).getByText('封面加载失败').waitFor({timeout: 10000});
+    assert.equal(failures.length, 4);
+    for (const [i, delay] of [1000, 2000, 4000].entries()) assert.ok(failures[i+1] - failures[i] >= delay - 50);
+    await page.goto(app + '/gallery?url=' + encodeURIComponent(galleryUrl(812)));
+    await page.locator('.detail-tag-row').last().waitFor();
+    assert.ok(await page.locator('.detail-tag-row').count() > 5);
+    assert.equal(await page.getByRole('button', {name: /展开全部标签|收起标签/}).count(), 0);
+    assert.equal(await page.locator('.detail-tag-groups').evaluate(node => getComputedStyle(node).overflowY), 'auto');
+    assert.deepEqual(state.errors, []);
+    await context.close();
+    console.log('PASS automatic cover recovery, bounded backoff and scrollable tags');
+  }
   {
     const {page, context, state} = await fixture({viewport: {width: 1300, height: 900}});
     await page.goto(app);

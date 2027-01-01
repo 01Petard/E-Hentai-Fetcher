@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、阅读主操作、图库与种子下载、原站入口、目录显示设置、目录定位、阅读返回、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、常显的滚动标签列表、阅读主操作、图库与种子下载、原站入口、目录显示设置、目录定位、阅读返回、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -88,7 +88,6 @@ const originParams = new URLSearchParams(location.search);
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
 const fromSearch = originParams.get('from') === 'search';
 const inboxContext = fromInbox ? `&${subscriptionContext(originParams)}` : fromSearch ? '&from=search' : '';
-const tagsExpanded = ref(Boolean(history.state?.tagsExpanded));
 const pinned = ref(false);
 function syncFloatingRead() {
   const button = document.querySelector('.detail-title-actions .primary-button');
@@ -97,13 +96,12 @@ function syncFloatingRead() {
 function saveDetailPosition() {
   if (kind !== 'gallery' || !data.value) return;
   const card = [...document.querySelectorAll('.detail-image-card')].find(node => node.getBoundingClientRect().bottom > 0 && node.getBoundingClientRect().top < innerHeight);
-  history.replaceState({...history.state, tagsExpanded:tagsExpanded.value, detailScroll:scrollY,
+  history.replaceState({...history.state, detailScroll:scrollY,
     tile:card?.dataset.number, tileOffset:card?.getBoundingClientRect().top, catalogEnd:catalogEnd.value}, '');
 }
 async function restoreDetailPosition() {
   if (kind !== 'gallery' || !history.state?.detailScroll) return;
   const saved = history.state;
-  tagsExpanded.value = saved.tagsExpanded;
   while (seamlessBrowse.value && data.value && catalogEnd.value < saved.catalogEnd) {
     const before = catalogEnd.value;
     await appendCatalog();
@@ -154,18 +152,6 @@ const vFitSprite = {
   unmounted(element) { spriteObserver.unobserve(element); },
 };
 const metadataLabels = {Posted: '发布于', Parent: '上级画廊', Visible: '可见状态', Language: '语言', 'File Size': '文件大小', Length: '总页数', Favorited: '收藏次数'};
-const categoryLabels = {
-  Doujinshi: '同人志',
-  Manga: '漫画',
-  'Artist CG': '画师 CG',
-  'Game CG': '游戏 CG',
-  Western: '西方作品',
-  'Non-H': '非成人',
-  'Image Set': '图集',
-  Cosplay: '角色扮演',
-  'Asian Porn': '亚洲写真',
-  Misc: '其他'
-};
 const namespaceLabels = {
   artist: '画师',
   cosplayer: '角色扮演',
@@ -748,7 +734,7 @@ onUnmounted(() => {
           <div class="detail-overview-heading">
             <div class="detail-title-row">
               <template v-if="data">
-                <span class="category detail-title-action" :data-category="data.category">{{ categoryLabels[data.category] || data.category || '未分类' }}</span>
+                <span class="category detail-title-action" :data-category="data.category">{{ data.category || 'Uncategorized' }}</span>
                 <span class="detail-rating" role="img" :aria-label="ratingLabel" :title="ratingLabel">
                   <span v-if="ratingValue !== null && data.ratingPosition" class="rating-stars" :style="{backgroundImage: `url(https://ehgt.org/g/${data.ratingSprite || 'rt.png'})`, backgroundPosition: data.ratingPosition}"></span>
                   <span v-else class="detail-rating-fallback" :style="{'--rating-fill': `${(ratingValue ?? 0) * 20}%`}" aria-hidden="true">★★★★★</span>
@@ -804,8 +790,7 @@ onUnmounted(() => {
                   找相似画廊
                 </button>
               </div>
-              <button v-if="tagCount > 12 || data.tags.length > 5" class="expand-tags" type="button" :aria-expanded="tagsExpanded" @click="tagsExpanded = !tagsExpanded">{{ tagsExpanded ? '收起标签' : '展开全部标签' }}</button>
-              <div class="detail-tag-groups" :class="{'all-tags':tagsExpanded}" tabindex="0" aria-label="画廊标签，可滚动查看更多">
+              <div class="detail-tag-groups" tabindex="0" aria-label="画廊标签，可滚动查看更多">
                 <div v-for="group in data.tags" :key="group.label" class="detail-tag-row"><strong>{{ namespaceLabels[group.label] || group.label }}</strong>
                   <div><span v-for="tag in group.values" :key="tag.key || tag.name" :title="tag.name">{{ translatedTag(tag) }}</span></div>
                 </div>
@@ -977,10 +962,6 @@ onUnmounted(() => {
 
 
 <style scoped>
-.expand-tags { padding:8px; background:none; border:0; color:var(--text-secondary); cursor:pointer; font-size:var(--fs-caption); }
-.expand-tags { color:var(--interaction); font-weight:600; }
-.detail-tags-panel .detail-tag-groups.all-tags { max-height:none; height:auto; overflow:visible; }
-.detail-overview-body:has(.all-tags),.detail-tags-panel:has(.all-tags) { max-height:none; height:auto; overflow:visible; }
 .floating-read { position:fixed; right:18px; bottom:18px; z-index:24; border-radius:12px; box-shadow:0 5px 20px #0003; }
 .resume-tile { outline:2px solid var(--interaction); outline-offset:2px; position:relative; }
 .resume-label { position:absolute; top:4px; left:4px; background:var(--interaction); color:var(--paper-0); padding:3px 6px; border-radius:5px; font-size:11px; z-index:1; }
