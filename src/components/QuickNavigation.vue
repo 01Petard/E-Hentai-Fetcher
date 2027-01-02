@@ -27,13 +27,13 @@ const emit = defineEmits(['update:expanded', 'edit', 'select', 'subscribe', 'sav
 </script>
 
 <template>
-  <nav class="quick-searches" aria-label="快速导航">
-    <button class="shelf-toggle" type="button" :aria-expanded="expanded" @click="emit('update:expanded', !expanded)"><UiIcon name="bookmark" :size="15"/>快速导航<UiIcon name="chevron-down" :size="13"/></button>
+  <nav class="quick-searches" aria-label="快捷导航">
+    <button class="shelf-toggle" type="button" :aria-expanded="expanded" @click="emit('update:expanded', !expanded)"><UiIcon name="bookmark" :size="15"/>快捷导航<UiIcon name="chevron-down" :size="13"/></button>
     <div class="quick-search-heading">
       <div class="navigation-title">
-        <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快速导航</span>
-        <label class="smart-sort" title="按更新频率智能调整排序，每小时检查首屏，打开后清除新增数">
-          <input v-model="preferences.quickLinkSmartSort" type="checkbox" aria-label="按更新频率智能调整排序" />智能排序
+        <span class="quick-search-label"><UiIcon name="bookmark" :size="15" /> 快捷导航</span>
+        <label class="smart-sort" data-tip="按更新频率智能调整排序，每小时检查首屏，打开后清除新增数">
+          <input v-model="preferences.quickLinkSmartSort" type="checkbox" role="switch" aria-label="按更新频率智能调整排序" />智能排序
         </label>
       </div>
       <button class="quick-search-edit" type="button" @click="emit('edit')">编辑</button>
@@ -45,8 +45,8 @@ const emit = defineEmits(['update:expanded', 'edit', 'select', 'subscribe', 'sav
         <UiIcon v-else name="arrow-right" :size="12" />
       </button>
       <a v-if="currentSubscription && subscribedSource" class="favorite-link" :href="subscriptionsHref(subscribedSource)"><UiIcon name="bell" :size="13" /> 查看订阅</a>
-      <button v-else type="button" class="quick-search-save quick-search-subscribe" :disabled="!currentSubscription || subscribing" @click="emit('subscribe')"><UiIcon name="plus" :size="13" /> 订阅搜索链接</button>
-      <button type="button" class="quick-search-save" :disabled="!currentSavedSearch || isSearchSaved || savingSearch" @click="emit('save')"><UiIcon name="plus" :size="13" /> 保存搜索链接</button>
+      <button v-else type="button" class="quick-search-save quick-search-subscribe" :disabled="!currentSubscription || subscribing" :aria-busy="subscribing" @click="emit('subscribe')"><UiIcon name="plus" :size="13" /> 订阅搜索链接</button>
+      <button type="button" class="quick-search-save" :disabled="!currentSavedSearch || isSearchSaved || savingSearch" :aria-busy="savingSearch" @click="emit('save')"><UiIcon name="plus" :size="13" /> 保存搜索链接</button>
     </div>
   </nav>
 </template>
@@ -54,34 +54,6 @@ const emit = defineEmits(['update:expanded', 'edit', 'select', 'subscribe', 'sav
 <style scoped>
 .navigation-title { display: flex; flex-direction: column; gap: 6px; }
 .smart-sort { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
-.smart-sort input {
-  appearance: none;
-  display: inline-grid;
-  align-items: center;
-  box-sizing: border-box;
-  width: 26px;
-  height: 14px;
-  margin: 0;
-  padding: 2px;
-  border: 0;
-  border-radius: 3px;
-  background: var(--text-secondary);
-  cursor: pointer;
-}
-.smart-sort input::before {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 1px;
-  background: white;
-  transition: transform .16s ease;
-}
-.smart-sort input:checked { background: var(--interaction); }
-.smart-sort input:checked::before { transform: translateX(12px); }
-.smart-sort input:focus-visible { outline: 2px solid var(--interaction); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  .smart-sort input::before { transition: none; }
-}
 .smart-sort:has(:checked) { color: var(--interaction); }
 .update-count {
   min-width: 1.5em;

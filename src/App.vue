@@ -1,6 +1,6 @@
 <!--
-  [INPUT]: 使用全站共享状态与页眉。依赖搜索历史、续读卡片、快捷导航更新统计、搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 编排首页查询、导航新增编号与结果状态，组合搜索框、快速导航、我的收藏和搜索结果组件，并引用全局系统配置浮层。
+  [INPUT]: 使用全站通知、共享状态与页眉。依赖搜索历史、续读卡片、快捷导航更新统计、搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
+  [OUTPUT]: 编排首页查询、导航新增编号与结果状态，组合搜索框、快捷导航、我的收藏和搜索结果组件，并引用全局系统配置浮层。
   [POS]: 首页查询编排层；系统配置由独立全局组件提供。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,9 +15,8 @@ import GalleryTracking from './components/GalleryTracking.vue';
 import SearchResults from './components/SearchResults.vue';
 import SettingsDialog from './components/SettingsDialog.vue';
 import OnboardingTour from './components/OnboardingTour.vue';
-import PageMessage from './components/PageMessage.vue';
+import {clearMessage, showMessage} from './lib/pageMessages.js';
 import SiteHeader from './components/SiteHeader.vue';
-import UiIcon from './components/UiIcon.vue';
 import {parseSearchHandoff} from './lib/searchHandoff.js';
 import {requestSearchPage} from './lib/searchConnection.js';
 import {browserSearchResultsLoader, firstSearchPage, loadSearchPage} from './lib/searchResults.js';
@@ -41,7 +40,6 @@ const similarOrigin = new URLSearchParams(location.search).get('from') === 'simi
 const similarGallery = (() => { try { const url = libraryGalleryUrl(new URLSearchParams(location.search).get('originGallery') || ''); return url ? new URL(url).pathname : ''; } catch { return ''; } })();
 const goBackToGallery = () => window.history.back();
 const searchHandoff = ref(null);
-const handoffError = ref('');
 const activeQuickLink = ref('');
 const searchSessionKey = 'gallery-lens.search-session';
 // 面板收起后仍保留已提交的筛选条件。
@@ -69,9 +67,7 @@ function onTagData({translations, details, index}) {
   tagSearchIndex.value = index;
 }
 
-const libraryError = ref('');
 const savingSearch = ref(false);
-const searchMessages = ref(null);
 const subscribing = ref(false);
 const subscriptions = shallowRef([]);
 function refreshSubscriptions() { subscriptions.value = readSubscriptionInbox(localStorage).subscriptions; }
@@ -84,7 +80,7 @@ const currentSubscription = computed(() => {
 
 async function subscribeCurrentSearch(item) {
   const url = item ? subscriptionUrl(item.url) : currentSubscription.value;
-  if (item && !url) { searchMessages.value.show('subscribe','仅支持搜索、标签和上传者链接','error'); return; }
+  if (item && !url) { showMessage('subscribe', '仅支持搜索、标签和上传者链接', 'warning'); return; }
   if (!url || subscribing.value) return;
   subscribing.value = true;
   try {
@@ -94,9 +90,9 @@ async function subscribeCurrentSearch(item) {
       return existing ? null : addSubscriptions(current, [url]);
     });
     refreshSubscriptions();
-    searchMessages.value.show('subscribe', existing ? '此搜索已订阅' : '已订阅此搜索');
+    showMessage('subscribe', existing ? '此搜索已订阅' : '已订阅此搜索', existing ? 'warning' : 'success');
   } catch (failure) {
-    searchMessages.value.show('subscribe', failure.message || '无法添加订阅', 'error');
+    showMessage('subscribe', failure.message || '无法添加订阅', 'error');
   } finally { subscribing.value = false; }
 }
 
@@ -117,8 +113,8 @@ async function saveCurrentSearch(item) {
     if (!quickLinks.value.some(item => item.url === search.url)) {
       await persistQuickLinks([...quickLinks.value, search]);
     }
-    searchMessages.value.show('save-search', '已保存到快捷导航');
-  } catch (failure) { searchMessages.value.show('save-search', failure.message || '无法保存搜索', 'error'); }
+    showMessage('save-search', '已保存到快捷导航');
+  } catch (failure) { showMessage('save-search', failure.message || '无法保存搜索', 'error'); }
   finally { savingSearch.value = false; }
 }
 
@@ -142,6 +138,10 @@ const rawResponse = ref('');
 const searchErrorKind = ref('');
 const requestUrl = ref('');
 const fusionNotice = ref('');
+watch(fusionNotice, notice => {
+  if (notice) showMessage('fusion', notice, 'warning', 5000);
+  else clearMessage('fusion');
+});
 const resultsSiteMode = computed(() => searchHandoff.value ? (searchHandoff.value.hostname === 'exhentai.org' ? 'ex' : 'eh') : normalizeSiteMode(preferences.siteMode, preferences.useEx));
 const compactSearch = computed(() => !!requestUrl.value && requestUrl.value !== siteHomeUrl.value);
 const expandedShelf = ref('');
@@ -168,8 +168,6 @@ function onSearchScroll() {
   maybeAppendPage();
 }
 const onboardingOpenFromSettings = onboardingOpen;
-const handoffMessage = ref('');
-let handoffMessageTimer;
 let pendingHandoffText = false;
 let pendingHandoffMessage = false;
 const fromSubscription = ['subscriptions', 'inbox'].includes(new URLSearchParams(location.search).get('from'));
@@ -248,9 +246,8 @@ function onLibraryStorage(event) {
 }
 
 function toggleFavorite(item) {
-  libraryError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, item); }
-  catch { libraryError.value = '无法保存收藏项，请检查浏览器存储'; }
+  catch { showMessage('favorite', '无法保存收藏项，请检查浏览器存储', 'error'); }
 }
 
 watch([searchText, categoryMask, filters, view, requestUrl, activeQuickLink, pageIndex, pageDirection, searchHandoff], saveSearchSession,
@@ -357,8 +354,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
       if (pendingHandoffMessage) {
         pendingHandoffMessage = false;
         const site = handoff.hostname === 'exhentai.org' ? 'ExHentai' : 'E-Hentai';
-        handoffMessage.value = `已从 ${site} 打开搜索结果`;
-        handoffMessageTimer = window.setTimeout(() => { handoffMessage.value = ''; }, 3000);
+        showMessage('handoff', `已从 ${site} 打开搜索结果`);
       }
     }
     pageIndex.value = !pages.prev ? 0 : targetIndex ?? (!pages.next && total ? Math.ceil(total / size) - 1 : null);
@@ -459,10 +455,8 @@ function goHome() {
 
 function clearSearchHandoff() {
   pendingHandoffText = pendingHandoffMessage = false;
-  handoffMessage.value = '';
-  window.clearTimeout(handoffMessageTimer);
+  clearMessage('handoff');
   searchHandoff.value = null;
-  handoffError.value = '';
   const current = new URL(location.href);
   if (current.searchParams.has('url')) {
     current.searchParams.delete('url');
@@ -500,9 +494,9 @@ function submitSearch(url) {
   nextTick(() => searchBox.value?.commit());
   window.scrollTo({top:0, behavior:'instant'});
   pendingHandoffText = pendingHandoffMessage = false;
+  clearMessage('handoff');
   searchResults.value?.closeTagPopover();
   activeQuickLink.value = '';
-  handoffError.value = '';
   filtersOpen.value = false;
   expandedShelf.value = '';
   runSearch(url, 0);
@@ -663,7 +657,7 @@ onMounted(async () => {
     pageIndex.value = linkedSearch.pageIndex;
     pageDirection.value = linkedSearch.direction;
   } else if (linkedSource && !linkedSearch) {
-    handoffError.value = '此源站地址不能作为搜索结果页打开';
+    showMessage('handoff', '此源站地址不能作为搜索结果页打开', 'error');
     searchHandoff.value = null;
     searchText.value = '';
     categoryMask.value = 0;
@@ -713,7 +707,6 @@ onUnmounted(() => {
   disposed = true;
   ++searchVersion;
   window.clearInterval(maintenanceTimer);
-  window.clearTimeout(handoffMessageTimer);
   window.removeEventListener('pagehide', saveSearchSession);
   window.removeEventListener('pageshow', refreshLibrary);
   window.removeEventListener('pageshow', refreshSubscriptions);
@@ -748,7 +741,6 @@ onUnmounted(() => {
                    :use-ex="handoff ? handoff.hostname === 'exhentai.org' : preferences.siteMode === 'ex'"
                    :extra-parameters="handoff?.pathname === '/' ? handoff.extras : []"
                    :loading="loading" onboarding @input="pendingHandoffText = false" @submit="submitSearch" />
-        <p v-if="handoffError" class="search-validation" role="alert">{{ handoffError }}</p>
       </section>
 
       <div class="search-shelves" data-onboarding="shortcuts">
@@ -761,10 +753,10 @@ onUnmounted(() => {
         <GalleryTracking :favorites="favorites" :visible-favorites="visibleFavorites" :expanded="expandedShelf === 'favorites'"
                          @update:expanded="expandedShelf = $event ? 'favorites' : ''" @edit="openSettings('links', 'favorites')" />
       </div>
-      <ReadingShelf :items="visibleRecentReading" :error="libraryError" />
+      <ReadingShelf :items="visibleRecentReading" />
       <SearchResults ref="searchResults" :dirty="dirty" :filters="filters" :category-mask="categoryMask"
                      @resubmit="searchBox.submit()" @relax="searchBox.relax($event)" @tag="(key, action) => searchBox.tag(key, action)"
-                     @notify="(message, type) => searchMessages.show('tag', message, type)" v-model:view="view" :result="result" :loading="loading" :preferences="preferences"
+                     @notify="(message, type) => showMessage('tag', message, type)" v-model:view="view" :result="result" :loading="loading" :preferences="preferences"
                      :error="error" :raw-response="rawResponse" :search-error-kind="searchErrorKind"
                      :handoff="Boolean(searchHandoff)" :page-index="pageIndex" :first-page-index="firstPageIndex"
                      :page-direction="pageDirection" :appended="appended" :append-loading="appendLoading"
@@ -776,8 +768,6 @@ onUnmounted(() => {
                      @append="appendNextPage" @retry="runSearch(requestUrl, pageIndex, {force: true, direction: pageDirection})" @retry-fusion="runSearch(requestUrl, 0)"
                      @open-settings="openSettings()" @toggle-favorite="toggleFavorite" @leave-result="leaveSearchResult" />
     </main>
-    <PageMessage ref="searchMessages" />
-    <div class="handoff-notification" role="status"><p v-if="handoffMessage"><UiIcon name="check" :size="17" />{{ handoffMessage }}</p></div>
     <OnboardingTour v-if="onboardingOpenFromSettings" @close="finishOnboarding" @configure="configureFromTour" />
   </div>
 

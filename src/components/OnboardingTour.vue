@@ -13,7 +13,7 @@ const steps = [
   {anchor: 'search', title: '搜索你感兴趣的画廊', description: '输入作品名、作者或标签，点击「开始搜索」。输入标签时可以直接点选搜索建议。'},
   {anchor: 'filters', title: '用筛选缩小范围', description: '打开「高级筛选」，可以设定页数、最低评分，或只查看有种子的画廊。设置后再次点击「开始搜索」。'},
   {anchor: 'results', title: '打开并阅读画廊', description: '点标题查看详情。阅读时用方向键或轻点画面两侧翻页。'},
-  {anchor: 'shortcuts', title: '下次接着看', description: '常用搜索可保存到快速导航。收藏画廊后，在「我的收藏」中打开。保存进度后可从首页续读。'},
+  {anchor: 'shortcuts', title: '下次接着看', description: '常用搜索可保存到快捷导航。收藏画廊后，在「我的收藏」中打开。保存进度后可从首页续读。'},
 ];
 const stepIndex = ref(-1);
 const step = computed(() => steps[stepIndex.value]);

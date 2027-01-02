@@ -95,7 +95,7 @@ try {
   await lens.getByRole('heading', {name: 'Fixture 26', exact: true}).waitFor();
   assert.equal(await lens.getByRole('combobox', {name: '搜索内容'}).inputValue(), query);
   await lens.getByRole('status').getByText('已从 ExHentai 打开搜索结果').waitFor();
-  assert.equal(await lens.getByLabel('只显示有种子的图库').isChecked(), true);
+  assert.equal(await lens.getByLabel('只显示有种子的画廊').isChecked(), true);
   assert.equal(await lens.getByLabel('最低评分').locator('[aria-pressed=true]').textContent(), '4★');
   assert.equal(await lens.getByRole('dialog', {name: '上手教程'}).count(), 0);
   assert.equal(await lens.locator('.gallery-item').count(), 3);

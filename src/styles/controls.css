@@ -1,0 +1,222 @@
+/* [INPUT]: 读取主题、控件尺寸和语义状态。
+ * [OUTPUT]: 统一操作、选择、弹窗、进度、状态与键盘焦点。
+ * [POS]: 复用各页布局。动效层负责减弱动效。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md */
+
+/* 操作与焦点 */
+.settings-action-button, .pagination button, .pagination-current, .detail-pages button {
+    height: var(--control-md);
+    min-height: var(--control-md);
+    font-variant-numeric: tabular-nums;
+}
+.inbox-intro-actions .settings-action-button { height: var(--control-lg); min-height: var(--control-lg); }
+.detail-pages button, .close-button, .plain-action, .hint-icon, .reading-cards button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+}
+:is(.pagination, .detail-pages) button { min-width: var(--control-md); }
+:is(.pagination, .detail-pages) button:disabled { opacity: .42; cursor: not-allowed; }
+.pagination-current {
+    background: var(--action-bg);
+    color: var(--action-text);
+    border-color: transparent;
+}
+.settings-action-button.is-danger {
+    background: var(--danger-action-bg);
+    border-color: transparent;
+    color: var(--danger-action-text);
+}
+.ui-confirm .is-danger:disabled {
+    opacity: 1;
+    color: var(--text-danger);
+    background: var(--danger-bg);
+}
+.settings-action-button.is-danger:hover:not(:disabled) {
+    background: var(--danger-action-hover);
+    border-color: transparent;
+    color: var(--danger-action-text);
+}
+.settings-action-button.is-destructive, .inbox-danger { color: var(--text-danger); }
+:is(.is-destructive,.quick-link-delete,.reading-cards button,.inbox-danger):hover:not(:disabled) {
+    color: var(--text-danger);
+    background: var(--danger-bg);
+}
+:where(button, a, summary, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+button[aria-busy="true"] { cursor: progress; }
+button[aria-busy="true"] > svg { display: none; }
+button[aria-busy="true"]::before {
+    content: "";
+    display: inline-block;
+    flex: none;
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: control-spin .8s linear infinite;
+}
+@keyframes control-spin { to { transform: rotate(1turn); } }
+
+/* 即时偏好使用开关。筛选与表单保留复选和单选。 */
+input:is([type="checkbox"],[type="radio"]), progress { accent-color: var(--interaction); }
+input[type="checkbox"]:not([role="switch"]), input[type="radio"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    vertical-align: middle;
+    cursor: pointer;
+}
+input[type="checkbox"][role="switch"] {
+    appearance: none;
+    display: inline-flex;
+    flex: 0 0 30px;
+    width: 30px;
+    height: 16px;
+    min-height: 0;
+    vertical-align: middle;
+    padding: 2px;
+    margin: 0;
+    border: 0;
+    border-radius: var(--radius-1);
+    background: color-mix(in srgb, var(--text-muted) 62%, var(--surface));
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out);
+}
+input[type="checkbox"][role="switch"]::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: #fff;
+    transition: transform var(--dur-2) var(--ease-out);
+}
+input[type="checkbox"][role="switch"]:checked { background: var(--interaction); }
+input[type="checkbox"][role="switch"]:checked::before { transform: translateX(14px); }
+input[role="switch"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+@media (forced-colors: active) {
+    input[type="checkbox"][role="switch"] { appearance: auto; }
+    input[type="checkbox"][role="switch"]::before { display: none; }
+}
+.catalog-choice, .preload-settings .feature-switch-setting, .tag-update-controls label:has(input) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: nowrap;
+}
+.settings-select { min-width: 0; }
+.settings-select-trigger { min-height: var(--control-md); border-radius: var(--radius-2); }
+.settings-select-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-select-trigger:disabled { opacity: .5; cursor: not-allowed; }
+.settings-select-options { color: var(--text-primary); font-size: var(--fs-body); }
+.settings-select-option { min-height: var(--control-md); overflow-wrap: anywhere; }
+.settings-select-option svg { flex: none; }
+.catalog-choice .settings-select { width: 72px; }
+.catalog-choice .settings-select-trigger { padding: var(--space-1) var(--space-2); gap: var(--space-1); }
+.preload-settings .settings-select { width: 100%; }
+.tag-update-controls .settings-select { width: 112px; }
+.immersive-reader .immersive-settings-panel { border-radius: var(--radius-4); }
+.immersive-settings-backdrop { grid-template-rows: minmax(0,1fr); }
+.immersive-settings-panel {
+    max-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    --surface: var(--reader-chrome);
+    --surface-soft: var(--reader-control);
+    --surface-hover: var(--reader-line);
+    --surface-selected: var(--reader-control);
+    --border: var(--reader-line);
+    --border-strong: var(--reader-ui-accent);
+    --text-primary: var(--reader-text);
+    --text-secondary: var(--reader-text-secondary);
+    --text-accent: var(--reader-ui-accent);
+    --interaction: var(--reader-ui-accent);
+    --focus: var(--reader-ui-accent);
+}
+
+/* 弹窗与简短说明 */
+dialog:is(.settings-dialog,.gallery-download-dialog,.ui-confirm)::backdrop {
+    background: var(--gallery-scrim);
+    backdrop-filter: blur(6px);
+}
+dialog:is(.settings-dialog,.gallery-download-dialog,.ui-confirm) { border-radius: var(--radius-4); }
+:is(.dialog-heading,.gallery-download-heading,.immersive-settings-heading) h2 {
+    font-size: var(--fs-section);
+    line-height: 1.35;
+    font-weight: var(--weight-bold);
+}
+:is(.dialog-heading,.gallery-download-heading,.immersive-settings-heading) .close-button, .hint-icon {
+    flex: none;
+    width: var(--control-md);
+    height: var(--control-md);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-2);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+.setting-hint button, .hint-icon { width: var(--control-xs); height: var(--control-xs); cursor: help; }
+:is(.close-button,.hint-icon):hover { color: var(--text-primary); background: var(--surface-hover); }
+
+/* 异步状态和标记 */
+.ui-state, .ui-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    color: var(--text-secondary);
+    font-size: var(--fs-body);
+    padding: var(--space-4);
+    text-align: center;
+}
+.ui-state { flex-direction: column; }
+.ui-state > svg { color: var(--interaction); }
+.ui-state[role="alert"] > svg { color: var(--text-danger); }
+.ui-state :is(strong,p:first-child) { color: var(--text-primary); font-weight: var(--weight-medium); }
+.ui-state p { margin: 0; }
+.ui-loading .loading-indicator { width: 88px; margin: 0; --loading-accent: var(--interaction); }
+.ui-loading :is(.loading-indicator--spinner,.loading-indicator--dots) { width: auto; }
+.ui-loading .spinner { width: 16px; height: 16px; }
+.minimized-download progress, .gallery-download-dialog progress, .subscription-inbox progress {
+    display: block;
+    width: 100%;
+    height: 6px;
+    margin-top: var(--space-2);
+    accent-color: var(--interaction);
+}
+body :is(.category,.similar-origin-badge,.new-sticker,.read-status,.inbox-source-badge,.total-pill) {
+    border-radius: var(--radius-1);
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+}
+:is(.update-count,.inbox-nav-count,.filter-count) { font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) {
+    :is(.settings-select-option, .settings-select-trigger, .ui-confirm-actions button) { min-height: var(--control-lg); }
+    label:has(> input[role="switch"]) { min-height: var(--control-md); }
+}
+.ui-tip {
+    max-height: min(40vh, 240px);
+    overflow: hidden;
+    position: fixed;
+    inset: auto;
+    z-index: 120;
+    max-width: min(300px, calc(100vw - 16px));
+    padding: var(--space-2) var(--space-3);
+    margin: 0;
+    border: 0;
+    border-radius: var(--radius-2);
+    background: var(--tooltip-bg);
+    color: var(--tooltip-text);
+    box-shadow: var(--elevation-2);
+    font: inherit;
+    font-size: var(--fs-caption);
+    line-height: var(--lh-reading);
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}

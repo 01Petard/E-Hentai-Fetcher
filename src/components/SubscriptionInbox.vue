@@ -1,10 +1,12 @@
 <!--
-  [INPUT]: 使用全站页眉。读取本机订阅、封面地址、搜索代理和 ntfy 配置。
+  [INPUT]: 复用 ConfirmDialog。使用全站通知。使用全站页眉。读取本机订阅、封面地址、搜索代理和 ntfy 配置。
   [OUTPUT]: 提供首次订阅入口，按查看状态筛选画廊更新，可停止的并行检查、失败重试和持久摘要，并从订阅名称打开搜索结果。
   [POS]: 独立的订阅中心页面。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import ConfirmDialog from './ConfirmDialog.vue';
+import {clearMessage, showMessage} from '../lib/pageMessages.js';
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {addSubscriptions, applySubscriptionScans, inboxKey, monitorPageLimit, readSubscriptionInbox, removeSubscriptionEntries, restoreSubscriptionEntry, scanSubscription, subscriptionsHref, subscriptionsPath, subscriptionUrl, updateSubscriptionInbox} from '../lib/subscriptionInbox.js';
 import {publishNtfy, readNtfySettings} from '../lib/ntfyNotifications.js';
@@ -15,7 +17,6 @@ import {readQuickLinks} from '../lib/quickLinks.js';
 import {displayImageUrl, readExEnabled, sourceUrl} from '../lib/sourceSite.js';
 import SiteHeader from './SiteHeader.vue';
 import UiIcon from './UiIcon.vue';
-import PageMessage from './PageMessage.vue';
 import SettingsSelect from './SettingsSelect.vue';
 import {openPageSettings} from '../settingsOverlay.js';
 
@@ -70,8 +71,7 @@ const latestUnread = computed(() => visibleEntries.value.reduce((latest, item) =
   !item.read && (!latest || new Date(item.receivedAt) > new Date(latest.receivedAt)) ? item : latest, null));
 const urlInput = ref('');
 const inputError = ref('');
-const messages = ref(null);
-const clearDialog = ref(null);
+const confirmation = ref(null);
 const refreshing = ref(false);
 const scanErrors = ref({...inbox.value.lastScan?.errors});
 const notificationError = ref('');
@@ -152,8 +152,8 @@ async function importQuickLink() {
   try {
     await updateInbox(current => addSubscriptions(current, [link]));
     quickLink.value = '';
-    messages.value.show('import', `已导入「${link.label}」`);
-  } catch (failure) { quickLinkError.value = failure.message; }
+    showMessage('import', `已导入「${link.label}」`);
+  } catch (failure) { showMessage('import', failure.message, 'error'); }
 }
 
 async function addLinks() {
@@ -173,7 +173,7 @@ async function changeSubscription(subscription, remove = false) {
       : current.subscriptions.map(item => item.url === subscription.url ? {...item, paused: !item.paused} : item)}));
     if (remove) delete scanErrors.value[subscription.url];
     if (remove && selectedSource.value === subscription.url) selectedSource.value = '';
-  } catch { messages.value.show('action', '无法保存订阅变更，请检查浏览器存储', 'error'); }
+  } catch { showMessage('action', '无法保存订阅变更，请检查浏览器存储', 'error'); }
 }
 
 async function markViewed(id) {
@@ -181,7 +181,15 @@ async function markViewed(id) {
     const source = activeSource.value?.url;
     await updateInbox(current => ({...current, entries: current.entries.map(item =>
       (id === null ? !source || item.sources.includes(source) : item.id === id) ? {...item, read: true} : item)}));
-  } catch { messages.value.show('action', '无法保存画廊查看状态，请检查浏览器存储', 'error'); }
+  } catch { showMessage('action', '无法保存画廊查看状态，请检查浏览器存储', 'error'); }
+}
+
+function clearUpdates() {
+  return confirmation.value.ask({
+    title: '清空全部画廊更新？', label: '确认清空',
+    description: '删除已获取的全部更新。此操作无法撤销，订阅仍会继续检查新的画廊。',
+    onConfirm: () => removeEntries(),
+  });
 }
 
 async function removeEntries(id = null) {
@@ -196,20 +204,18 @@ async function removeEntries(id = null) {
       return removeSubscriptionEntries(current, id);
     });
     if (id === null) {
-      clearDialog.value.close();
-      messages.value.clear('undo');
-      messages.value.show('action', '已清空画廊更新');
+      clearMessage('undo');
+      showMessage('action', '已清空画廊更新');
     } else if (removed) {
-      messages.value.show('undo', '已删除画廊更新', 'success', 5000, {label: '撤销', run: async () => {
+      showMessage('undo', '已删除画廊更新', 'success', 5000, {label: '撤销', run: async () => {
         try {
           await updateInbox(current => restoreSubscriptionEntry(current, removed, index));
-          messages.value.show('action', '已恢复画廊更新');
-        } catch { messages.value.show('action', '无法恢复画廊更新，请检查浏览器存储', 'error'); }
+          showMessage('action', '已恢复画廊更新');
+        } catch { showMessage('action', '无法恢复画廊更新，请检查浏览器存储', 'error'); }
       }});
     }
   } catch {
-    if (id === null) clearDialog.value.close();
-    messages.value.show('action', '无法删除画廊更新，请检查浏览器存储', 'error');
+    showMessage('action', '无法删除画廊更新，请检查浏览器存储', 'error');
   }
 }
 
@@ -266,7 +272,7 @@ async function refreshAll(url = '') {
       await sendNotification();
     }
   } catch (failure) {
-    messages.value.show('refresh', failure.message || '无法完成刷新', 'error');
+    showMessage('refresh', failure.message || '无法完成刷新', 'error');
   } finally { refreshing.value = false; }
 }
 
@@ -280,10 +286,10 @@ async function sendNotification() {
     if (!settings.enabled) throw new Error('请在系统配置中启用 ntfy 摘要后重试');
     await publishNtfy(settings, {count, click: new URL(subscriptionsPath, location.origin).href});
     pendingNotifications.value -= count;
-    messages.value.show('notification', '新增摘要已发送');
+    showMessage('notification', '新增摘要已发送');
   } catch (failure) {
     notificationError.value = failure.message;
-    messages.value.show('notification', failure.message, 'error');
+    showMessage('notification', failure.message, 'error');
   }
   finally { notificationBusy.value = false; }
 }
@@ -299,7 +305,7 @@ async function loadQuickLinks() {
     }
     quickLinks.value = [...unique.values()];
     if (!quickLinksAvailable.value.some(item => item.url === quickLink.value)) quickLink.value = '';
-  } catch { quickLinkError.value = '无法读取快速导航，请刷新页面后重试'; }
+  } catch { quickLinkError.value = '无法读取快捷导航，请刷新页面后重试'; }
 }
 onMounted(() => {
   document.title = '订阅中心 · Gallery Lens';
@@ -327,39 +333,31 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <ConfirmDialog ref="confirmation" />
   <div class="app-shell">
     <SiteHeader inbox-active :unread-count="unread" @settings="openPageSettings()" />
     <main class="subscription-inbox">
       <div class="inbox-intro">
         <h1>订阅中心</h1>
         <div class="inbox-intro-actions">
-          <button v-if="inbox.subscriptions.length" type="button" class="settings-action-button" :disabled="refreshing || notificationBusy || !activeCount" @click="refreshAll()">
-            <UiIcon name="reset" :size="16" />{{ refreshing ? '正在刷新…' : '刷新订阅' }}
+          <button v-if="inbox.subscriptions.length" type="button" class="settings-action-button" :disabled="refreshing || notificationBusy || !activeCount" :aria-busy="refreshing" @click="refreshAll()">
+            <UiIcon name="refresh" :size="16" />{{ refreshing ? '正在刷新…' : '刷新订阅' }}
           </button>
           <button v-if="!emptyInbox" ref="composerTrigger" type="button" class="primary-button" :aria-expanded="composerOpen" aria-controls="inbox-composer" @click="openComposer()">
             <UiIcon name="plus" :size="16" /> 新建订阅
           </button>
         </div>
       </div>
-      <PageMessage ref="messages" />
-      <dialog ref="clearDialog" class="settings-dialog inbox-clear-dialog" aria-labelledby="inbox-clear-title">
-        <h2 id="inbox-clear-title">清空全部画廊更新？</h2>
-        <p>删除已获取的全部更新。订阅仍会继续检查新的画廊。</p>
-        <form method="dialog" class="inbox-entry-actions">
-          <button class="settings-action-button" autofocus>取消</button>
-          <button type="button" class="settings-action-button inbox-danger" @click="removeEntries()">确认清空</button>
-        </form>
-      </dialog>
 
       <div v-if="refreshing || inbox.lastScan" class="scan-summary" role="status">
         <template v-if="refreshing">
           正在检查订阅 {{ checkProgress.done }} / {{ checkProgress.total }}
-          <progress :value="checkProgress.done" :max="checkProgress.total || 1" />
+          <progress aria-label="订阅检查进度" :value="checkProgress.done" :max="checkProgress.total || 1" />
           <button type="button" class="inbox-text-button" @click="stopRefresh">停止检查</button>
         </template>
         <template v-else>
           <time>{{ inbox.lastScan.stopped ? '已停止' : '上次检查' }} · {{ dateFormat.format(inbox.lastScan.at) }}</time>
-          <span>{{ inbox.lastScan.success }} 条检查成功，{{ inbox.lastScan.failed }} 条失败，新增 {{ inbox.lastScan.added }} 个画廊</span>
+          <span :class="inbox.lastScan.failed && !inbox.lastScan.success ? 'scan-failed' : inbox.lastScan.failed || inbox.lastScan.stopped ? 'scan-warning' : 'scan-success'">{{ inbox.lastScan.success }} 条检查成功，{{ inbox.lastScan.failed }} 条失败，新增 {{ inbox.lastScan.added }} 个画廊</span>
           <button v-if="inbox.subscriptions.some(s => !s.paused && scanErrors[s.url])" type="button" class="inbox-text-button" @click="refreshAll('failed')">仅重试失败项</button>
         </template>
       </div>
@@ -370,7 +368,7 @@ onUnmounted(() => {
           <h2>还没有订阅内容</h2>
           <p>订阅标签、上传者或搜索条件。首次刷新记录已有结果，之后只收录新增画廊。</p>
           <button ref="composerTrigger" type="button" class="primary-button" @click="openComposer()"><UiIcon name="plus" :size="16"/>新建订阅</button>
-          <button type="button" class="inbox-text-button" @click="openComposer('quick')">从快速导航导入</button>
+          <button type="button" class="inbox-text-button" @click="openComposer('quick')">从快捷导航导入</button>
         </section>
         <section v-show="composerOpen" id="inbox-composer" ref="composerPanel" class="inbox-composer" tabindex="-1" aria-labelledby="inbox-composer-title">
           <div class="inbox-composer-heading">
@@ -391,7 +389,7 @@ onUnmounted(() => {
             </div>
           </form>
           <form v-if="composerOpen && composerMethod === 'quick'" class="inbox-import" @submit.prevent="importQuickLink">
-            <label id="inbox-quick-link-label" for="inbox-quick-link">从快速导航导入</label>
+            <label id="inbox-quick-link-label" for="inbox-quick-link">从快捷导航导入</label>
             <div class="inbox-quick-actions">
               <SettingsSelect id="inbox-quick-link" v-model="quickLink" :disabled="refreshing" :options="quickLinksAvailable.map(item => ({value: item.url, label: item.label}))"
                 :placeholder="quickLinksAvailable.length ? '选择已保存的查询' : '暂无可导入的查询'" />
@@ -409,7 +407,7 @@ onUnmounted(() => {
                 查看最新画廊 <UiIcon name="arrow-right" :size="15" />
               </a>
               <button v-if="sourceUnread" class="inbox-text-button" type="button" @click="markViewed(null)">{{ activeSource ? '此来源标为已查看' : '全部标为已查看' }}</button>
-              <button type="button" class="inbox-text-button" @click="clearDialog.showModal()">清空全部</button>
+              <button type="button" class="inbox-text-button" @click="clearUpdates">清空全部</button>
             </div>
           </div>
           <div v-if="inbox.entries.length" class="inbox-filters" role="group" aria-label="画廊筛选">
@@ -441,13 +439,13 @@ onUnmounted(() => {
               </div>
               <div class="inbox-entry-actions">
                 <button v-if="!item.read" type="button" class="inbox-text-button" @click="markViewed(item.id)"><UiIcon name="check" :size="15" />标为已查看</button>
-                <button type="button" class="inbox-text-button" aria-label="删除画廊更新" title="删除画廊更新" @click="removeEntries(item.id)"><UiIcon name="x" :size="16" /></button>
+                <button type="button" class="inbox-text-button" aria-label="删除画廊更新" data-tip="删除画廊更新" @click="removeEntries(item.id)"><UiIcon name="trash" :size="16" /></button>
               </div>
             </li>
             </ul>
             </section>
           </div>
-          <div v-else-if="!composerOpen" class="inbox-empty" role="status">
+          <div v-else-if="!composerOpen" class="inbox-empty ui-state" role="status">
             <UiIcon name="image" :size="16" />
             <div>
               <p>{{ unreadOnly ? '没有未查看的画廊' : '暂无新增画廊' }}</p>
@@ -471,7 +469,7 @@ onUnmounted(() => {
           <ul v-if="inbox.subscriptions.length" class="subscription-list" role="list">
             <li v-for="(subscription, index) in inbox.subscriptions" :key="subscription.url" class="inbox-source-grid" :class="{'is-selected': activeSource?.url === subscription.url}">
               <div class="inbox-source-name">
-                <a :href="searchHref(subscription)" class="inbox-source-title" title="打开此订阅的画廊搜索" @click="rememberScroll">{{ subscription.label }}</a>
+                <a :href="searchHref(subscription)" class="inbox-source-title" data-tip="打开此订阅的画廊搜索" @click="rememberScroll">{{ subscription.label }}</a>
                 <small v-if="subscriptionSites.length > 1" class="inbox-source-site">{{ subscriptionSite(subscription.url) }}</small>
                 <small v-if="subscription.paused" class="inbox-source-badge">已暂停</small>
               </div>
@@ -487,9 +485,9 @@ onUnmounted(() => {
                 <small v-if="subscription.limited" class="inbox-source-badge" :title="`上次检查覆盖前 ${monitorPageLimit} 页`">前 {{ monitorPageLimit }} 页</small>
               </div>
               <div class="inbox-source-actions">
-                <button type="button" class="inbox-text-button" :aria-label="scanErrors[subscription.url] ? '重试此订阅' : '刷新此订阅'" :title="scanErrors[subscription.url] ? '重试此订阅' : '刷新此订阅'" :disabled="refreshing || notificationBusy || subscription.paused" @click="refreshAll(subscription.url)"><UiIcon name="reset" :size="16" /></button>
-                <button class="inbox-text-button" type="button" :aria-label="subscription.paused ? '恢复订阅' : '暂停订阅'" :title="subscription.paused ? '恢复订阅' : '暂停订阅'" :disabled="refreshing" @click="changeSubscription(subscription)"><UiIcon :name="subscription.paused ? 'play' : 'pause'" :size="16" /></button>
-                <button class="inbox-text-button" type="button" aria-label="取消订阅" title="取消订阅" :popovertarget="`inbox-remove-${index}`" :disabled="refreshing"><UiIcon name="x" :size="16" /></button>
+                <button type="button" class="inbox-text-button" :aria-label="scanErrors[subscription.url] ? '重试此订阅' : '刷新此订阅'" :data-tip="scanErrors[subscription.url] ? '重试此订阅' : '刷新此订阅'" :disabled="refreshing || notificationBusy || subscription.paused" @click="refreshAll(subscription.url)"><UiIcon :name="scanErrors[subscription.url] ? 'reset' : 'refresh'" :size="16" /></button>
+                <button class="inbox-text-button" type="button" :aria-label="subscription.paused ? '恢复订阅' : '暂停订阅'" :data-tip="subscription.paused ? '恢复订阅' : '暂停订阅'" :disabled="refreshing" @click="changeSubscription(subscription)"><UiIcon :name="subscription.paused ? 'play' : 'pause'" :size="16" /></button>
+                <button class="inbox-text-button" type="button" aria-label="取消订阅" data-tip="取消订阅" :popovertarget="`inbox-remove-${index}`" :disabled="refreshing"><UiIcon name="remove" :size="16" /></button>
                 <div :id="`inbox-remove-${index}`" popover class="inbox-remove-confirmation" role="dialog" aria-label="取消订阅确认">
                   <p>取消订阅「{{ subscription.label }}」？</p>
                   <div>
@@ -501,7 +499,7 @@ onUnmounted(() => {
               <p v-if="scanErrors[subscription.url]" class="form-error" role="alert">{{ scanErrors[subscription.url] }}</p>
             </li>
           </ul>
-          <div v-else class="inbox-no-sources" role="status"><UiIcon name="list" :size="16" /> 暂无订阅</div>
+          <div v-else class="inbox-no-sources ui-state" role="status"><UiIcon name="list" :size="16" /> 暂无订阅</div>
           <p v-if="!inbox.subscriptions.length && !emptyInbox" class="inbox-baseline">
             <UiIcon name="info-circle" :size="16" />
             <span>首次刷新会记录已有结果，之后只收录新增画廊</span>
@@ -519,6 +517,9 @@ onUnmounted(() => {
 
 <style scoped>
 .scan-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:10px 0; font-size:var(--fs-caption); color:var(--text-secondary); }
+.scan-success { color: var(--semantic-success-text); }
+.scan-warning { color: var(--semantic-warning-text); }
+.scan-failed { color: var(--text-danger); }
 .scan-summary progress { accent-color:var(--interaction); }
 .source-tag { padding:3px 6px; color:var(--interaction); background:var(--paper-1); border:0; border-radius:6px; margin:2px; font:inherit; cursor:pointer; }
 

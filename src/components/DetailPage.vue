@@ -1,15 +1,17 @@
 <!--
-  [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、常显的滚动标签列表、阅读主操作、图库与种子下载、原站入口、常显目录设置、目录定位、阅读返回、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [INPUT]: 使用全站通知、页眉和 SettingsSelect。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
+  [OUTPUT]: 提供画廊详情、常显的滚动标签列表、阅读主操作、画廊与种子下载、原站入口、常显目录设置、目录定位、阅读返回、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {showMessage} from '../lib/pageMessages.js';
 import {computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch} from 'vue';
 import {galleryLink, imageLink, localGalleryUrl, localImageUrl, parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
 import {readTagCache, refreshTagTranslations} from '../lib/tagTranslations.js';
 import {createGalleryDetailsLoader, galleryCacheScopeKey, galleryImageRange, gallerySourcePageUrl} from '../lib/galleryDetails.js';
 import TorrentDropdown from './TorrentDropdown.vue';
+import SettingsSelect from './SettingsSelect.vue';
 import UiIcon from './UiIcon.vue';
 import SiteHeader from './SiteHeader.vue';
 import {openPageSettings} from '../settingsOverlay.js';
@@ -78,11 +80,8 @@ const jumpInput = ref(null);
 const immersiveOpen = ref(false);
 const resumePage = ref(1);
 const favorites = ref([]);
-const favoriteError = ref('');
-const downloadError = ref('');
 const downloadOpening = ref(false);
 const readerOpening = ref(false);
-const readerError = ref('');
 const isFavorite = computed(() => favorites.value.some(item => item.url === libraryGalleryUrl(data.value?.source)));
 const originParams = new URLSearchParams(location.search);
 const fromInbox = ['subscriptions', 'inbox'].includes(originParams.get('from'));
@@ -127,7 +126,6 @@ let inboxEntryOpened = false;
 const galleryDownloadDialog = ref(null);
 const catalogPreview = ref(null);
 const catalogDownloadPending = ref({});
-const catalogDownloadErrors = ref({});
 let requestVersion = 0;
 const spriteObserver = new ResizeObserver(entries => {
   for (const entry of entries) {
@@ -304,9 +302,8 @@ function refreshGalleryLibrary() {
 }
 
 function toggleFavorite() {
-  favoriteError.value = '';
   try { favorites.value = toggleGalleryFavorite(localStorage, data.value); }
-  catch { favoriteError.value = '无法保存收藏项，请检查浏览器存储'; }
+  catch { showMessage('favorite', '无法保存收藏项，请检查浏览器存储', 'error'); }
 }
 
 function closeReader() {
@@ -338,13 +335,12 @@ function preloadDetailActions() {
 
 async function openReader() {
   if (readerOpening.value) return;
-  readerError.value = '';
   readerOpening.value = true;
   try {
     await loadImmersiveReader();
     immersiveOpen.value = true;
   } catch {
-    readerError.value = '阅读组件加载失败，请重新点击开始阅读';
+    showMessage('reader', '阅读组件加载失败，请重新点击开始阅读', 'error');
   } finally {
     readerOpening.value = false;
   }
@@ -353,14 +349,13 @@ async function openReader() {
 async function openGalleryDownload() {
   if (downloadOpening.value) return;
   const gallery = data.value;
-  downloadError.value = '';
   downloadOpening.value = true;
   try {
     if (!GalleryDownloadDialog.value) GalleryDownloadDialog.value = (await loadGalleryDownloadDialog()).default;
     await nextTick();
     if (data.value?.source === gallery.source) galleryDownloadDialog.value?.open(gallery);
   } catch {
-    downloadError.value = '下载组件加载失败，请重新点击图库下载';
+    showMessage('download', '下载组件加载失败，请重新点击画廊下载', 'error');
   } finally {
     downloadOpening.value = false;
   }
@@ -380,7 +375,6 @@ async function load() {
   if (!sameGallery) data.value = null;
   error.value = '';
   catalogError.value = '';
-  downloadError.value = '';
   source.value = target;
   if (!target) {
     error.value = '详情地址无效，请从搜索结果进入';
@@ -553,8 +547,7 @@ function imageDownloadHref(url, variant, number = data.value.number) {
 
 async function downloadCatalogImage(item, variant) {
   if (catalogDownloadPending.value[item.number]) return;
-  catalogDownloadPending.value[item.number] = true;
-  catalogDownloadErrors.value[item.number] = '';
+  catalogDownloadPending.value[item.number] = variant;
   try {
     const detail = parseImageDetail(await fetchSource(item.url), item.url);
     const url = variant === 'original' ? detail.original : detail.image;
@@ -565,7 +558,7 @@ async function downloadCatalogImage(item, variant) {
     link.click();
     link.remove();
   } catch (failure) {
-    catalogDownloadErrors.value[item.number] = failure.message || '图片下载失败';
+    showMessage('image-download', `第 ${item.number} 页：${failure.message || '图片下载失败'}`, 'error');
   } finally {
     catalogDownloadPending.value[item.number] = false;
   }
@@ -725,7 +718,7 @@ onUnmounted(() => {
     <main class="detail-main">
       <div v-if="kind === 'image' && loading" class="detail-state" role="status"><LoadingIndicator :variant="loadingStyle"/>
         <h1>正在整理{{ kind === 'gallery' ? '画廊' : '图片' }}内容…</h1></div>
-      <div v-else-if="error" class="detail-state" role="alert"><h1>无法显示详情</h1>
+      <div v-else-if="error" class="detail-state ui-state" role="alert"><UiIcon name="alert" :size="26"/><h1>无法显示详情</h1>
         <p>{{ error }}</p><div class="message-actions"><a href="/">主页</a><a href="/debug">前往调试页</a></div></div>
       <template v-else-if="kind === 'gallery'">
         <button v-if="pinned && data?.totalImages && !immersiveOpen" class="floating-read primary-button" type="button" @click="openReader">{{ resumePage > 1 ? '继续阅读 · 第 ' + resumePage + ' 页' : '开始阅读' }}</button>
@@ -747,10 +740,10 @@ onUnmounted(() => {
               <div class="detail-title-actions" role="group" aria-label="画廊操作">
                 <template v-if="data">
                   <button type="button" class="detail-title-action" :aria-pressed="isFavorite" @click="toggleFavorite"><UiIcon name="bookmark" :size="16"/>{{ isFavorite ? '已收藏画廊' : '收藏画廊' }}</button>
-                  <button type="button" class="detail-title-action" :disabled="downloadOpening" :aria-busy="downloadOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>{{ downloadOpening ? '正在打开…' : '图库下载' }}</button>
+                  <button type="button" class="detail-title-action" :disabled="downloadOpening" :aria-busy="downloadOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openGalleryDownload()"><UiIcon name="archive" :size="16"/>{{ downloadOpening ? '正在打开…' : '画廊下载' }}</button>
                   <TorrentDropdown :key="data.torrentUrl" :item="data" action-first class="detail-title-action"/>
                   <a v-if="source" class="detail-title-action" :href="source" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="16"/>原站页面</a>
-                  <button type="button" class="primary-button detail-title-action" :aria-busy="readerOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openReader()">
+                  <button type="button" class="primary-button detail-title-action" :aria-busy="readerOpening" :disabled="readerOpening" @pointerenter="preloadDetailActions" @focus="preloadDetailActions" @click="openReader()">
                     <UiIcon name="book" :size="16"/>{{ resumePage > 1 ? `继续阅读 · 第 ${resumePage} 页` : '开始阅读' }}
                   </button>
                 </template>
@@ -764,9 +757,6 @@ onUnmounted(() => {
             <p v-if="data?.japaneseTitle" class="detail-subtitle">{{ data.japaneseTitle }}</p>
             <p v-else-if="!data" class="detail-subtitle detail-skeleton-subtitle" aria-hidden="true"><span class="detail-placeholder"></span></p>
             <template v-if="data">
-              <p v-if="favoriteError" class="form-error" role="alert">{{ favoriteError }}</p>
-              <p v-if="downloadError" class="form-error" role="alert">{{ downloadError }}</p>
-              <p v-if="readerError" class="form-error" role="alert">{{ readerError }}</p>
             </template>
           </div>
           <div class="detail-overview-body">
@@ -819,20 +809,16 @@ onUnmounted(() => {
               <template v-if="data">
                 <button v-if="resumePage > 1" type="button" class="settings-action-button" @click="locateReading">定位第 {{ resumePage }} 页</button>
                 <div class="detail-gallery-settings" role="group" aria-label="目录显示设置">
-                  <label for="gallery-page-size">每页数量
-                    <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
-                      <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
-                    </select>
-                    <UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" />
-                  </label>
-                  <label for="gallery-columns">每行数量
-                    <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
-                      <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
-                    </select>
-                    <UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" />
-                  </label>
+                  <div class="catalog-choice">
+                    <label id="gallery-page-size-label" for="gallery-page-size">每页数量</label>
+                    <SettingsSelect id="gallery-page-size" v-model="pageSize" :options="catalogSizes.map(value => ({value, label: String(value)}))" @change="changePageSize" />
+                  </div>
+                  <div class="catalog-choice">
+                    <label id="gallery-columns-label" for="gallery-columns">每行数量</label>
+                    <SettingsSelect id="gallery-columns" v-model="columns" :options="[5,6,7,8,9,10].map(value => ({value, label: String(value)}))" @change="changeColumns" />
+                  </div>
                   <label class="detail-seamless-toggle">
-                    <input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览
+                    <input v-model="seamlessBrowse" type="checkbox" role="switch" @change="saveSeamlessBrowse" /> 无缝浏览
                   </label>
                 </div>
               </template>
@@ -842,12 +828,12 @@ onUnmounted(() => {
               <template v-if="data">
                 <nav class="detail-pages" aria-label="图片目录分页与评论">
                   <button type="button" @click="jumpToComments">查看评论</button>
-                  <button type="button" :disabled="pageIndex === 0" @click="navigateGallery(pageIndex - 1)">上一页</button>
+                  <button type="button" :disabled="pageIndex === 0" @click="navigateGallery(pageIndex - 1)"><UiIcon name="previous" :size="15"/>上一页</button>
                   <template v-for="item in paginationItems" :key="item">
                     <button v-if="typeof item === 'number'" type="button" :aria-current="item === pageIndex + 1 ? 'page' : undefined" :aria-label="`第 ${item} 页`" @click="navigateGallery(item - 1)">{{ item }}</button>
-                    <button v-else type="button" aria-label="跳转到指定页" :aria-expanded="jumpOpen" aria-controls="gallery-page-jump" @click="openPageJump">…</button>
+                    <button v-else type="button" aria-label="跳转到指定页" :aria-expanded="jumpOpen" aria-controls="gallery-page-jump" @click="openPageJump"><UiIcon name="more" :size="16"/></button>
                   </template>
-                  <button type="button" :disabled="pageIndex >= totalPages - 1" @click="navigateGallery(pageIndex + 1)">下一页</button>
+                  <button type="button" :disabled="pageIndex >= totalPages - 1" @click="navigateGallery(pageIndex + 1)">下一页<UiIcon name="next" :size="15"/></button>
                 </nav>
                 <div v-if="jumpOpen" id="gallery-page-jump" class="detail-page-jump">
                   <form @submit.prevent="submitPageJump">
@@ -875,16 +861,15 @@ onUnmounted(() => {
                 <span class="detail-image-number">{{ item.number }}</span><span class="detail-image-name" :title="item.name">{{ item.name }}</span>
               </a>
               <div class="detail-image-downloads" role="group" :aria-label="`第 ${item.number} 张图片下载`">
-                <button type="button" :disabled="catalogDownloadPending[item.number]" :aria-label="`下载第 ${item.number} 张原图`" @click="downloadCatalogImage(item, 'original')">
+                <button type="button" :aria-busy="catalogDownloadPending[item.number] === 'original'" :disabled="Boolean(catalogDownloadPending[item.number])" :aria-label="`下载第 ${item.number} 张原图`" @click="downloadCatalogImage(item, 'original')">
                   <UiIcon name="download" :size="13"/>
                   原图
                 </button>
-                <button type="button" :disabled="catalogDownloadPending[item.number]" :aria-label="`下载第 ${item.number} 张低保真图`" @click="downloadCatalogImage(item, 'preview')">
+                <button type="button" :aria-busy="catalogDownloadPending[item.number] === 'preview'" :disabled="Boolean(catalogDownloadPending[item.number])" :aria-label="`下载第 ${item.number} 张低保真图`" @click="downloadCatalogImage(item, 'preview')">
                   <UiIcon name="download" :size="13"/>
-                  高清
+                  低保真图
                 </button>
               </div>
-              <span v-if="catalogDownloadErrors[item.number]" class="detail-image-download-error" role="alert">{{ catalogDownloadErrors[item.number] }}</span>
               </template>
               <template v-else>
                 <div class="detail-image-link detail-image-link-skeleton" aria-hidden="true">
@@ -899,7 +884,7 @@ onUnmounted(() => {
           <div v-if="!data && seamlessBrowse" class="detail-catalog-tail detail-catalog-tail-skeleton" aria-hidden="true"><span class="detail-skeleton-tail detail-placeholder"></span></div>
           <div v-if="seamlessBrowse && hasMoreCatalogImages && !loading && !catalogError" ref="catalogTail" class="detail-catalog-tail">
             <p v-if="appendCatalogError" class="detail-catalog-error" role="alert">{{ appendCatalogError }} <button type="button" @click="appendCatalog">重试加载更多图片</button></p>
-            <p v-else-if="appendingCatalog" role="status">正在加载后续图片…</p>
+            <div v-else-if="appendingCatalog" class="ui-loading" role="status"><LoadingIndicator :variant="loadingStyle"/>正在加载后续图片…</div>
             <button v-else type="button" class="settings-action-button" @click="appendCatalog">加载更多图片</button>
           </div>
           <CatalogImagePreview ref="catalogPreview" :fetch-source="fetchSource" :loading-style="loadingStyle"/>
@@ -913,10 +898,10 @@ onUnmounted(() => {
                 <div class="detail-comment-header"><strong>{{ comment.author }}</strong><span>{{ comment.posted }}</span><span v-if="comment.score">评分 {{ comment.score }}</span></div>
                 <p>{{ comment.body }}</p></article>
             </div>
-            <div v-else class="detail-comment-empty">
+            <div v-else class="detail-comment-empty ui-state">
               <span class="detail-comment-empty-icon"><UiIcon name="comment" :size="24" /></span>
               <strong>暂无评论</strong>
-              <p>这个图库还没有收到评论</p>
+              <p>这个画廊还没有收到评论</p>
             </div>
           </template>
           <div v-else class="detail-comments-skeleton" aria-hidden="true">

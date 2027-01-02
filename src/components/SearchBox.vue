@@ -1,14 +1,16 @@
 <!--
-  [INPUT]: 搜索历史偏好、搜索词、画廊分类位掩码、高级筛选、标签索引与站点模式。
+  [INPUT]: 复用 ConfirmDialog。使用全站通知。搜索历史偏好、搜索词、画廊分类位掩码、高级筛选、标签索引与站点模式。
   [OUTPUT]: 恢复本机历史，编辑标签和条件，提交由 buildSearchUrl 生成的源站搜索地址，供首页搜索与调试页共用。
   [POS]: 置于 search-hero 容器内，复用全站搜索框与高级筛选样式。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import ConfirmDialog from './ConfirmDialog.vue';
+import {showMessage} from '../lib/pageMessages.js';
 import {computed, nextTick, ref, watch} from 'vue';
 import {sourceOrigin} from '../lib/sourceSite.js';
 import {preferences} from '../lib/appState.js';
-import {addSearchHistory, historyKey, readSearchHistory} from '../lib/searchHistory.js';
+import {addSearchHistory, clearHistoryPrompt, historyKey, readSearchHistory} from '../lib/searchHistory.js';
 import {siteModeLabels} from '../lib/fusionSearch.js';
 import {parseSearchHandoff} from '../lib/searchHandoff.js';
 import UiIcon from './UiIcon.vue';
@@ -56,6 +58,7 @@ const ratingOptions = [
   { value: '5', label: '5★' },
 ];
 
+const confirmation = ref(null);
 const history = ref([]);
 const historyVisible = computed(() => props.mode && preferences.searchHistory && !preferences.privacyMode && !props.query && suggestionOpen.value && history.value.length);
 const rangeMinimum = computed(() => Math.max(Number(props.filters.f_spf) + 20, Math.ceil(Number(props.filters.f_spf) * 1.25)));
@@ -73,7 +76,6 @@ const chips = computed(() => {
   if (excludedCategoryCount.value) entries.push({key:'categories', label:'排除 ' + excludedCategoryCount.value + ' 类'});
   return entries;
 });
-const categoryNotice = ref('');
 async function focusChip(key) {
   emit('update:expanded',true);
   await nextTick();
@@ -84,7 +86,7 @@ async function focusChip(key) {
   control?.scrollIntoView({block:'nearest'});
 }
 function toggleCategory(mask) {
-  categoryNotice.value = (props.categoryMask ^ mask) === 1023 ? '已恢复全部分类' : '';
+  if ((props.categoryMask ^ mask) === 1023) showMessage('category', '已恢复全部分类', 'warning');
   emit('update:categoryMask', toggleCategoryMask(props.categoryMask, mask));
 }
 function focusSearch(event) {
@@ -93,8 +95,24 @@ function focusSearch(event) {
   if (props.mode && preferences.searchHistory && !preferences.privacyMode) history.value = readSearchHistory();
 }
 function writeHistory(entries) {
-  history.value = entries;
-  try { localStorage.setItem(historyKey, JSON.stringify(entries)); } catch { inputError.value = '无法保存本机搜索历史'; }
+  try {
+    localStorage.setItem(historyKey, JSON.stringify(entries));
+    history.value = entries;
+    return true;
+  } catch {
+    showMessage('history', '无法保存本机搜索历史', 'error');
+    return false;
+  }
+}
+async function clearHistory() {
+  if (await confirmation.value.ask(clearHistoryPrompt) !== 'confirm') return;
+  if (writeHistory([])) showMessage('history', '搜索历史已清空');
+}
+function removeHistory(item) {
+  if (!writeHistory(history.value.filter(row => row !== item))) return;
+  showMessage('history', '已删除搜索记录', 'success', 5000, {
+    label: '撤销', run: () => writeHistory(addSearchHistory(readSearchHistory(), item.url, item.mode)),
+  });
 }
 function historyAction(item, action) {
   if (action === 'restore') {
@@ -122,7 +140,6 @@ async function relax(key) {
 function resetFilters() {
   for (const key of ['f_sh', 'f_sto', 'f_sfl', 'f_sfu', 'f_sft']) props.filters[key] = false;
   for (const key of ['f_spf', 'f_spt', 'f_srdd']) props.filters[key] = '';
-  categoryNotice.value = '';
   if (props.categoryMask) emit('update:categoryMask', 0);
   inputError.value = '';
   suggestionOpen.value = false;
@@ -260,6 +277,7 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
 </script>
 
 <template>
+  <ConfirmDialog ref="confirmation" />
   <div class="search-controls">
     <form class="search-form" :data-onboarding="onboarding ? 'search' : undefined" @submit.prevent="submit">
       <label class="sr-only" :for="`${idPrefix}-input`">搜索内容</label>
@@ -273,7 +291,7 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
              @click="event => { searchCaret = event.target.selectionStart ?? query.length; }"
              @keydown="searchInputKeydown" @blur="!$event.relatedTarget?.closest('.history-list') && (suggestionOpen = false)" />
       <div class="search-actions">
-        <button v-if="query" type="button" class="plain-action" aria-label="清空关键词" @click="emit('update:query', ''); emit('input'); searchInput.focus(); suggestionOpen = true">×</button>
+        <button v-if="query" type="button" class="plain-action" aria-label="清空关键词" @click="emit('update:query', ''); emit('input'); searchInput.focus(); suggestionOpen = true"><UiIcon name="x" :size="17"/></button>
         <button aria-label="高级筛选" class="advanced-toggle" type="button"
                 :data-onboarding="onboarding ? 'filters' : undefined" :aria-expanded="expanded"
                 :aria-controls="`${idPrefix}-advanced-panel`" @click="emit('update:expanded', !expanded)">
@@ -281,18 +299,18 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
           <span v-if="activeFilterCount" class="filter-count">{{ activeFilterCount }}</span>
           <UiIcon class="advanced-chevron" :class="{ open: expanded }" name="chevron-down" :size="14" />
         </button>
-        <button type="submit" class="primary-button" :disabled="loading"
+        <button type="submit" class="primary-button" :disabled="loading" :aria-busy="loading"
                 :aria-label="loading ? loadingLabel : submitLabel">
           <span class="search-caption">{{ loading ? loadingLabel : submitLabel }}</span> <UiIcon name="arrow-right" :size="17" />
         </button>
       </div>
       <div v-if="historyVisible" class="history-list" @mousedown.prevent @focusout="!$event.relatedTarget?.closest('.history-list') && (suggestionOpen = false)">
-        <div><strong>最近搜索</strong><button type="button" @click="writeHistory([])">清空历史</button></div>
+        <div><strong>最近搜索</strong><button type="button" @click="clearHistory">清空历史</button></div>
         <div v-for="item in history" :key="item.mode + item.url">
-          <button type="button" class="history-query" :title="describe(item)" @click="historyAction(item, 'restore')">{{ siteModeLabels[item.mode] }} · {{ describe(item) }}</button>
+          <button type="button" class="history-query" :data-tip="describe(item)" @click="historyAction(item, 'restore')">{{ siteModeLabels[item.mode] }} · {{ describe(item) }}</button>
           <button type="button" @click="historyAction(item, 'save')">保存</button>
           <button type="button" @click="historyAction(item, 'subscribe')">订阅</button>
-          <button type="button" aria-label="删除此条历史" @click="writeHistory(history.filter(row => row !== item))">×</button>
+          <button type="button" aria-label="删除此条历史" @click="removeHistory(item)"><UiIcon name="trash" :size="15"/></button>
         </div>
       </div>
       <div v-if="suggestions.length" :id="`${idPrefix}-tag-suggestions`" class="tag-suggestions" role="listbox" aria-label="标签联想">
@@ -307,7 +325,7 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
     </form>
   </div>
   <div v-if="!expanded && chips.length" class="filter-chips">
-    <span v-for="chip in chips" :key="chip.key"><button type="button" @click="focusChip(chip.key)">{{ chip.label }}</button><button type="button" :aria-label="'移除' + chip.label" @click="relax(chip.key)">×</button></span>
+    <span v-for="chip in chips" :key="chip.key"><button type="button" @click="focusChip(chip.key)">{{ chip.label }}</button><button type="button" :aria-label="'移除' + chip.label" @click="relax(chip.key)"><UiIcon name="remove" :size="14"/></button></span>
     <button type="button" @click="relax()">清空筛选</button>
     <button type="button" @click="emit('update:query', ''); relax()">重置全部</button>
   </div>
@@ -317,7 +335,7 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
       <div class="filter-label-row">
         <h2 class="filter-label">画廊类型过滤<em>点击排除，全部排除时恢复全部分类</em></h2>
         <div class="filter-bar">
-          <span v-if="categoryMask || categoryNotice" class="category-state">{{ categoryMask ? '保留 ' + (10 - excludedCategoryCount) + ' 类，排除 ' + excludedCategoryCount + ' 类' : categoryNotice }}</span>
+          <span v-if="categoryMask" class="category-state">保留 {{ 10 - excludedCategoryCount }} 类，排除 {{ excludedCategoryCount }} 类</span>
           <span class="filter-bar-state" :class="{ active: activeFilterCount }" aria-live="polite">{{ activeFilterCount ? `已启用 ${activeFilterCount} 项` : '未启用筛选' }}</span>
           <button class="filter-reset" type="button" :disabled="!activeFilterCount" @click="resetFilters"><UiIcon name="reset" :size="13" />清空</button>
         </div>
@@ -325,15 +343,15 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
       <div class="category-bar" role="group" aria-label="画廊类型过滤">
         <span v-for="category in galleryCategories" :key="category.mask" class="category-option"><button type="button" class="category-chip"
                 :data-category="category.name" :aria-pressed="Boolean(categoryMask & category.mask)"
-                :title="`${categoryMask & category.mask ? '点击恢复' : '点击过滤'} ${category.name} 画廊`"
+                :data-tip="`${categoryMask & category.mask ? '点击恢复' : '点击过滤'} ${category.name} 画廊`"
                 @click="toggleCategory(category.mask)">{{ category.label }}</button>
-          <button type="button" class="only-type" :aria-label="'仅看 ' + category.label" @click="categoryNotice = ''; emit('update:categoryMask', invertCategoryMask(category.mask))">仅看</button></span>
-        <button class="filter-reset category-invert" type="button" :disabled="!categoryMask" title="反转画廊类型的排除状态" @click="emit('update:categoryMask', invertCategoryMask(categoryMask))"><UiIcon name="swap" :size="13" />反选</button>
+          <button type="button" class="only-type" :aria-label="'仅看 ' + category.label" @click="emit('update:categoryMask', invertCategoryMask(category.mask))">仅看</button></span>
+        <button class="filter-reset category-invert" type="button" :disabled="!categoryMask" data-tip="反转画廊类型的排除状态" @click="emit('update:categoryMask', invertCategoryMask(categoryMask))"><UiIcon name="swap" :size="13" />反选</button>
       </div>
     </div>
     <div class="filter-body">
       <section class="filter-section" aria-label="页数范围">
-        <h2 class="filter-label">页数范围<em title="1–9999 页；同时填写需相差至少 20 页，且最小值不超过最大值的 80%。">相差 ≥ 20 页</em></h2>
+        <h2 class="filter-label">页数范围<em data-tip="1–9999 页；同时填写需相差至少 20 页，且最小值不超过最大值的 80%。">相差 ≥ 20 页</em></h2>
         <div class="range-field">
           <label><input v-model="filters.f_spf" type="text" inputmode="numeric" maxlength="4" placeholder="最少" aria-label="最少页数" /></label>
           <span class="range-divider" aria-hidden="true">—</span>
@@ -350,8 +368,8 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
       <section class="filter-section" aria-label="内容条件">
         <h2 class="filter-label">内容条件</h2>
         <div class="toggle-grid two">
-          <label class="check-row"><input data-filter="f_sh" v-model="filters.f_sh" type="checkbox" /><span>只显示已删除图库</span></label>
-          <label class="check-row"><input data-filter="f_sto" v-model="filters.f_sto" type="checkbox" /><span>只显示有种子的图库</span></label>
+          <label class="check-row"><input data-filter="f_sh" v-model="filters.f_sh" type="checkbox" /><span>只显示已删除的画廊</span></label>
+          <label class="check-row"><input data-filter="f_sto" v-model="filters.f_sto" type="checkbox" /><span>只显示有种子的画廊</span></label>
         </div>
       </section>
       <section class="filter-section" aria-label="禁用自定义过滤器">

@@ -14,6 +14,12 @@ defineProps({
 <template>
   <svg :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
     <template v-if="name === 'home'"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Z"/><path d="M9 21v-7h6v7"/></template>
+    <path v-else-if="name === 'trash'" d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/>
+    <template v-else-if="name === 'remove'"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></template>
+    <path v-else-if="name === 'refresh'" d="M21 4v6h-6m6 0a9 9 0 0 0-16-4M3 20v-6h6m-6 0a9 9 0 0 0 16 4"/>
+    <path v-else-if="name === 'snap'" d="M12 3v18M3 12h6m-3-3 3 3-3 3m15-3h-6m3-3-3 3 3 3"/>
+    <path v-else-if="name === 'fullscreen'" d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>
+    <path v-else-if="name === 'more'" d="M5 12h.2m6.7 0h.2m6.7 0h.2" stroke-width="3"/>
     <template v-else-if="name === 'terminal'"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></template>
     <template v-else-if="name === 'search'"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></template>
     <template v-else-if="name === 'settings'"><path d="M10 2.8h4l.7 2.1 1.7.7 2-.9 2.8 2.8-.9 2 .7 1.7 2.1.8v4l-2.1.7-.7 1.7.9 2-2.8 2.8-2-.9-1.7.7-.7 2.1h-4l-.7-2.1-1.7-.7-2 .9-2.8-2.8.9-2-.7-1.7-2.1-.7v-4l2.1-.8.7-1.7-.9-2 2.8-2.8 2 .9 1.7-.7z" transform="translate(0 -1) scale(.92) translate(1 1)"/><circle cx="12" cy="12" r="2.8"/></template>
@@ -46,6 +52,7 @@ defineProps({
     <template v-else-if="name === 'archive'"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-10 4h6"/></template>
     <template v-else-if="name === 'magnet'"><path d="M4 4h5v10a3 3 0 0 0 6 0V4h5v10a8 8 0 0 1-16 0ZM4 9h5m6 0h5"/></template>
     <template v-else-if="name === 'download'"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></template>
+    <template v-else-if="name === 'warning'"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5M12 17h.01"/></template>
     <template v-else-if="name === 'alert'"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></template>
     <template v-else-if="name === 'check'"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></template>
     <template v-else-if="name === 'lock'"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></template>

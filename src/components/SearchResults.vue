@@ -1,10 +1,13 @@
 <!--
-  [INPUT]: 搜索结果、展示视图、分页与站点状态、标签数据、收藏与阅读进度。
-  [OUTPUT]: 结果标题与分页/视图切换、四种画廊展示与新增角标、标签搜索、位置恢复、封面自动退避重试、对比选择、错误与续载状态。
+  [INPUT]: 复用 SiteChoice、ResultControls。搜索结果、展示视图、分页与站点状态、标签数据、收藏与阅读进度。
+  [OUTPUT]: 结果标题与分页/视图切换、四种画廊展示与标题前的新增标签、标签搜索、位置恢复、封面自动退避重试、对比选择、错误与续载状态。
   [POS]: 置于首页 search-hero 与本机书库之后，作为结果区唯一视图组件。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import SiteChoice from './SiteChoice.vue';
+import LoadingIndicator from './LoadingIndicator.vue';
+import ResultControls from './ResultControls.vue';
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import UiIcon from './UiIcon.vue';
 import SearchCover from './SearchCover.vue';
@@ -14,7 +17,7 @@ import GalleryCompare from './GalleryCompare.vue';
 import {displayImageUrl} from '../lib/sourceSite.js';
 import {localGalleryUrl} from '../lib/parseDetails.js';
 import {libraryGalleryUrl} from '../lib/galleryLibrary.js';
-import {galleryId, siteModeLabels, siteModes} from '../lib/fusionSearch.js';
+import {galleryId} from '../lib/fusionSearch.js';
 
 const props = defineProps({
   result: Object, dirty: Boolean, filters: Object, categoryMask: Number,
@@ -49,12 +52,6 @@ const emit = defineEmits([
   'open-settings', 'toggle-favorite', 'leave-result',
 ]);
 
-const paginationOptions = [
-  { key: 'first', label: '首页', icon: 'first' },
-  { key: 'prev', label: '上一页', icon: 'previous' },
-  { key: 'next', label: '下一页', icon: 'next' },
-  { key: 'last', label: '末页', icon: 'last' },
-];
 const position = ref(0);
 const viewed = ref(new Set());
 const newGalleryIds = computed(() => new Set(props.result?.newIds));
@@ -250,10 +247,10 @@ defineExpose({
 
 <template>
   <section class="results-section" aria-labelledby="results-title" :aria-busy="loading">
-    <button v-if="position && !comparisonItems.length" class="position-chip" type="button" title="返回顶部" @click="top">{{ (firstPageIndex || 0) * preferences.searchPageSize + position }} / {{ result?.total || result?.items.length }} ↑</button>
+    <button v-if="position && !comparisonItems.length" class="position-chip" type="button" data-tip="返回顶部" @click="top">{{ (firstPageIndex || 0) * preferences.searchPageSize + position }} / {{ result?.total || result?.items.length }} ↑</button>
     <div v-if="dirty && result" class="result-actions">搜索条件已修改 <button type="button" @click="emit('resubmit')">重新搜索</button></div>
     <div v-if="comparisonItems.length" class="compare-actions" role="region" aria-label="画廊对比操作">
-      <button v-for="entry in comparisonItems" :key="entry.url" type="button" :title="'移除 ' + entry.title" @click="comparisonItems = comparisonItems.filter(row => row.url !== entry.url)"><img v-if="entry.image" :src="displayImageUrl(entry.image)" width="22" height="30" alt="" />{{ entry.title.slice(0,12) }} ×</button>
+      <button v-for="entry in comparisonItems" :key="entry.url" type="button" :aria-label="'移除 ' + entry.title" @click="comparisonItems = comparisonItems.filter(row => row.url !== entry.url)"><img v-if="entry.image" :src="displayImageUrl(entry.image)" width="22" height="30" alt="" />{{ entry.title.slice(0,12) }} <UiIcon name="remove" :size="14"/></button>
       <span>已选择 {{ comparisonItems.length }} / 2 个画廊</span>
       <button type="button" :disabled="comparisonItems.length !== 2" @click="comparisonOpen = true">对比画廊</button>
       <button type="button" @click="comparisonItems = []">清除选择</button>
@@ -265,27 +262,18 @@ defineExpose({
           <div>
             <div class="results-title-row">
               <h2 id="results-title">搜索结果 <span class="total-pill" :class="{ 'is-placeholder': result?.total == null }">{{ result?.total != null ? `${result.approximate ? '约 ' : ''}${result.total.toLocaleString()} 条` : loading ? '搜索中…' : '—' }}</span></h2>
-              <div class="site-choice" role="group" aria-label="访问站点">
-                <button v-for="mode in siteModes" :key="mode" type="button" :aria-pressed="resultsSiteMode === mode" :title="mode === 'fusion' ? '融合 EH 与 EX' : mode === 'ex' ? 'ExHentai' : 'E-Hentai'" @click="emit('select-site', mode)">{{ siteModeLabels[mode] }}</button>
-              </div>
+              <SiteChoice :model-value="resultsSiteMode" @update:model-value="emit('select-site', $event)"/>
               <details v-if="sourceStats" class="fusion-stats"><summary>来源</summary>本批源页 · {{ sourceStats }}</details>
-              <p v-if="fusionNotice" class="fusion-fallback-note" role="status" :title="fusionNotice"><UiIcon name="alert" :size="14" /><span>{{ fusionNotice }}</span><button v-if="resultsSiteMode === 'fusion'" type="button" @click="emit('retry-fusion')">重新加载</button></p>
+              <button v-if="fusionNotice && resultsSiteMode === 'fusion'" class="fusion-fallback-note" type="button" :data-tip="fusionNotice" @click="emit('retry-fusion')"><UiIcon name="warning" :size="14" />重新加载融合结果</button>
             </div>
             <small class="page-count" :class="{ 'is-placeholder': !result }"><template v-if="result"><template v-if="pagePosition && !result.approximate && firstPageIndex * preferences.searchPageSize + result.items.length <= result.total">{{ firstPageIndex * preferences.searchPageSize + 1 }}–{{ firstPageIndex * preferences.searchPageSize + result.items.length }} / {{ result.total }}</template><template v-else>{{ appended ? '已显示' : '本页' }} {{ result.items.length }} 个条目</template><span v-if="activeQuickLink"> · {{ activeQuickLink }}</span></template><span v-else class="search-placeholder page-count-placeholder" aria-hidden="true"></span></small>
           </div>
         </div>
       </div>
-      <nav class="pagination" aria-label="上方分页">
-        <button v-for="page in paginationOptions.slice(0, 2)" :key="page.key" type="button" :disabled="!result || loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="emit('navigate', page.key)"><UiIcon :name="page.icon" :size="15" /></button>
+      <ResultControls label="上方分页" :view="view" :available="key => !loading && !appendLoading && result?.pages[key]"
+                      @navigate="emit('navigate', $event)" @update:view="emit('update:view', $event)">
         <span class="pagination-current" aria-live="polite">{{ visiblePages }}<template v-if="totalPages"> / {{ result.approximate ? '约 ' : '' }}{{ totalPages }}</template></span>
-        <button v-for="page in paginationOptions.slice(2)" :key="page.key" type="button" :disabled="!result || loading || appendLoading || !result.pages[page.key]" :aria-label="page.label" :title="page.label" @click="emit('navigate', page.key)"><UiIcon :name="page.icon" :size="15" /></button>
-      </nav>
-      <div class="view-switch" :data-view="view" role="group" aria-label="展示形式">
-        <button type="button" :aria-pressed="view === 'thumbnail'" aria-label="缩略图模式" @click="emit('update:view', 'thumbnail')"><UiIcon name="grid" :size="16" /> <span>缩略图</span></button>
-        <button type="button" :aria-pressed="view === 'waterfall'" aria-label="瀑布流模式" @click="emit('update:view', 'waterfall')"><UiIcon name="columns" :size="17" /> <span>瀑布流</span></button>
-        <button type="button" :aria-pressed="view === 'expanded'" aria-label="扩展模式" @click="emit('update:view', 'expanded')"><UiIcon name="list" :size="17" /> <span>扩展</span></button>
-        <button type="button" :aria-pressed="view === 'minimal'" aria-label="最小化模式" @click="emit('update:view', 'minimal')"><UiIcon name="rows" :size="16" /> <span>最小化</span></button>
-      </div>
+      </ResultControls>
     </div>
     <div v-if="pagePosition || loading || result" class="page-position" :class="{ 'is-placeholder': !pagePosition }" :title="pagePosition ? `${pagePosition.label} · 结果位置约 ${pagePosition.start}%–${pagePosition.end}%（按结果总数估算）` : undefined" role="group" :aria-label="pagePosition ? `结果位置约 ${pagePosition.start}% 到 ${pagePosition.end}%` : '结果位置'" :aria-hidden="pagePosition ? undefined : 'true'">
       <div class="page-position-track" role="progressbar" :aria-valuenow="pagePosition?.end ?? 0" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="pagePosition ? `约 ${pagePosition.start}% 到 ${pagePosition.end}%` : undefined" aria-label="结果位置"><span v-if="pagePosition" :style="{ left: `${pagePosition.start}%`, width: `${pagePosition.end - pagePosition.start}%` }"></span></div>
@@ -295,7 +283,7 @@ defineExpose({
     <SearchSkeleton :single="preferences.mobileSingleColumn" v-if="loading && !result" :view="view" :columns="preferences.searchColumns" :style="{ '--thumb-columns': preferences.searchColumns }"/>
     <div v-else-if="!result && !error" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>从一次搜索开始</strong><p>输入关键词，按需调整高级筛选，结果会显示在这里</p></div>
     <template v-else-if="result">
-      <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的图库</strong><p>换个关键词或放宽筛选条件试试</p><div class="result-actions">
+      <div v-if="!result.items.length" class="message empty-state"><span class="message-icon"><UiIcon name="search" :size="29" /></span><strong>没有找到匹配的画廊</strong><p>换个关键词或放宽筛选条件试试</p><div class="result-actions">
         <button v-if="filters.f_srdd" type="button" @click="emit('relax','f_srdd')">移除评分限制</button>
         <button v-if="categoryMask || Object.keys(filters).some(k => k !== 'advanced' && filters[k])" type="button" @click="emit('relax')">清空筛选</button>
         <button v-if="resultsSiteMode !== 'fusion'" type="button" @click="emit('select-site','fusion')">切换融合搜索</button>
@@ -316,19 +304,18 @@ defineExpose({
                 <span v-else class="no-torrent">暂无种子</span></div>
               <div class="minimal-content"><h3 class="item-title"><span v-if="newGalleryIds.has(galleryId(item.url))" class="new-sticker" role="img" aria-label="新增画廊">NEW</span><small v-if="progress.has(item.url)" class="read-status">{{ progress.get(item.url) }}</small><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="onLeaveResult($event, item)">{{ item.title }}</a></h3>
                 <div v-if="item.tagGroups.length" class="minimal-tags"><span v-for="group in item.tagGroups" :key="group.label"><b>{{ group.label }}：</b><template
-                    v-for="(tag, tagIndex) in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag-detail-trigger" :title="tag.key"
+                    v-for="(tag, tagIndex) in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag-detail-trigger" :data-tip="tag.key"
                                                                                                    @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else
                                                                                                                                                                      :title="tag.key || tag.original">{{
                     tagText(tag)
                   }}</span><template v-if="tagIndex < group.values.length - 1"> · </template></template></span></div>
                 <div class="minimal-preview"><SearchCover :key="item.image" :image="item.image" alt="" /></div>
-                <button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="emit('toggle-favorite', item)"><UiIcon name="bookmark" :size="15" /></button>
+                <button v-if="item.url" type="button" class="gallery-favorite" :data-tip="favoriteUrls.has(libraryGalleryUrl(item.url)) ? '取消收藏' : '收藏画廊'" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="emit('toggle-favorite', item)"><UiIcon name="bookmark" :size="15" /></button>
               </div>
               <div class="minimal-pages">{{ item.pages || '页数未知' }}</div>
             </template>
             <template v-else>
               <a class="item-image" :aria-label="`封面：${item.title}`" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="onLeaveResult($event, item)">
-                <span v-if="newGalleryIds.has(galleryId(item.url))" class="new-sticker" role="img" aria-label="新增画廊">NEW</span>
                 <SearchCover :key="item.image" :image="item.image" :alt="item.title" :matte="view === 'thumbnail'" />
                 <template v-if="view === 'thumbnail'">
                   <span class="cover-pages">{{ item.pages.match(/^\d+/)?.[0] || '?' }} 页</span>
@@ -336,8 +323,8 @@ defineExpose({
                   <span v-if="item.url && readingByUrl.has(libraryGalleryUrl(item.url))" class="cover-progress" :style="{width: readingByUrl.get(libraryGalleryUrl(item.url)) * 100 + '%'}"></span>
                 </template>
               </a>
-              <h3 class="item-title"><small v-if="progress.has(item.url)" class="read-status">{{ progress.get(item.url) }}</small><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="onLeaveResult($event, item)">{{ item.title }}</a></h3>
-              <div class="item-main"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span><span v-if="view !== 'thumbnail' && item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="emit('toggle-favorite', item)"><UiIcon name="bookmark" :size="15" /></button></div>
+              <h3 class="item-title"><span v-if="newGalleryIds.has(galleryId(item.url))" class="new-sticker" role="img" aria-label="新增画廊">NEW</span><small v-if="progress.has(item.url)" class="read-status">{{ progress.get(item.url) }}</small><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="onLeaveResult($event, item)">{{ item.title }}</a></h3>
+              <div class="item-main"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span><span v-if="view !== 'thumbnail' && item.ratingPosition" class="rating-stars" role="img" aria-label="站点星级" :style="{ backgroundImage: `url(https://ehgt.org/g/${item.ratingSprite})`, backgroundPosition: item.ratingPosition }"></span><button v-if="item.url" type="button" class="gallery-favorite" :data-tip="favoriteUrls.has(libraryGalleryUrl(item.url)) ? '取消收藏' : '收藏画廊'" :aria-label="`收藏：${item.title}`" :aria-pressed="favoriteUrls.has(libraryGalleryUrl(item.url))" @click="emit('toggle-favorite', item)"><UiIcon name="bookmark" :size="15" /></button></div>
               <div class="item-details">
                 <span v-if="view === 'thumbnail' && item.uploader" class="card-uploader" :title="item.uploader">{{ item.uploader }}</span>
                 <time :datetime="item.published.replace(' ', 'T')" :title="item.published">
@@ -345,15 +332,15 @@ defineExpose({
                   {{ view !== 'thumbnail' ? (item.published || '时间未知') : relativePublished(item.published) }}
                 </time>
                 <span v-if="view !== 'thumbnail'" :title="item.pages" class="item-pages"><UiIcon :size="14" name="book"/>{{ item.pages || '页数未知' }}</span>
-                <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link item-torrent" label="种子" title="打开种子" :icon-size="14"/>
+                <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link item-torrent" label="种子" data-tip="打开种子" :icon-size="14"/>
                 <span v-else-if="view === 'expanded'" class="no-torrent item-torrent"><UiIcon :size="14" name="download"/>暂无种子</span></div>
-              <div class="item-extra"><a v-if="item.uploaderUrl" :href="item.uploaderUrl" target="_blank" rel="noopener noreferrer">上传者：{{ item.uploader }}</a><div v-for="group in item.tagGroups" :key="group.label" class="tag-group"><span>{{ group.label }}</span><div><template v-for="tag in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag tag-detail-trigger" :title="tag.key" @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else class="tag" :title="tag.key || tag.original">{{ tagText(tag) }}</span></template></div></div></div>
+              <div class="item-extra"><a v-if="item.uploaderUrl" :href="item.uploaderUrl" target="_blank" rel="noopener noreferrer">上传者：{{ item.uploader }}</a><div v-for="group in item.tagGroups" :key="group.label" class="tag-group"><span>{{ group.label }}</span><div><template v-for="tag in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag tag-detail-trigger" :data-tip="tag.key" @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else class="tag" :title="tag.key || tag.original">{{ tagText(tag) }}</span></template></div></div></div>
             </template>
           </article>
         </template>
       </div>
       <div v-if="result.items.length" ref="resultsEnd">
-        <p v-if="appendLoading" class="search-loading-note search-page-divider" role="status">正在加载下一页…</p>
+        <div v-if="appendLoading" class="search-loading-note search-page-divider ui-loading" role="status"><LoadingIndicator :variant="preferences.loadingStyle"/>正在加载下一页…</div>
         <div v-else-if="appendError" class="search-loading-note">
           <p role="alert">下一页加载失败：{{ appendError }}</p>
           <button type="button" class="settings-action-button" @click="emit('append')">重试加载</button>
@@ -389,35 +376,20 @@ defineExpose({
 .visited .item-title a { opacity:.65; }
 .read-status { color:var(--interaction); font-size:var(--fs-caption); margin-right:6px; }
 
-.gallery .is-new .item-image { position: relative; }
 .new-sticker {
-    position: absolute;
-    z-index: 3;
-    top: 4px;
-    left: 4px;
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 36px;
-    transform: rotate(-10deg);
-    filter: drop-shadow(0 1px 1px #38140770);
-    pointer-events: none;
-    color: white;
-    font: italic 1000 14px/1 Arial, sans-serif;
-    letter-spacing: -.6px;
-    text-shadow: 0 1px #92101b;
+    display: inline-block;
+    flex: none;
+    margin-right: 5px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #d7f4ef;
+    color: #00665f;
+    font: 800 10px/16px Arial, sans-serif;
+    letter-spacing: .3px;
+    vertical-align: 1px;
 }
-.new-sticker::before, .new-sticker::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: #ffe55c;
-    clip-path: polygon(0 50%,10% 39%,3% 22%,19% 23%,17% 6%,33% 15%,40% 0,51% 12%,62% 0,68% 14%,84% 6%,82% 23%,97% 21%,90% 40%,100% 50%,90% 61%,97% 78%,81% 77%,83% 94%,67% 85%,60% 100%,49% 88%,38% 100%,32% 86%,16% 94%,18% 77%,3% 79%,10% 60%);
-}
-.new-sticker::after { inset: 2px; background: #d71931; }
-.gallery.thumbnail .new-sticker { top: 34px; }
-.gallery.minimal .is-new .minimal-content .item-title { display: flex; align-items: center; }.minimal-content .new-sticker { flex: none; position: relative; inset: auto; margin-right: 4px; width: 42px; height: 26px; font-size: 11px; }
+:root[data-theme="dark"] .new-sticker { background: #164b47; color: #a4f2e5; }
+.gallery.minimal .is-new .minimal-content .item-title { display: flex; align-items: center; }
 .similar-origin-badge { position: absolute; z-index: 3; right: 6px; bottom: 6px; padding: 2px 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text-primary); font-size: var(--fs-caption); }
 .compare-actions { position: fixed; z-index: 80; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px #0004; }
 .gallery-item.compare-selected { outline: 2px solid var(--text-accent); outline-offset: -2px; }
@@ -432,16 +404,13 @@ defineExpose({
 .results-title-row .fusion-stats { padding: 0 var(--space-2); border-radius: var(--radius-1); line-height: 22px; }
 .results-title-row .total-pill { height: 24px; margin: 0; min-width: 72px; justify-content: center; }
 .results-title-row .site-choice { height: 24px; padding: 1px; gap: 1px; border-radius: var(--radius-1); }
-.results-title-row .site-choice button { height: 20px; min-height: 20px; padding-block: 0; padding-inline: var(--space-2); border-radius: 2px; line-height: 20px; }
+.results-title-row .site-choice :deep(button) { height: 20px; min-height: 20px; padding-block: 0; padding-inline: var(--space-2); border-radius: 2px; line-height: 20px; }
 /* 数量先用文案占位，加载完成后只替换数字，避免整块骨架跳动。 */
 .total-pill.is-placeholder { min-width: 72px; justify-content: center; color: var(--text-muted, #849487) !important; }
 .page-count.is-placeholder { display: flex; align-items: center; height: 18px; line-height: 1; }
 .page-count-placeholder { display: inline-block; width: 176px; height: 12px; margin: 0; }
 @media (max-width: 760px) { .page-count.is-placeholder { display: none; } }
-.fusion-fallback-note { display: inline-flex; flex: 1 1 120px; align-items: center; gap: var(--space-1); min-width: 0; max-width: 100%; margin: 0; color: var(--text-muted, #87968b); font-size: var(--fs-caption); line-height: 24px; }
-.fusion-fallback-note > svg { flex: none; }
-.fusion-fallback-note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fusion-fallback-note button { flex: none; padding: 0; border: 0; background: transparent; color: var(--text-accent, #315e43); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fusion-fallback-note { display: inline-flex; align-items: center; gap: var(--space-1); border: 0; background: transparent; color: var(--semantic-warning-text); font-size: var(--fs-caption); cursor: pointer; }
 @media (min-width: 961px) {
     .results-heading > .pagination,
     .results-heading > .view-switch { transform: translateY(-11px); }

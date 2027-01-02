@@ -1,10 +1,12 @@
 <!--
-  [INPUT]: 接收两条画廊地址，读取源站详情与标签。
+  [INPUT]: 使用 UiIcon。接收两条画廊地址，读取源站详情与标签。
   [OUTPUT]: 在对话框中比较元数据、画师、作品、角色和其他标签。
   [POS]: 搜索结果的画廊对比视图。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import LoadingIndicator from './LoadingIndicator.vue';
+import UiIcon from './UiIcon.vue';
 import {onMounted, ref, watch} from 'vue';
 import {parseGalleryDetail} from '../lib/parseDetails.js';
 
@@ -17,7 +19,7 @@ const differences = ref(false);
 const loading = ref(false);
 const error = ref('');
 let version = 0;
-watch(() => props.items, async items => {
+async function load(items) {
   const request = ++version;
   details.value = [];
   error.value = '';
@@ -36,7 +38,8 @@ watch(() => props.items, async items => {
   } finally {
     if (request === version) loading.value = false;
   }
-}, {immediate: true});
+}
+watch(() => props.items, load, {immediate: true});
 
 function values(detail, group) {
   return detail.tags.filter(item => group === '其他标签' ? !['artist', 'parody', 'character'].includes(item.label.toLowerCase()) : item.label.toLowerCase() === group)
@@ -56,9 +59,9 @@ function shown(detail, group, index) {
 
 <template>
   <dialog ref="dialog" class="settings-dialog compare-dialog" aria-labelledby="compare-title" @cancel.prevent="emit('close')">
-    <div class="dialog-heading"><h2 id="compare-title">画廊对比</h2><button type="button" aria-label="关闭对比" @click="emit('close')">×</button></div>
-    <p v-if="loading" role="status">正在加载画廊详情…</p>
-    <p v-else-if="error" role="alert">{{ error }}</p>
+    <div class="dialog-heading"><h2 id="compare-title">画廊对比</h2><button type="button" class="close-button" aria-label="关闭对比" @click="emit('close')"><UiIcon name="x" :size="20"/></button></div>
+    <div v-if="loading" class="ui-loading" role="status"><LoadingIndicator/>正在加载画廊详情…</div>
+    <div v-else-if="error" class="ui-state" role="alert"><UiIcon name="alert" :size="24"/><strong>无法加载对比</strong><p>{{ error }}</p><button type="button" class="settings-action-button" @click="load(items)">重试</button></div>
     <div v-else-if="details.length === 2" class="compare-table" role="table" aria-label="画廊标签对比">
       <label><input type="checkbox" v-model="differences"/> 仅看差异</label>
       <div role="row"><strong role="columnheader">画廊</strong><strong v-for="(detail, index) in details" :key="index" role="columnheader">{{ detail.title }}</strong></div>

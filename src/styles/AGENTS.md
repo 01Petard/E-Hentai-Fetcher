@@ -11,6 +11,7 @@
 - `privacyMode.css` 控制图片模糊、临时显示、标题模糊与订阅封面隐藏。
 - `system.css` 将主题变量应用到各页面和浮层。
 - `refinements.css` 调整搜索、阅读、订阅和配置的交互状态及窄屏布局。
+- `controls.css` 统一控件尺寸、开关、弹窗、说明、进度、状态标记和键盘焦点。
 - `motion.css` 定义页面入场、控件反馈和减弱动效规则。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

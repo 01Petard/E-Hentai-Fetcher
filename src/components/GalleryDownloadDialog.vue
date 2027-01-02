@@ -1,13 +1,15 @@
 <!--
-  [INPUT]: 接收画廊详情，使用 galleryDownload 预检首张原图并获取图片。
-  [OUTPUT]: 按本次任务确认原图回退策略，展示可最小化的图库下载进度和质量摘要，用 zip.js 打包并保存图片。
-  [POS]: 详情页按需加载的图库下载弹窗。
+  [INPUT]: 复用 ConfirmDialog。使用全站通知。接收画廊详情，使用 galleryDownload 预检首张原图并获取图片。
+  [OUTPUT]: 按本次任务确认原图回退策略，展示可最小化的画廊下载进度和质量摘要，用 zip.js 打包并保存图片。
+  [POS]: 详情页按需加载的画廊下载弹窗。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {computed, onUnmounted, ref} from 'vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import {computed, onUnmounted, ref, watch} from 'vue';
 import {parseGalleryDetail, parseImageDetail} from '../lib/parseDetails.js';
 import {archiveImageName, collectGalleryImages, downloadGalleryImage, failedPagesText, inspectGalleryImage, selectedRange} from '../lib/galleryDownload.js';
+import {clearMessage, showMessage} from '../lib/pageMessages.js';
 import UiIcon from './UiIcon.vue';
 
 // zip.js 体积较大，拆出弹窗主包后在打开弹窗和开始下载时按需载入。
@@ -22,6 +24,7 @@ function loadZip() {
 
 const props = defineProps({fetchSource: {type: Function, required: true}});
 const dialog = ref(null);
+const confirmation = ref(null);
 const minimized = ref(false);
 function restore() {
   minimized.value = false;
@@ -41,7 +44,7 @@ const mode = ref('ask');
 const phase = ref('idle');
 const active = computed(() => ['collecting', 'checking', 'confirm', 'downloading', 'saving', 'ready'].includes(phase.value));
 const fallbackReason = ref('');
-const error = ref('');
+const rangeError = ref('');
 const pages = ref([]);
 const usingBlob = ref(false);
 const completed = computed(() => pages.value.filter(page => page.status === 'done').length);
@@ -59,7 +62,7 @@ function open(item) {
   endPage.value = String(item.totalImages);
   mode.value = 'ask';
   phase.value = 'idle';
-  error.value = '';
+  rangeError.value = '';
   pages.value = [];
   closeAfterCancel = false;
   usingBlob.value = !window.showSaveFilePicker;
@@ -84,6 +87,7 @@ async function discard() {
 }
 
 function cancelDownload() {
+  clearMessage('gallery-download');
   session?.controller.abort();
   if (phase.value === 'ready') {
     phase.value = 'idle';
@@ -92,8 +96,28 @@ function cancelDownload() {
   }
 }
 
+watch(active, running => {
+  if (!running) confirmation.value?.dismiss();
+});
+
+function minimize() {
+  minimized.value = true;
+  dialog.value.close();
+}
+
 async function close() {
-  if (['collecting', 'checking', 'confirm', 'downloading', 'saving'].includes(phase.value)) {
+  if (active.value) {
+    const saving = phase.value === 'saving';
+    const choice = await confirmation.value.ask({
+      title: saving ? '正在保存 ZIP' : '下载任务尚未结束',
+      description: saving ? '保存期间可以最小化窗口，完成后会显示通知。' : '最小化后任务会保留。取消下载会丢弃尚未保存的内容，无法撤销。',
+      label: saving ? '最小化' : '取消下载', cancelLabel: saving ? '继续等待' : '继续下载',
+      alternate: saving ? '' : '最小化', warning: saving,
+    });
+    if (choice === 'cancel' || !active.value) return;
+    if (choice === 'alternate' || saving || phase.value === 'saving') return minimize();
+  }
+  if (['collecting', 'checking', 'confirm', 'downloading'].includes(phase.value)) {
     closeAfterCancel = true;
     cancelDownload();
     return;
@@ -193,9 +217,13 @@ async function finish() {
     session = null;
   }
   phase.value = 'done';
+  if (failed.value.length) showMessage('gallery-download', `ZIP 已保存，缺失 ${failed.value.length} 页`, 'warning');
+  else if (fallbackCount.value) showMessage('gallery-download', `ZIP 已保存，${fallbackCount.value} 页使用低保真图`, 'warning');
+  else showMessage('gallery-download', 'ZIP 已保存');
 }
 
 async function run(targets) {
+  clearMessage('gallery-download');
   phase.value = 'downloading';
   try {
     if (!session.writer) {
@@ -205,15 +233,17 @@ async function run(targets) {
       session.writer = new zip.ZipWriter(session.writable || new zip.BlobWriter('application/zip'), {level: 0});
     }
     await processPages(targets);
-    if (failed.value.length) phase.value = 'ready';
-    else await finish();
+    if (failed.value.length) {
+      phase.value = 'ready';
+      showMessage('gallery-download', `${failed.value.length} 页下载失败，可重试失败页`, 'error');
+    } else await finish();
   } catch (failure) {
     if (session?.controller.signal.aborted) {
       phase.value = 'idle';
       pages.value = [];
     } else {
       phase.value = 'error';
-      error.value = failure.message || '图库下载失败';
+      showMessage('gallery-download', failure.message || '画廊下载失败', 'error');
     }
     await discard();
   } finally {
@@ -226,10 +256,11 @@ async function run(targets) {
 
 async function start() {
   if (session || phase.value !== 'idle') return;
-  error.value = '';
+  clearMessage('gallery-download');
+  rangeError.value = '';
   let range;
   try { range = selectedRange(scope.value, startPage.value, endPage.value, gallery.value.totalImages); }
-  catch (failure) { error.value = failure.message; return; }
+  catch (failure) { rangeError.value = failure.message; return; }
 
   phase.value = 'collecting';
   const controller = new AbortController();
@@ -256,12 +287,13 @@ async function start() {
     }
     await run(pages.value);
   } catch (failure) {
-    if (!signal.aborted && failure.name !== 'AbortError') error.value = failure.message || '原图检查失败';
+    const cancelled = signal.aborted || failure.name === 'AbortError';
     phase.value = 'idle';
     minimized.value = false;
     pages.value = [];
     await discard();
     if (!closeAfterCancel && dialog.value && !dialog.value.open) dialog.value.showModal();
+    if (!cancelled) showMessage('gallery-download', failure.message || '原图检查失败', 'error');
   } finally {
     if (closeAfterCancel && !session) {
       dialog.value?.close();
@@ -284,7 +316,7 @@ async function exportPartial() {
   try { await finish(); }
   catch (failure) {
     phase.value = 'error';
-    error.value = failure.message || 'ZIP 保存失败';
+    showMessage('gallery-download', failure.message || 'ZIP 保存失败', 'error');
     await discard();
   }
 }
@@ -294,16 +326,18 @@ defineExpose({open});
 </script>
 
 <template>
+  <ConfirmDialog ref="confirmation" />
   <button v-if="minimized" type="button" class="minimized-download" @click="restore">
     {{ ({collecting:'读取目录',checking:'检查原图',confirm:'等待确认回退',downloading:'正在下载',ready:'有缺页',done:'ZIP 已保存',saving:'正在保存',error:'下载失败'})[phase] }} · {{ completed }}/{{ pages.length }}　展开
+    <progress v-if="pages.length" aria-label="下载进度" :max="pages.length" :value="completed"/>
   </button>
   <dialog ref="dialog" class="gallery-download-dialog" aria-labelledby="gallery-download-title" @cancel.prevent="close">
     <header class="gallery-download-heading">
       <div class="gallery-download-heading-text">
-        <h2 id="gallery-download-title"><UiIcon name="archive" :size="18"/>图库下载</h2>
+        <h2 id="gallery-download-title"><UiIcon name="archive" :size="18"/>画廊下载</h2>
         <p class="gallery-download-gallery" :title="gallery?.title">{{ gallery?.title }}</p>
       </div>
-      <button type="button" class="close-button" aria-label="关闭图库下载" @click="close"><UiIcon name="x" :size="20"/></button>
+      <button type="button" class="close-button" aria-label="关闭画廊下载" @click="close"><UiIcon name="x" :size="20"/></button>
     </header>
     <div class="gallery-download-content">
       <template v-if="gallery">
@@ -317,7 +351,7 @@ defineExpose({open});
         </div>
         <p class="gallery-download-note">仅预检所选范围的第一页，后续逐页优先下载原图。原图缺失或重试失败时，{{ mode === 'ask' ? '首次询问，选择仅对本次下载生效。' : mode === 'preferred' ? '自动使用低保真图。' : '记为缺页，可在下载结束后重试。' }}原图请求可能消耗源站配额。</p>
         <p v-if="usingBlob" class="gallery-download-note">当前浏览器将 ZIP 保存在内存中再下载；大画廊可能因内存不足而失败。</p>
-        <p v-if="error" class="gallery-download-error" role="alert">{{ error }}</p>
+        <p v-if="rangeError" class="gallery-download-error" role="alert">{{ rangeError }}</p>
         <div v-if="phase === 'checking'" class="gallery-download-progress" role="status">
           <span>正在检查第 {{ pages[0].number }} 页的原图链接…</span>
         </div>
@@ -343,21 +377,22 @@ defineExpose({open});
         </div>
         <div v-if="pages.length && !['checking', 'confirm'].includes(phase)" class="gallery-download-list" aria-label="逐页下载状态"><div v-for="page in pages" :key="page.number" :class="{'gallery-download-error': page.status === 'failed'}"><strong>{{ page.number }}</strong><span v-if="page.status === 'done'">{{ page.quality === 'preview' ? '低保真图' : '原图' }}完成</span><span v-else-if="page.status === 'failed'" class="gallery-download-error">{{ page.error }}</span><span v-else-if="page.status === 'loading'">下载中{{ page.attempt ? `（${page.attempt}）` : '' }}</span><span v-else>等待中</span></div></div>
         <div class="gallery-download-actions">
-          <button v-if="phase === 'idle'" type="button" class="gallery-download-primary" @click="start"><UiIcon name="download" :size="16"/>开始下载</button>
+          <button v-if="phase === 'idle'" type="button" class="settings-action-button is-primary" @click="start"><UiIcon name="download" :size="16"/>开始下载</button>
           <span v-else-if="phase === 'collecting'">正在读取目录…</span>
           <span v-else-if="phase === 'saving'">正在保存 ZIP…</span>
-          <span v-else-if="phase === 'done'">ZIP 已保存</span>
+          <span v-else-if="phase === 'done'" class="download-complete">ZIP 已保存</span>
+          <span v-else-if="phase === 'error'" class="gallery-download-error">下载失败</span>
           <template v-else-if="phase === 'confirm'">
-            <button type="button" class="gallery-download-primary" @click="chooseFallback('preferred')">允许回退到低保真图</button>
-            <button type="button" @click="chooseFallback('original')">仅下载原图</button>
+            <button type="button" class="settings-action-button is-primary" @click="chooseFallback('preferred')">允许回退到低保真图</button>
+            <button type="button" class="settings-action-button" @click="chooseFallback('original')">仅下载原图</button>
           </template>
           <template v-else-if="phase === 'ready'">
-            <button type="button" @click="retryFailed">重试失败页</button>
-            <button type="button" class="gallery-download-primary" @click="exportPartial">导出缺页 ZIP</button>
+            <button type="button" class="settings-action-button" @click="retryFailed">重试失败页</button>
+            <button type="button" class="settings-action-button is-primary" @click="exportPartial">导出缺页 ZIP</button>
           </template>
-          <button v-if="['collecting', 'checking', 'confirm', 'downloading', 'ready'].includes(phase)" type="button" @click="cancelDownload">取消下载</button>
+          <button v-if="['collecting', 'checking', 'confirm', 'downloading', 'ready'].includes(phase)" type="button" class="settings-action-button is-destructive" @click="cancelDownload">取消下载</button>
           <div v-if="active" class="minimize-row">
-            <button type="button" title="离开页面会中断下载" @click="minimized = true; dialog.close()">最小化</button>
+            <button class="settings-action-button" type="button" data-tip="离开页面会中断下载" @click="minimize">最小化</button>
           </div>
         </div>
       </template>
@@ -366,6 +401,7 @@ defineExpose({open});
 </template>
 <style scoped>
 .minimize-row { flex-basis: 100%; }
+.download-complete { color: var(--semantic-success-text); }
 .fallback-warning { color: var(--semantic-warning-text); background: color-mix(in srgb, var(--semantic-warning) 10%, var(--paper-0)); overflow-wrap: anywhere; }
 .minimized-download { position:fixed; left:12px; bottom:74px; padding:12px; background:var(--paper-0); color:var(--interaction); border:1px solid var(--border); box-shadow:0 4px 18px #0002; border-radius:10px; cursor:pointer; z-index:26; }
 </style>

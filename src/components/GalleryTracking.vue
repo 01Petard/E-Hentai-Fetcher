@@ -1,7 +1,7 @@
 <!--
   [INPUT]: 全部与当前站点可见的收藏画廊、收藏面板展开状态。
   [OUTPUT]: 头部我的收藏入口与空状态提示，编辑入口指向系统配置。
-  [POS]: 置于 search-shelves 容器内，与快速导航并列。
+  [POS]: 置于 search-shelves 容器内，与快捷导航并列。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

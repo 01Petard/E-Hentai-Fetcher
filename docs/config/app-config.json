@@ -5,6 +5,12 @@
     "format": "gallery-lens.configuration",
     "version": 1,
     "preferences": {
+      "quickLinkSmartSort": true,
+      "searchHistory": true,
+      "readerRTL": false,
+      "hidePrivateTitles": false,
+      "hidePrivateRecent": true,
+      "hidePrivateInbox": true,
       "searchPageSize": 50,
       "searchColumns": 9,
       "mobileSingleColumn": false,
@@ -62,94 +68,89 @@
         "sortOrder": 6
       },
       {
-        "label": "ManAI",
-        "url": "/?f_search=ManAI",
-        "sortOrder": 7
-      },
-      {
         "label": "Hajily",
         "url": "/?f_search=Hajily",
-        "sortOrder": 8
+        "sortOrder": 7
       },
       {
         "label": "Oni-noboru",
         "url": "/?f_search=oni-noboru",
-        "sortOrder": 9
+        "sortOrder": 8
       },
       {
         "label": "kelingkl屋",
         "url": "/?f_search=kelingkl%E5%B1%8B",
-        "sortOrder": 10
+        "sortOrder": 9
       },
       {
         "label": "XXAO",
         "url": "/?f_search=XXAO",
-        "sortOrder": 11
+        "sortOrder": 10
       },
       {
         "label": "Revi AI ART",
         "url": "/?f_search=Revi+AI+ART",
-        "sortOrder": 12
+        "sortOrder": 11
       },
       {
         "label": "ChocoPizza",
         "url": "/?f_search=ChocoPizza",
-        "sortOrder": 13
+        "sortOrder": 12
       },
       {
         "label": "Dr.Bon",
         "url": "/?f_search=Dr.Bon",
-        "sortOrder": 14
+        "sortOrder": 13
       },
       {
         "label": "hanajisensei",
         "url": "/?f_search=hanajisensei",
-        "sortOrder": 15
+        "sortOrder": 14
       },
       {
         "label": "LeeAI巨乳",
         "url": "/?f_search=LeeAI%E5%B7%A8%E4%B9%B3",
-        "sortOrder": 16
+        "sortOrder": 15
       },
       {
         "label": "onei_deshou",
         "url": "/?f_search=onei_deshou",
-        "sortOrder": 17
+        "sortOrder": 16
       },
       {
         "label": "MoriAAA",
         "url": "/?f_search=moriaaa",
-        "sortOrder": 18
+        "sortOrder": 17
       },
       {
         "label": "YakeArt",
         "url": "/?f_search=YakeArt",
-        "sortOrder": 19
+        "sortOrder": 18
       },
       {
         "label": "Kanamiecchi",
         "url": "/?f_search=Kanamiecchi",
-        "sortOrder": 20
-      },
-      {
-        "label": "上传者 bb2333",
-        "url": "/uploader/bb2333",
-        "sortOrder": 21
-      },
-      {
-        "label": "上传者demo1997",
-        "url": "/uploader/demo1997",
-        "sortOrder": 22
-      },
-      {
-        "label": "上传者JeffreyMa",
-        "url": "/uploader/JeffreyMa",
-        "sortOrder": 23
+        "sortOrder": 19
       },
       {
         "label": "自定义",
         "url": "/?f_search=f:%22big+ass%24%22%3Bf:stockings%24%3Bf:%22big+breasts%24%22%3Bf:blowjob%24%3Bo:%22ai+generated%24%E2%80%9D&f_srdd=4&advsearch=1",
-        "sortOrder": 24
+        "sortOrder": 20
+      },
+      {
+        "label": "歐派",
+        "url": "/?f_search=%E6%AD%90%E6%B4%BE",
+        "sortOrder": 21
+      },
+      {
+        "label": "上传者：青山禾",
+        "url": "/uploader/%E9%9D%92%E5%B1%B1%E7%A6%BE",
+        "sortOrder": 22
+      },
+      {
+        "label": "KALA AI",
+        "url": "/?f_search=KALA+AI",
+        "sortOrder": 23
       }
     ],
     "gallery": {
@@ -165,6 +166,14 @@
     "format": "gallery-lens.personal-data",
     "version": 1,
     "favorites": [
+      {
+        "url": "https://e-hentai.org/g/4446783/eca7bb5806/",
+        "title": "(C109) [O.N Art Works (Oni-noboru)] BEYOND BLUE:CURTAIN CALL (Blue Archive)"
+      },
+      {
+        "url": "https://e-hentai.org/g/4339254/96db3e0383/",
+        "title": "[kiki/Kikipig] 艾弗里特 ／ Everette [AI Generated]"
+      },
       {
         "url": "https://e-hentai.org/g/4376283/f55db623e3/",
         "title": "[Patreon] ChocoPizza (66) [AI Generated]"
@@ -229,8 +238,13 @@
         "url": "https://e-hentai.org/?f_search=Dr.Bon",
         "label": "Dr.Bon",
         "paused": false
+      },
+      {
+        "url": "https://e-hentai.org/?f_search=KALA+AI",
+        "label": "KALA AI",
+        "paused": false
       }
     ]
   },
-  "exportedAt": "2026-12-26T13:21:59.161Z"
+  "exportedAt": "2027-01-02T13:05:51.133Z"
 }

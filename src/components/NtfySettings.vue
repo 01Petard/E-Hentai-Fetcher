@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 读取当前浏览器的 ntfy 主题及凭据。
+  [INPUT]: 使用全站通知和 ConfirmDialog。读取当前浏览器的 ntfy 主题及凭据。
   [OUTPUT]: 提示未保存的修改，保存通知配置并发布测试消息。
   [POS]: 系统配置内的订阅通知设置。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,44 +7,48 @@
 <script setup>
 import {reactive, ref} from 'vue';
 import {ntfyKey, publishNtfy, readNtfySettings, validateNtfySettings} from '../lib/ntfyNotifications.js';
+import {showMessage} from '../lib/pageMessages.js';
+import ConfirmDialog from './ConfirmDialog.vue';
 import UiIcon from './UiIcon.vue';
 import {subscriptionsPath} from '../lib/subscriptionInbox.js';
 
 const settings = ref(readNtfySettings(localStorage));
 const draft = reactive({topic: settings.value.topic, enabled: settings.value.enabled, token: ''});
-const status = ref('');
-const error = ref('');
 const busy = ref(false);
+const confirmation = ref(null);
 
 function currentDraft(token = draft.token || settings.value.token) {
   return {topic: draft.topic, enabled: draft.enabled, token};
 }
 
-function save(clearToken = false) {
-  status.value = error.value = '';
+async function save(clearToken = false) {
+  if (clearToken && await confirmation.value.ask({
+    title: '清理访问令牌？', label: '确认清理',
+    description: '将保存当前通知设置并删除本机令牌。此操作无法撤销，受保护的主题需要重新填写令牌。',
+  }) !== 'confirm') return;
   try {
     const value = currentDraft(clearToken ? '' : undefined);
     const next = value.enabled || value.topic || value.token ? validateNtfySettings(value) : value;
     localStorage.setItem(ntfyKey, JSON.stringify(next));
     settings.value = next;
     draft.token = '';
-    status.value = clearToken ? '已清理访问令牌' : '通知设置已保存';
-  } catch (failure) { error.value = failure.message; }
+    showMessage('ntfy', clearToken ? '已清理访问令牌' : '通知设置已保存');
+  } catch (failure) { showMessage('ntfy', failure.message, 'error'); }
 }
 
 async function sendTest() {
   if (busy.value) return;
   busy.value = true;
-  status.value = error.value = '';
   try {
     await publishNtfy(currentDraft(), {count: 0, click: new URL(subscriptionsPath, location.origin).href});
-    status.value = '测试通知已发送';
-  } catch (failure) { error.value = failure.message; }
+    showMessage('ntfy', '测试通知已发送');
+  } catch (failure) { showMessage('ntfy', failure.message, 'error'); }
   finally { busy.value = false; }
 }
 </script>
 
 <template>
+  <ConfirmDialog ref="confirmation"/>
   <section class="cookie-settings ntfy-settings" aria-labelledby="ntfy-settings-title">
     <h3 id="ntfy-settings-title">ntfy 浏览器通知</h3>
     <p>在 <a href="https://ntfy.sh/app" target="_blank" rel="noopener noreferrer">ntfy 网页</a>订阅同一主题并允许桌面通知。摘要只包含新增数量。</p>
@@ -56,14 +60,12 @@ async function sendTest() {
       <input id="ntfy-token" v-model.trim="draft.token" type="password" autocomplete="off" aria-describedby="ntfy-token-hint" />
       <p id="ntfy-token-hint" class="form-hint"><UiIcon name="lock" :size="14" /> 令牌保存在当前浏览器，保存后不会回显。</p>
       <p v-if="draft.token || draft.topic !== settings.topic || draft.enabled !== settings.enabled" class="draft-note">有未保存的更改</p>
-      <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-      <p v-else-if="status" class="settings-message" role="status">{{ status }}</p>
       <div class="dialog-actions">
         <span><span class="status-light" :class="{active: settings.enabled}"></span>{{ settings.enabled ? '摘要已启用' : '摘要已关闭' }}</span>
         <div>
-          <button v-if="settings.token" class="settings-action-button" type="button" :disabled="busy" @click="save(true)">清理令牌</button>
-          <button class="settings-action-button" type="button" :disabled="busy" @click="sendTest">{{ busy ? '发送中…' : '发送测试通知' }}</button>
-          <button class="settings-action-button" type="submit" :disabled="busy">保存通知设置</button>
+          <button v-if="settings.token" class="settings-action-button is-destructive" type="button" :disabled="busy" @click="save(true)">清理令牌</button>
+          <button class="settings-action-button" type="button" :disabled="busy" :aria-busy="busy" @click="sendTest">{{ busy ? '发送中…' : '发送测试通知' }}</button>
+          <button class="settings-action-button is-primary" type="submit" :disabled="busy">保存通知设置</button>
         </div>
       </div>
     </form>

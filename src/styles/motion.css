@@ -173,7 +173,7 @@
 /* ===== 6. 弹层：模糊聚焦入场，关闭时原路淡出 ===== */
 
 dialog.settings-dialog,
-dialog.gallery-download-dialog {
+dialog:is(.gallery-download-dialog,.ui-confirm) {
     animation: none;
     transition: opacity 240ms var(--ease-enter), transform 320ms var(--ease-enter), filter 320ms var(--ease-enter), display 320ms allow-discrete;
 }
@@ -181,7 +181,7 @@ dialog.gallery-download-dialog {
 /* 打开方向用动画实现模糊聚焦，关闭方向复用上面的过渡逐级淡出；
    动画不填满结束态，避免长期占据 filter/transform 而挡住关闭过渡。 */
 dialog.settings-dialog[open],
-dialog.gallery-download-dialog[open] {
+dialog:is(.gallery-download-dialog,.ui-confirm)[open] {
     animation: dialog-enter 400ms var(--ease-enter);
 }
 
@@ -191,13 +191,13 @@ dialog.gallery-download-dialog[open] {
 }
 
 dialog.settings-dialog::backdrop,
-dialog.gallery-download-dialog::backdrop {
+dialog:is(.gallery-download-dialog,.ui-confirm)::backdrop {
     animation: backdrop-enter 260ms var(--ease-out) backwards;
 }
 
 @starting-style {
     dialog.settings-dialog[open],
-    dialog.gallery-download-dialog[open] {
+    dialog:is(.gallery-download-dialog,.ui-confirm)[open] {
         opacity: 0;
         transform: translate3d(0, 12px, 0) scale(.986);
         filter: blur(var(--blur-dialog));
@@ -205,7 +205,7 @@ dialog.gallery-download-dialog::backdrop {
 }
 
 dialog.settings-dialog:not([open]),
-dialog.gallery-download-dialog:not([open]) {
+dialog:is(.gallery-download-dialog,.ui-confirm):not([open]) {
     opacity: 0;
     transform: translate3d(0, 12px, 0) scale(.986);
     filter: blur(var(--blur-dialog));
@@ -289,6 +289,12 @@ dialog.gallery-download-dialog:not([open]) {
  * 保证系统偏好减弱动效时页面立即处于最终状态。 */
 
 @media (prefers-reduced-motion: reduce) {
+    dialog:is(.settings-dialog,.gallery-download-dialog,.ui-confirm),
+    dialog:is(.settings-dialog,.gallery-download-dialog,.ui-confirm)::backdrop,
+    input[role="switch"], input[role="switch"]::before, button[aria-busy="true"]::before {
+        animation: none !important;
+        transition: none !important;
+    }
     .app-shell, .detail-shell, .subscription-inbox, .site-header,
     .hero-statement, .hero-subtitle, .hero-artwork, .search-hero .search-controls,
     .quick-searches, .results-section, .detail-overview, .detail-catalog, .detail-comments,
@@ -331,7 +337,7 @@ dialog.gallery-download-dialog:not([open]) {
     :is(.view-switch,.site-choice,.inbox-filters,.detail-title-actions) button {
         transition: scale 100ms ease, background-color 150ms ease, color 150ms ease;
     }
-    .settings-category input[type=checkbox]::before { transition: transform 160ms var(--ease-out); }
+    .settings-select-arrow { transition: transform var(--dur-1) var(--ease-out); }
     .gallery-favorite[aria-pressed=true] svg { animation: favorite-pulse 230ms ease-out; }
     .gallery-item.returned-card {
         outline: 2px solid transparent;
@@ -354,5 +360,5 @@ dialog.gallery-download-dialog:not([open]) {
     }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .search-shell .view-switch::before { transition: translate 180ms var(--ease-out); }
+    .view-switch::before { transition: translate 180ms var(--ease-out); }
 }

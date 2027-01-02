@@ -1,5 +1,5 @@
 /* [INPUT]: 读取主题变量、搜索状态和原生浮层状态。
- * [OUTPUT]: 首页搜索框、快速导航、画廊跟踪与搜索结果的布局细化；同时定义阅读、订阅与配置的响应式布局、交互反馈及 EX 独占光晕边框。
+ * [OUTPUT]: 首页搜索框、快捷导航、画廊跟踪与搜索结果的布局细化；同时定义阅读、订阅与配置的响应式布局、交互反馈及 EX 独占光晕边框。
  * [POS]: 在系统基础样式之后细化控件，保留动效层的减少动态效果规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md */
 
@@ -71,7 +71,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
 .search-shelves .quick-search-edit { grid-column: 3; grid-row: 1; }
 .search-shelves .quick-search-list { grid-column: 2; grid-row: 1; align-items: center; }
 .compact-search .personal-library ul { display: flex; gap: 16px; overflow-x: auto; white-space: nowrap; }
-.site-choice, .search-shell .view-switch, .inbox-filters {
+.site-choice, :is(.search-shell, .debug-main) .view-switch, .inbox-filters {
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -81,7 +81,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
     border-radius: 6px;
     white-space: nowrap;
 }
-.site-choice button, .search-shell .view-switch button, .inbox-filters :is(button,a) {
+.site-choice button, :is(.search-shell, .debug-main) .view-switch button, .inbox-filters :is(button,a) {
     height: 32px;
     min-height: 32px;
     padding-inline: 9px;
@@ -93,7 +93,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
     font-size: var(--fs-caption);
     cursor: pointer;
 }
-:is(.site-choice,.inbox-filters) button[aria-pressed=true], .search-shell .view-switch button[aria-pressed=true] {
+:is(.site-choice,.inbox-filters) button[aria-pressed=true], :is(.search-shell, .debug-main) .view-switch button[aria-pressed=true] {
     background: var(--ink-900);
     color: var(--paper-0);
 }
@@ -143,29 +143,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
 .first-subscription p { max-width: 28em; line-height: 1.8; color: var(--text-secondary); }
 .inbox-filters { margin-block: 12px; max-width: 100%; flex-wrap: wrap; }
 .inbox-filters a { display: inline-flex; align-items: center; }
-.draft-note { color: var(--interaction); font-size: var(--fs-caption); }
-.settings-category :is(.feature-switch-setting, .source-site-setting) input[type=checkbox] {
-    appearance: none;
-    width: 34px;
-    height: 20px;
-    flex: none;
-    border-radius: 12px;
-    border: 1px solid var(--border-strong);
-    background: var(--ink-500);
-    padding: 2px;
-    cursor: pointer;
-}
-.settings-category :is(.feature-switch-setting, .source-site-setting) input[type=checkbox]::before {
-    content: "";
-    display: block;
-    background: white;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-}
-.settings-category :is(.feature-switch-setting, .source-site-setting) input[type=checkbox]:checked { background: var(--interaction); }
-.settings-category :is(.feature-switch-setting, .source-site-setting) input[type=checkbox]:checked::before { transform: translateX(14px); }
-
+.draft-note { color: var(--semantic-warning-text); font-size: var(--fs-caption); }
 @media (max-width: 960px) {
     .search-shell .results-heading { grid-template-columns: 1fr auto; gap: 6px; }
     .search-shell .results-heading > div:first-child { grid-area: 1 / 1; min-width: 0; }
@@ -211,7 +189,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
     .search-shell .results-summary { gap: 6px; align-items: center; flex-wrap: wrap; }
     .search-shell .results-heading h2 { font-size: 16px; white-space: nowrap; }
     .search-shell .page-count { display: none; }
-    .search-shell .view-switch button { padding-inline: 8px; }
+    :is(.search-shell, .debug-main) .view-switch button { padding-inline: 8px; }
     .site-choice button { padding-inline: 7px; }
     .detail-title-actions .detail-title-action { padding-inline: 7px; min-height: 42px; font-size: var(--fs-caption); }
     .detail-title-actions .primary-button { padding-inline: 12px; }
@@ -222,11 +200,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
         margin: 0; border-radius: 0; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
     }
     .settings-navigation .settings-nav-list { display: none; }
-    .mobile-category {
-        display: block; width: 100%; height: 40px; padding-inline: 10px;
-        font: inherit; color: var(--text-primary); background: var(--surface);
-        border-radius: 6px; border: 1px solid var(--border);
-    }
+    .settings-navigation .mobile-category { display: block; width: 100%; }
     .settings-navigation .settings-search-results { max-height: 28dvh; overflow-y: auto; }
 }
 @media (max-width: 560px) {
@@ -235,7 +209,7 @@ body .gallery-item .category { border-radius: var(--radius-1); }
     .gallery.thumbnail:not(.search-skeleton) .gallery-item > .item-title { font-size: 13px; }
 }
 @media (max-width: 365px) {
-    .search-shell .view-switch button, .site-choice button { padding-inline: 6px; }
+    :is(.search-shell, .debug-main) .view-switch button, .site-choice button { padding-inline: 6px; }
     .search-shell .results-heading h2 { font-size: 14px; }
 }
 .detail-overview-body:not(:has(.detail-cover,.detail-cover-skeleton)) { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
@@ -261,13 +235,13 @@ body .gallery-item .category { border-radius: var(--radius-1); }
 }
 .gallery.thumbnail .item-details:has(.card-uploader) { gap: 6px; }
 .gallery.thumbnail .item-details:has(.card-uploader) .no-torrent { display: none; }
-.search-shell .view-switch {
+:is(.search-shell, .debug-main) .view-switch {
     position: relative;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     isolation: isolate;
 }
-.search-shell .view-switch::before {
+:is(.search-shell, .debug-main) .view-switch::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -276,13 +250,13 @@ body .gallery-item .category { border-radius: var(--radius-1); }
     background: var(--action-bg);
     border-radius: 4px;
 }
-.search-shell .view-switch[data-view=waterfall]::before { translate: calc(100% + 2px) 0; }
-.search-shell .view-switch[data-view=expanded]::before { translate: calc(200% + 4px) 0; }
-.search-shell .view-switch[data-view=minimal]::before { translate: calc(300% + 6px) 0; }
-.search-shell .view-switch button[aria-pressed=true] { background: transparent; color: var(--action-text); }
+:is(.search-shell, .debug-main) .view-switch[data-view=waterfall]::before { translate: calc(100% + 2px) 0; }
+:is(.search-shell, .debug-main) .view-switch[data-view=expanded]::before { translate: calc(200% + 4px) 0; }
+:is(.search-shell, .debug-main) .view-switch[data-view=minimal]::before { translate: calc(300% + 6px) 0; }
+:is(.search-shell, .debug-main) .view-switch button[aria-pressed=true] { background: transparent; color: var(--action-text); }
 @media (max-width: 760px) {
     .search-shell .results-heading { scroll-margin-top: 60px; }
-    .search-shell .view-switch button span { display: none; }
+    :is(.search-shell, .debug-main) .view-switch button span { display: none; }
 }
 
 /* 融合模式：仅 ExHentai 收录的画廊采用当前配色方案的光晕边框与「焰息」描边。 */

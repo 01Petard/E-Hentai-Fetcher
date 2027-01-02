@@ -1,12 +1,14 @@
 // [INPUT]: 读取地址、配置与隐私偏好。
-// [OUTPUT]: 挂载首页、详情、调试或订阅，并初始化主题、液态背景、标题与订阅封面隐私样式和触屏交互。
+// [OUTPUT]: 挂载控件提示、全站通知和首页、详情、调试或订阅，并初始化主题、液态背景、标题与订阅封面隐私样式和触屏交互。
 // [POS]: Gallery Lens 浏览器入口。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+import {enableTooltips} from './lib/tooltips.js';
 import {initializeTheme} from './lib/theme.js';
 import {preferences, applySavedDisplay, applySavedPreferences, initializeAppState} from './lib/appState.js';
-import {createApp, defineAsyncComponent, watchEffect} from 'vue';
+import {createApp, defineAsyncComponent, h, watchEffect} from 'vue';
 import {enableTouchPrivacy, privacyMode} from './lib/privacyMode.js';
+import PageMessage from './components/PageMessage.vue';
 import App from './App.vue';
 import {initializeConfiguration} from './lib/configuration.js';
 import DetailPage from './components/DetailPage.vue';
@@ -17,6 +19,7 @@ import {dismissBootScreen, startImageReveal} from './lib/pageMotion.js';
 import {startLiquidBackground} from './lib/liquidBackground.js';
 import './styles/index.css';
 
+enableTooltips();
 try { initializeConfiguration(localStorage); } catch { /* Browsing remains available when local storage is unavailable. */ }
 
 watchEffect(() => {
@@ -43,7 +46,7 @@ if (legacySubscription) history.replaceState(history.state, '', subscriptionsHre
 if (page !== App) mountSettingsOverlay();
 startImageReveal();
 try {
-  createApp(page).mount('#app');
+  createApp({render: () => [h(page), h(PageMessage)]}).mount('#app');
 } finally {
   // 挂载异常时也要撤下遮罩，否则整页只有一层底色。
   dismissBootScreen();

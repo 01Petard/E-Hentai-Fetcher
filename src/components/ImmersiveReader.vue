@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 接收画廊目录、图片请求和本机阅读偏好。
+  [INPUT]: 使用全站通知和共用预载设置。接收画廊目录、图片请求和本机阅读偏好。
   [OUTPUT]: 先显示目录缩略图，再更新阅读图片，提供方向、双页逐页翻动、缩放、进度预览与读完操作。
   [POS]: 详情页的沉浸阅读窗口。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,6 +11,8 @@ import {cachedImmersiveImage, cancelPendingImmersiveImages, clearImmersiveCache,
 import {readImmersiveProgress, saveImmersiveProgress} from '../lib/immersiveProgress.js';
 import {recordRecentReading} from '../lib/galleryLibrary.js';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
+import {clearMessage, showMessage} from '../lib/pageMessages.js';
+import PreloadSettings from './PreloadSettings.vue';
 import UiIcon from './UiIcon.vue';
 import {preferences} from '../lib/appState.js';
 import LoadingIndicator from './LoadingIndicator.vue';
@@ -62,14 +64,6 @@ function hoverProgress(event) {
   const rect = event.target.getBoundingClientRect();
   previewNumber(Math.round(Math.min(1,Math.max(0,(event.clientX - rect.left)/rect.width)) * (total.value-1)) + 1);
 }
-function preset(event) {
-  if (event.target.value === 'custom') return;
-  const [after,before] = {save:[10,0], balanced:[20,10], fast:[40,10]}[event.target.value];
-  preloadEnabled.value = event.target.value !== 'save';
-  preloadAfterCount.value = after;
-  preloadBeforeCount.value = before;
-  saveReaderSettings();
-}
 const dialog = ref(null);
 const first = ref(1);
 const pages = ref([]);
@@ -80,6 +74,8 @@ const fullscreen = ref(false);
 const controlsVisible = ref(true);
 const hintVisible = ref(true);
 const settingsOpen = ref(false);
+const settingsButton = ref(null);
+const settingsPanel = ref(null);
 const preloadEnabled = ref(true);
 const preloadAfterCount = ref(20);
 const preloadBeforeCount = ref(10);
@@ -209,6 +205,7 @@ async function show(number, navigation = '', retryCompanion = false) {
   cancelPendingImmersiveImages();
   const target = Math.max(1, Math.min(total.value, number));
   pendingTurn = {number: target, navigation, retryCompanion};
+  clearMessage('reader-page');
   failedPage.value = null;
   pending.value = true;
   let changed = false;
@@ -246,7 +243,10 @@ async function show(number, navigation = '', retryCompanion = false) {
     if (current === version) {
       pending.value = false;
       pendingTurn = null;
-      if (changed && failedPage.value) queuedTurns = 0;
+      if (failedPage.value) {
+        queuedTurns = 0;
+        showMessage('reader-page', `第 ${failedPage.value.page} 页加载失败`, 'error', 0, {label: '重试', run: retryPage});
+      }
       if (changed && !failedPage.value && !queuedTurns) warmTimer = setTimeout(warmNearby, 280);
       if (changed && !failedPage.value && queuedTurns) {
         const direction = Math.sign(queuedTurns);
@@ -353,6 +353,7 @@ function previousPage() {
 }
 
 function onKeydown(event) {
+  if (event.target.closest?.('.settings-select:has([aria-expanded="true"])') && event.key !== 'Tab') return;
   if (event.key === 'Escape') {
     event.preventDefault();
     if (finished.value) finished.value = false;
@@ -363,7 +364,7 @@ function onKeydown(event) {
     return;
   }
   if (event.key === 'Tab') {
-    const controls = [...dialog.value.querySelectorAll('button:not(:disabled), input')];
+    const controls = [...(settingsPanel.value || dialog.value).querySelectorAll('button:not(:disabled, [tabindex="-1"]), input:not(:disabled)')];
     const edge = event.shiftKey ? controls[0] : controls.at(-1);
     if (document.activeElement === edge || document.activeElement === dialog.value) {
       event.preventDefault();
@@ -432,9 +433,17 @@ function onProgressPointerUp(event) {
   revealControls();
 }
 
+async function openSettings() {
+  settingsOpen.value = true;
+  controlsVisible.value = true;
+  await nextTick();
+  settingsPanel.value?.querySelector('.close-button')?.focus();
+}
+
 function closeSettings() {
   settingsOpen.value = false;
   revealControls();
+  settingsButton.value?.focus();
 }
 
 function onFullscreenChange() {
@@ -471,6 +480,7 @@ onMounted(async () => {
   await show(readImmersiveProgress(props.gallery.source, total.value, saveProgress.value));
 });
 onBeforeUnmount(() => {
+  clearMessage('reader-page');
   if (dialog.value && document.fullscreenElement === dialog.value) void toggleFullscreen();
 });
 onUnmounted(() => {
@@ -503,26 +513,22 @@ onUnmounted(() => {
           <div class="immersive-actions">
             <template v-if="!singlePage">
               <button v-for="step in (rtl ? [1, -1] : [-1, 1])" :key="step" type="button"
-                      :title="step < 0 ? '上一页' : '下一页'" :aria-label="step < 0 ? '上一页' : '下一页'"
+                      :data-tip="step < 0 ? '上一页' : '下一页'" :aria-label="step < 0 ? '上一页' : '下一页'"
                       :disabled="first + step < 1 || first + step > total" @click="show(first + step, 'jump')">
                 <UiIcon :name="(step < 0) !== rtl ? 'previous' : 'next'" :size="18" />
               </button>
             </template>
-            <button type="button" aria-label="沉浸式浏览配置" @click="settingsOpen = true; controlsVisible = true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-2.8-2.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8v-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+            <button ref="settingsButton" type="button" aria-label="沉浸式浏览配置" @click="openSettings">
+              <UiIcon name="settings" :size="18"/>
             </button>
-            <button type="button" :aria-label="imageSnap ? '关闭图片吸附' : '开启图片吸附'" :aria-pressed="imageSnap" title="图片吸附" @click="imageSnap = !imageSnap; saveReaderSettings()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h6m-3-3 3 3-3 3m15-3h-6m3-3-3 3 3 3"/></svg>
+            <button type="button" :aria-label="imageSnap ? '关闭图片吸附' : '开启图片吸附'" :aria-pressed="imageSnap" data-tip="图片吸附" @click="imageSnap = !imageSnap; saveReaderSettings()">
+              <UiIcon name="snap" :size="18"/>
             </button>
             <button type="button" :aria-label="fullscreen ? '退出全屏' : '全屏浏览'" @click="toggleFullscreen">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>
-              </svg>
+              <UiIcon name="fullscreen" :size="18"/>
             </button>
-            <button type="button" aria-label="关闭沉浸式浏览" @click="emit('close')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M5 5 19 19M19 5 5 19"/>
-              </svg>
+            <button type="button" class="close-button" aria-label="关闭沉浸式浏览" @click="emit('close')">
+              <UiIcon name="x" :size="18"/>
             </button>
           </div>
         </header>
@@ -547,9 +553,6 @@ onUnmounted(() => {
             <span v-if="singlePage">轻点左侧或右侧翻页</span><template v-else><span>{{ rtl ? '→' : '←' }} 上一页</span><span>{{ rtl ? '←' : '→' }} / 空格 下一页</span><span>按住 Z 放大</span><span><kbd>Esc</kbd> 关闭</span></template><span>拖动进度条跳转</span></div>
         </Transition>
         <footer class="immersive-footer" :inert="fullscreen && !controlsVisible">
-          <p v-if="failedPage" class="immersive-error" role="alert">第 {{ failedPage.page }} 页加载失败
-            <button type="button" @click="retryPage">重试</button>
-          </p>
           <div class="immersive-progress">
             <div v-if="hovering" class="jump-preview" :style="{left:'clamp(58px,' + (hovering / total * 100) + '%,100% - 58px)'}">
               <div v-if="preview" v-fit-thumbnail class="detail-sprite-frame immersive-thumbnail" :key="hovering">
@@ -570,17 +573,12 @@ onUnmounted(() => {
           </section>
         </div>
         <div v-if="settingsOpen" class="immersive-settings-backdrop" @click.self="closeSettings">
-          <section class="immersive-settings-panel" role="dialog" aria-modal="true" aria-label="沉浸式浏览配置">
-            <div class="immersive-settings-heading"><h2>沉浸式浏览</h2><button type="button" aria-label="关闭配置" @click="closeSettings">×</button></div>
-            <label class="immersive-settings-option"><input v-model="saveProgress" type="checkbox" @change="saveReaderSettings"/> 保存浏览进度</label>
-            <label class="immersive-settings-option"><input v-model="imageSnap" type="checkbox" @change="saveReaderSettings"/> 图片吸附</label>
-            <label class="immersive-settings-option"><input v-model="preferences.readerRTL" type="checkbox"/> 从右向左阅读</label>
-            <label class="immersive-settings-option">预载方案<select :value="!preloadEnabled ? 'save' : preloadBeforeCount === 10 && preloadAfterCount === 20 ? 'balanced' : preloadBeforeCount === 10 && preloadAfterCount === 40 ? 'fast' : 'custom'" @change="preset">
-              <option value="save">节省流量</option><option value="balanced">均衡</option><option value="fast">流畅</option><option value="custom">自定义</option>
-            </select></label>
-            <label class="immersive-settings-option"><input v-model="preloadEnabled" type="checkbox" @change="saveReaderSettings"/> 启用预载入</label>
-            <label class="immersive-settings-option" for="reader-preload-count">向后预载入 <select id="reader-preload-count" v-model.number="preloadAfterCount" :disabled="!preloadEnabled" @change="saveReaderSettings"><option v-for="count in [10, 20, 40, 60]" :key="count" :value="count">{{ count }} 张</option></select></label>
-            <label class="immersive-settings-option" for="reader-preload-before-count">向前预载入 <select id="reader-preload-before-count" v-model.number="preloadBeforeCount" :disabled="!preloadEnabled" @change="saveReaderSettings"><option v-for="count in [0, 5, 10, 20]" :key="count" :value="count">{{ count ? `${count} 张` : '关闭' }}</option></select></label>
+          <section ref="settingsPanel" class="immersive-settings-panel" role="dialog" aria-modal="true" aria-label="沉浸式浏览配置">
+            <div class="immersive-settings-heading"><h2>沉浸式浏览</h2><button type="button" class="close-button" aria-label="关闭配置" @click="closeSettings"><UiIcon name="x" :size="20"/></button></div>
+            <label class="immersive-settings-option"><input v-model="saveProgress" type="checkbox" role="switch" @change="saveReaderSettings"/> 保存浏览进度</label>
+            <label class="immersive-settings-option"><input v-model="imageSnap" type="checkbox" role="switch" @change="saveReaderSettings"/> 图片吸附</label>
+            <label class="immersive-settings-option"><input v-model="preferences.readerRTL" type="checkbox" role="switch"/> 从右向左阅读</label>
+            <PreloadSettings v-model:enabled="preloadEnabled" v-model:after="preloadAfterCount" v-model:before="preloadBeforeCount" @change="saveReaderSettings" />
             <div class="immersive-settings-cache"><span>已缓存 {{ cacheStats.ready }} 张<span v-if="cacheStats.loading"> · 加载中 {{ cacheStats.loading }} 张</span></span><button type="button" :disabled="!cacheStats.ready && !cacheStats.loading" @click="clearReaderCache">清理缓存</button></div>
             <p>仅缓存预览图；关闭阅读窗后自动清空。</p>
           </section>

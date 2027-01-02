@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证封面自动退避重试、长标签列表、历史、快捷导航排序与新增角标、搜索后可见性、阅读方向、进度预览、统一导航、调试分页、原图预检与回退确认、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证三色通知、删除撤销、确认倒计时、草稿保护、预载选择及弹窗定位、封面自动退避重试、长标签列表、历史、快捷导航排序与新增角标、搜索后可见性、阅读方向、进度预览、统一导航、调试分页、原图预检与回退确认、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -115,6 +115,25 @@ async function fixture(options, {seen = true, configured = true} = {}) {
   return {context, page, state};
 }
 
+async function checkMessage(scope, type, text) {
+  const message = scope.locator('.page-message.' + type).filter({hasText: text});
+  await message.waitFor();
+  const layout = await message.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return {
+      centered: Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 1,
+      top: rect.top, right: innerWidth - rect.right,
+      color: getComputedStyle(element).borderLeftColor,
+      icon: Boolean(element.querySelector('svg path')),
+      visible: element.closest('.page-messages').matches(':popover-open'),
+    };
+  });
+  assert.ok(layout.centered && layout.right >= 10 && layout.top >= 12 && layout.top < 100);
+  assert.ok(layout.icon && layout.visible);
+  assert.equal(layout.color, {success: 'rgb(79, 224, 138)', warning: 'rgb(250, 204, 21)', error: 'rgb(240, 68, 68)'}[type]);
+  assert.equal(await message.getAttribute('role'), type === 'error' ? 'alert' : 'status');
+}
+
 try {
   browser = await chromium.launch({executablePath: process.env.GALLERY_BROWSER_BIN || undefined});
   {
@@ -154,8 +173,8 @@ try {
       {label: 'Quiet', url: '/?f_search=quiet'}, {label: 'Active', url: '/?f_search=active'},
     ])));
     await page.reload();
-    const nav = page.getByRole('navigation', {name: '快速导航'});
-    const sort = nav.getByRole('checkbox', {name: '按更新频率智能调整排序'});
+    const nav = page.getByRole('navigation', {name: '快捷导航'});
+    const sort = nav.getByRole('switch', {name: '按更新频率智能调整排序'});
     await sort.check();
     await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('gallery-lens.quick-link-updates'))?.entries || {}).length === 2);
     assert.equal(await nav.locator('.update-count').count(), 0);
@@ -186,13 +205,13 @@ try {
     await page.locator('article[data-gallery*="/g/99/"]').waitFor();
     await sticker.waitFor({state: 'detached'});
     await nav.getByRole('button', {name: '编辑'}).click();
-    const setting = page.getByRole('form', {name: '快捷导航设置'}).getByRole('checkbox');
+    const setting = page.getByRole('form', {name: '快捷导航设置'}).getByRole('switch');
     assert.equal(await setting.isChecked(), true);
     await setting.uncheck();
     await page.getByRole('button', {name: '关闭配置'}).click();
     assert.equal(await sort.isChecked(), false);
     await page.setViewportSize({width: 390, height: 844});
-    await nav.getByRole('button', {name: '快速导航', exact: true}).click();
+    await nav.getByRole('button', {name: '快捷导航', exact: true}).click();
     await sort.check();
     await nav.locator('.quick-search-list button').first().filter({hasText: 'Active'}).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -238,7 +257,12 @@ try {
     await page.getByRole('link', {name:'主页', exact:true}).focus();
     await page.keyboard.press('Alt+KeyP');
     await input.focus();
+    await history.getByRole('button', {name: '删除此条历史'}).first().click();
+    await page.getByRole('button', {name: '撤销', exact: true}).click();
+    await input.focus();
+    await history.locator('.history-query').first().waitFor();
     await history.getByText('清空历史').click();
+    await page.getByRole('dialog', {name:'清空搜索历史？'}).getByRole('button', {name:'确认清空'}).click();
     assert.equal(await history.count(),0);
     await page.goto(app + '/gallery?from=search&url=' + encodeURIComponent(galleryUrl(3)));
     await page.getByRole('button',{name:'开始阅读'}).click();
@@ -248,7 +272,19 @@ try {
     await reader.getByRole('img',{name:'第 2 页'}).waitFor();
     await reader.getByRole('button',{name:'沉浸式浏览配置'}).click();
     await reader.getByLabel('从右向左阅读').check();
-    await reader.getByLabel('预载方案').selectOption('balanced');
+    const plan = reader.getByRole('combobox', {name:/预载方案/});
+    await plan.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await plan.getAttribute('aria-expanded'), 'false');
+    await plan.press('Enter');
+    await plan.press('ArrowDown');
+    await plan.press('Enter');
+    assert.equal(await plan.innerText(), '均衡');
+    assert.equal(await reader.getByRole('switch', {name:'启用预载入'}).isChecked(), true);
+    await reader.getByRole('combobox', {name:/向后预载入/}).click();
+    await reader.getByRole('option', {name:'60 张'}).click();
+    assert.equal(await plan.innerText(), '自定义');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('gallery-lens.preferences')).immersivePreloadCount), 60);
     await reader.getByRole('button',{name:'关闭配置'}).click();
     await reader.getByRole('button',{name:'向左翻页'}).click();
     await reader.getByRole('img',{name:'第 4 页'}).waitFor();
@@ -269,7 +305,7 @@ try {
     const torrents = await fixture({viewport});
     const {page} = torrents;
     await page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(801))}`);
-    await page.getByRole('button', {name: '图库下载', exact: true}).waitFor();
+    await page.getByRole('button', {name: '画廊下载', exact: true}).waitFor();
     const trigger = page.getByRole('button', {name: '下载种子 1', exact: true});
     const dropdown = page.getByRole('region', {name: '种子列表'});
     assert.equal(await trigger.locator('.torrent-count').innerText(), '1');
@@ -326,7 +362,7 @@ try {
     const unavailable = page.getByRole('button', {name: '暂无种子', exact: true});
     await unavailable.waitFor();
     assert.ok(await unavailable.isDisabled());
-    await page.getByRole('button', {name: '图库下载', exact: true}).click();
+    await page.getByRole('button', {name: '画廊下载', exact: true}).click();
     await page.getByRole('dialog').waitFor();
     await page.evaluate(() => { window.showSaveFilePicker = undefined; });
     const variants = [];
@@ -344,6 +380,9 @@ try {
     await startDownload.click();
     assert.match(await warning.innerText(), /第 3 页未提供原图/);
     assert.deepEqual(imageRequests().slice(before), ['/s/abc/802-3']);
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog', {name:'下载任务尚未结束'}).getByRole('button', {name:'继续下载'}).click();
+    assert.match(await warning.innerText(), /第 3 页未提供原图/);
     await page.getByRole('button', {name: '取消下载'}).click();
     assert.deepEqual(variants, []);
     torrents.state.originalPages = new Set([1, 3, 5]);
@@ -405,11 +444,11 @@ try {
   }
   await page.getByRole('combobox', {name: '搜索内容'}).fill('fixture manga');
   await page.getByRole('button', {name: '高级筛选'}).click();
-  await page.getByLabel('只显示有种子的图库').check();
+  await page.getByLabel('只显示有种子的画廊').check();
   await page.getByRole('button', {name: '开始搜索'}).click();
   const firstCard = page.locator('article.gallery-item').nth(0);
   await firstCard.waitFor();
-  assert.equal(await page.getByRole('navigation', {name:'快速导航'}).isVisible(), true);
+  assert.equal(await page.getByRole('navigation', {name:'快捷导航'}).isVisible(), true);
   await page.getByRole('button', {name: '保存搜索链接'}).waitFor();
   await page.waitForFunction(() => document.querySelector('.quick-search-subscribe:enabled'));
   await page.getByRole('button', {name: '开始搜索'}).click();
@@ -430,7 +469,7 @@ try {
   assert.equal(await comparison.getByText('fixture artist', {exact:true}).count(), 0);
   await comparison.getByRole('button', {name: '关闭对比'}).click();
   await page.getByRole('button', {name: '清除选择'}).click();
-  const quickNavigation = page.getByRole('navigation', {name: '快速导航'});
+  const quickNavigation = page.getByRole('navigation', {name: '快捷导航'});
   const saveSearch = quickNavigation.getByRole('button', {name: '保存搜索链接'});
   await quickNavigation.locator('button.quick-search-save:enabled').filter({hasText: '保存搜索链接'}).waitFor();
   assert.equal(await quickNavigation.locator('.quick-search-list > button').last().textContent().then(value => value.trim()), '保存搜索链接');
@@ -441,7 +480,7 @@ try {
   await page.setViewportSize({width: 320, height: 760});
   await page.waitForFunction(() => document.querySelector('article.gallery-item')?.getBoundingClientRect().top <= 320);
   assert.ok((await secondCard.boundingBox()).x > (await firstCard.boundingBox()).x);
-  await page.getByRole('button', {name: '快速导航', exact: true}).click();
+  await page.getByRole('button', {name: '快捷导航', exact: true}).click();
   const narrowSubscribe = await subscribeButton.boundingBox();
   assert.ok(narrowSubscribe.x >= 0 && narrowSubscribe.x + narrowSubscribe.width <= 320);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth), true);
@@ -486,6 +525,8 @@ try {
   await page.getByRole('button', {name: '继续阅读 · 第 3 页'}).waitFor();
   await page.goBack();
   await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
+  await page.getByLabel('本机书库').getByRole('button', {name: '移除阅读记录'}).first().click();
+  await page.getByRole('dialog', {name: '移除阅读记录？'}).getByRole('button', {name: '取消'}).click();
   assert.equal(await page.locator('article.gallery-item').count(), 50);
   await page.getByLabel('本机书库').getByRole('link', {name: 'Fixture 40'}).click();
   await reader.getByRole('img', {name: '第 3 页'}).waitFor();
@@ -502,7 +543,7 @@ try {
   assert.equal(await favoriteManager.getByRole('heading', {name: '我的收藏'}).evaluate(heading => document.activeElement === heading), true);
   await favoriteManager.getByRole('button', {name: '删除第 1 项'}).click();
   await favoriteManager.locator('.quick-link-toolbar').getByRole('button', {name: '保存设置'}).click();
-  await favoriteManager.locator('.settings-message').getByText('收藏已清空', {exact: true}).waitFor();
+  await linkSettings.locator('.page-message.success').getByText('收藏已清空', {exact: true}).waitFor();
   await page.keyboard.press('Escape');
   await page.reload();
   await page.getByLabel('本机书库').getByText('第 3 / 6 页').waitFor();
@@ -567,8 +608,14 @@ try {
   await mobile.page.locator('article.gallery-item').first().waitFor();
   assert.equal(await mobile.page.getByLabel('本机书库').count(), 0);
   await mobile.page.getByRole('button', {name: '系统配置', exact: true}).tap();
-  await mobile.page.getByLabel('选择配置分类').selectOption('search');
+  await mobile.page.getByRole('combobox', {name:/选择配置分类/}).click();
+  await mobile.page.getByRole('option', {name:'搜索与结果'}).click();
   await mobile.page.getByLabel('手机使用单列大图').check();
+  await mobile.page.getByRole('button', {name:'相对时间说明'}).tap();
+  const hint = mobile.page.locator('.ui-tip');
+  await hint.waitFor();
+  const hintRect = await hint.boundingBox();
+  assert.ok(hintRect.x >= 0 && hintRect.x + hintRect.width <= 390);
   await mobile.page.getByRole('button', {name: '关闭配置'}).tap();
   await mobile.page.reload();
   const mobileCards = mobile.page.locator('article.gallery-item');
@@ -630,6 +677,14 @@ try {
   assert.equal(await config.evaluate(element => element === document.activeElement), true);
   await config.click();
   await firstRun.page.getByRole('button', {name: '数据与备份', exact: true}).click();
+  await firstRun.page.getByRole('button', {name: '恢复默认配置', exact: true}).click();
+  const resetPrompt = firstRun.page.getByRole('dialog', {name: '恢复默认配置？'});
+  const resetButton = resetPrompt.getByRole('button', {name: /恢复默认配置/});
+  assert.equal(await resetButton.isDisabled(), true);
+  await resetPrompt.getByRole('button', {name: '恢复默认配置', exact: true}).waitFor();
+  assert.equal(await resetButton.isEnabled(), true);
+  await firstRun.page.keyboard.press('Escape');
+  await resetPrompt.waitFor({state: 'detached'});
   const legacy = {format: 'gallery-lens.configuration', version: 1, preferences: {...defaultPreferences}, quickLinks: [],
     gallery: {pageSize: 20, columns: 10, commentsCollapsed: false}, search: defaultSearchDisplay};
   delete legacy.preferences.onboardingSeen;
@@ -653,8 +708,15 @@ try {
   await setupDialog.getByRole('button', {name: 'EX', exact:true}).click();
   setup.state.mode = 'auth';
   await cookie.fill('fixture_session=synthetic');
+  await setup.page.keyboard.press('Escape');
+  const discard = setup.page.getByRole('dialog', {name: '放弃未保存的修改？'});
+  await discard.getByRole('button', {name: '继续编辑'}).click();
+  assert.equal(await cookie.inputValue(), 'fixture_session=synthetic');
+  await setupDialog.getByRole('button', {name: '外观与主题', exact: true}).click();
+  await checkMessage(setupDialog, 'warning', /切换分组会保留草稿/);
+  await setupDialog.getByRole('button', {name: '站点与连接', exact: true}).click();
   await setupDialog.getByRole('button', {name: '保存 Cookie', exact: true}).click();
-  await setupDialog.getByRole('alert').getByText(/ExHentai 会话验证失败/).waitFor();
+  await checkMessage(setupDialog, 'error', /ExHentai 会话验证失败/);
   assert.equal(await cookie.inputValue(), '');
   assert.equal(setup.state.requests[0].hostname, 'exhentai.org');
   const connectionTest = setupDialog.getByRole('button', {name: '测试当前站点'});
@@ -667,7 +729,7 @@ try {
   setup.state.mode = 'success';
   await cookie.fill('fixture_session=synthetic');
   await setupDialog.getByRole('button', {name: '保存 Cookie', exact: true}).click();
-  await setupDialog.getByText('ExHentai 连接成功，可以开始搜索。').waitFor();
+  await setupDialog.locator('.page-message.success').getByText('ExHentai 连接成功，可以开始搜索').waitFor();
   await setupDialog.getByRole('link', {name: '试一次搜索'}).click();
   await setup.page.getByRole('heading', {name: /搜索结果/}).waitFor();
   await setup.page.locator('article.gallery-item').first().waitFor();
@@ -723,12 +785,35 @@ try {
   await small.context.close();
   console.log('PASS mobile welcome centering, reduced motion, skip persistence and tutorial highlights');
 
+  {
+    const {context, page, state} = await fixture({viewport: {width: 1280, height: 800}, reducedMotion: 'reduce'});
+    state.catalogTotal = 205;
+    await page.goto(app + '/gallery?url=' + encodeURIComponent(galleryUrl(7)));
+    await page.getByRole('button', {name: '开始阅读'}).click();
+    const reader = page.locator('.immersive-reader');
+    await reader.getByRole('img', {name: '第 1 页', exact: true}).waitFor();
+    state.catalogFailures.add('9');
+    await reader.getByLabel('跳转到图片页').evaluate(slider => {
+      slider.value = '185';
+      slider.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await checkMessage(reader, 'error', /第 185 页加载失败/);
+    await reader.getByRole('button', {name: '全屏浏览'}).click();
+    await page.waitForFunction(() => Boolean(document.fullscreenElement));
+    await reader.getByRole('button', {name: '重试', exact: true}).click();
+    await reader.getByRole('img', {name: '第 185 页', exact: true}).waitFor();
+    assert.equal(await page.locator('.page-message').count(), 0);
+    assert.deepEqual(state.errors, []);
+    await context.close();
+    console.log('PASS reader error and fullscreen retry');
+  }
+
   const manual = await fixture({viewport: {width: 1300, height: 900}});
   await manual.page.goto(app);
   await manual.page.getByRole('button', {name: '系统配置', exact: true}).click();
   const manualSettings = manual.page.getByRole('dialog', {name: '系统配置'});
   await manualSettings.getByRole('button', {name: '搜索与结果'}).click();
-  await manualSettings.getByRole('checkbox', {name: '自动加载下一页'}).uncheck();
+  await manualSettings.getByRole('switch', {name: '自动加载下一页'}).uncheck();
   await manualSettings.getByRole('button', {name: '关闭配置'}).click();
   await manual.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await manual.page.mouse.wheel(0, 500);
@@ -739,14 +824,14 @@ try {
   await manual.page.getByText('已到最后一页', {exact: true}).waitFor();
   assert.equal(await manual.page.locator('.gallery-item').count(), 50);
   assert.equal(await loadMore.count(), 0);
-  await manual.page.getByLabel('快速导航').getByRole('button', {name: '编辑', exact: true}).click();
+  await manual.page.getByLabel('快捷导航').getByRole('button', {name: '编辑', exact: true}).click();
   const links = manual.page.getByRole('form', {name: '快捷导航设置'});
   assert.equal(await links.getByRole('button', {name: /导入.*JSON|导出.*JSON/}).count(), 0);
   await links.getByRole('button', {name: '添加链接'}).click();
   await links.getByLabel('第 1 项名称').fill('收藏的搜索');
   await links.getByLabel('第 1 项地址').fill('/?f_search=monitor+one');
   await links.locator('.quick-link-toolbar').getByRole('button', {name: '保存设置'}).click();
-  await links.locator('.settings-message').getByText('快捷导航已保存', {exact: true}).waitFor();
+  await manualSettings.locator('.page-message.success').getByText('快捷导航已保存', {exact: true}).waitFor();
   await manualSettings.getByRole('searchbox', {name: '搜索设置项'}).fill('我的收藏');
   await manualSettings.getByRole('button', {name: '我的收藏 · 导航与链接'}).click();
   const tracking = manualSettings.getByRole('form', {name: '我的收藏设置'});
@@ -756,7 +841,7 @@ try {
   await firstTitle.fill('跟踪画廊');
   await tracking.getByLabel('第 1 项地址').fill(galleryUrl(44));
   await tracking.getByRole('button', {name: '保存设置'}).click();
-  await tracking.getByRole('status').getByText('已保存 1 个收藏项').waitFor();
+  await manualSettings.locator('.page-message.success').getByText('已保存 1 个收藏项').waitFor();
   assert.equal(await links.getByLabel('第 1 项名称').inputValue(), '收藏的搜索');
   await manual.page.getByRole('button', {name: '关闭配置'}).click();
   await manualSettings.waitFor({state: 'hidden'});
@@ -857,10 +942,10 @@ try {
   await product.page.waitForURL(/from=similar/);
   assert.equal(await product.page.locator('#search-input').inputValue(), editedQuery);
   await product.page.getByRole('button', {name: '高级筛选'}).click();
-  await product.page.getByLabel('只显示有种子的图库').check();
+  await product.page.getByLabel('只显示有种子的画廊').check();
   await product.page.getByRole('button', {name: '开始搜索'}).click();
   await product.page.getByRole('button', {name: '订阅搜索链接'}).click();
-  await product.page.getByText('已订阅此搜索', {exact: true}).waitFor();
+  await checkMessage(product.page, 'success', '已订阅此搜索');
   await product.page.getByRole('link', {name: '查看订阅', exact: true}).click();
   await product.page.getByText('1 条启用').waitFor();
   const followed = new URL(new URL(product.page.url()).searchParams.get('source'));
@@ -955,7 +1040,7 @@ try {
   assert.equal(await subscriptionInput.evaluate(input => input === document.activeElement), true);
   const refresh = inbox.getByRole('button', {name: '刷新订阅'});
   await composer.getByRole('button', {name: '快速导入'}).click();
-  const sourcePicker = composer.getByRole('combobox', {name: /从快速导航导入/});
+  const sourcePicker = composer.getByRole('combobox', {name: /从快捷导航导入/});
   await sourcePicker.press('ArrowDown');
   await composer.getByRole('option', {name: '收藏的搜索', exact: true}).waitFor();
   assert.equal(await composer.getByRole('option', {name: '单个画廊'}).count(), 0);
@@ -1007,10 +1092,10 @@ try {
   await notifications.getByLabel('ntfy.sh 主题').fill('synthetic-test');
   await notifications.getByLabel('访问令牌（可选）').fill('tk_synthetic_notification');
   await notifications.getByRole('button', {name: '保存通知设置'}).click();
-  await notifications.getByText('通知设置已保存').waitFor();
+  await monitoringConfig.locator('.page-message.success').getByText('通知设置已保存').waitFor();
   assert.equal(await notifications.getByLabel('访问令牌（可选）').inputValue(), '');
   await notifications.getByRole('button', {name: '发送测试通知'}).click();
-  await notifications.getByText('测试通知已发送').waitFor();
+  await monitoringConfig.locator('.page-message.success').getByText('测试通知已发送').waitFor();
   assert.equal(monitoring.state.pushes[0].authorization, 'Bearer tk_synthetic_notification');
   assert.equal(monitoring.state.pushes[0].body.topic, 'synthetic-test');
   await monitoringConfig.getByRole('button', {name: '关闭配置'}).click();
@@ -1264,7 +1349,7 @@ try {
   await catalog.page.goto(`${app}/gallery?url=${encodeURIComponent(galleryUrl(72))}`);
   const directory = catalog.page.locator('.detail-catalog');
   const tiles = directory.locator('.detail-image-card');
-  const seamless = directory.getByRole('checkbox', {name: '无缝浏览'});
+  const seamless = directory.getByRole('switch', {name: '无缝浏览'});
   const tail = directory.locator('.detail-catalog-tail');
   await tiles.nth(19).getByRole('link').waitFor();
   for (const name of ['每页数量', '每行数量']) {

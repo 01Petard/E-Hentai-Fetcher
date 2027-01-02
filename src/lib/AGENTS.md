@@ -14,6 +14,7 @@
 - `liquidBackground.js` 采样主题色，绘制连续色流。
 - `loadingStyle.js` 定义各页面共用的加载动画偏好。
 - `ntfyNotifications.js` 读取和校验通知设置并向 ntfy.sh 发布摘要。
+- `pageMessages.js` 共享全站通知队列，按操作标识替换和清除通知。
 - `palettes.js` 定义主题色板及默认色板。
 - `personalData.js` 校验并合并本机收藏和订阅规则。
 - `parseDetails.js` 解析画廊详情和种子数量、星级图和单图详情，生成本地阅读链接。
@@ -25,7 +26,7 @@
 - `quickLinks.js` 从系统配置或容器接口读取并校验快捷导航。
 - `search.js` 验证高级筛选并生成源站查询地址。
 - `searchConnection.js` 调用搜索代理，区分会话、连接和页面格式错误。
-- `searchHistory.js` 按站点和查询条件去重，仅保留最近 30 条本机主动搜索。
+- `searchHistory.js` 按站点和查询条件去重，保留最近 30 条本机搜索。提供清空确认文案。
 - `searchHandoff.js` 恢复 Bridger 的源站查询、关键词和筛选。
 - `searchResults.js` 缓存源页并沿游标聚合首页分页。
 - `searchReturn.js` 按标签页和会话范围保存结果快照及返回位置。
@@ -34,5 +35,6 @@
 - `tagSearchIndex.js` 分批构建标签联想索引。
 - `tagTranslations.js` 读取缓存并同步标签翻译。
 - `theme.js` 解析系统主题并同步主题偏好。
+- `tooltips.js` 通过事件委托展示按钮、设置说明和图标的悬停与焦点提示。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

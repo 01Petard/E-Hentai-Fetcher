@@ -1,5 +1,5 @@
 <!--
-  [INPUT]: 快捷导航与我的收藏的编辑草稿、归属配置弹窗与分组显隐状态。
+  [INPUT]: 快捷导航与我的收藏的编辑草稿、归属配置弹窗、分组显隐与保存状态。
   [OUTPUT]: 快捷导航智能排序偏好、两组手动排序表单，以及新增、删除、保存与分组跳转操作。
   [POS]: 仅用于 SettingsDialog 的「导航与链接」分类。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -103,18 +103,16 @@ defineExpose({stopItemDrag, dragItem});
         <div class="quick-link-title"><h4 :data-setting="group.key" tabindex="-1">{{ group.label }}</h4><span>{{ group.items.length }} 项</span></div>
         <div>
           <button class="settings-action-button" type="button" @click="addManagerItem($event, group)"><UiIcon name="plus" />{{ group.addLabel }}</button>
-          <button class="settings-action-button is-primary" type="submit">保存设置</button>
+          <button class="settings-action-button is-primary" type="submit" :aria-busy="group.saving" :disabled="group.saving">保存设置</button>
         </div>
       </div>
       <template v-if="group.key === 'quick-links'">
         <div class="feature-switch-setting">
-          <label><input v-model="preferences.quickLinkSmartSort" type="checkbox" /> 按更新频率智能调整排序</label>
+          <label><input v-model="preferences.quickLinkSmartSort" type="checkbox" role="switch" /> 按更新频率智能调整排序</label>
         </div>
         <p class="quick-link-manager-note">开启后，首页每小时检查一次搜索链接的首屏，近期发布越多越靠前。首次检查建立基准，之后显示新增数，打开后清零。关闭后恢复下方手动顺序。</p>
       </template>
       <p v-if="group.dirty" class="draft-note">有未保存的更改</p>
-      <p v-if="group.error" class="form-error" role="alert">{{ group.error }}</p>
-      <p v-else-if="group.message" class="settings-message" role="status">{{ group.message }}</p>
       <p class="quick-link-manager-note">{{ group.note }}</p>
       <div class="quick-link-scroll">
         <div v-if="group.items.length" class="link-columns" aria-hidden="true">
@@ -125,7 +123,7 @@ defineExpose({stopItemDrag, dragItem});
           <div v-for="(item, index) in group.items" :key="item.dragId" class="quick-link-editor" :class="{'is-dragging': draggingQuickLink === item}" :data-index="index">
             <div class="quick-link-row">
               <button
-                class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" title="按住拖动调整顺序"
+                class="quick-link-drag" type="button" :aria-label="`调整第 ${index + 1} 项位置，上下方向键排序`" data-tip="按住拖动调整顺序"
                 @pointerdown.prevent="startItemDrag($event, group.items, index)"
                 @keydown.up.prevent="moveItem(group.items, index, index - 1)"
                 @keydown.down.prevent="moveItem(group.items, index, index + 1)"
@@ -141,11 +139,11 @@ defineExpose({stopItemDrag, dragItem});
                   @input="item.url = group.useSitePrefix || /^https?:\/\//i.test($event.target.value) ? $event.target.value : (/^https?:\/\/(?:e-hentai\.org|exhentai\.org)(?=\/|$)/i.exec(item.url)?.[0] || sourceOrigin(preferences.useEx)) + $event.target.value"
                 />
               </div>
-              <button class="quick-link-delete" type="button" :aria-label="`删除第 ${index + 1} 项`" @click="group.items.splice(index, 1)"><UiIcon name="x" :size="16" /></button>
+              <button class="quick-link-delete" type="button" :aria-label="`删除第 ${index + 1} 项`" @click="group.items.splice(index, 1)"><UiIcon name="trash" :size="16" /></button>
             </div>
           </div>
         </TransitionGroup>
-        <p v-if="!group.items.length" class="quick-link-empty">{{ group.empty }}</p>
+        <p v-if="!group.items.length" class="quick-link-empty ui-state"><UiIcon :name="group.key === 'favorites' ? 'book' : 'bookmark'" :size="22"/>{{ group.empty }}</p>
       </div>
     </form>
   </div>

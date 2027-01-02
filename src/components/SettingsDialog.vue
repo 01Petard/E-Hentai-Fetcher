@@ -1,10 +1,12 @@
 <!--
-  [INPUT]: 全站共享状态、浏览器存储、源站配置接口与标签数据库。
+  [INPUT]: 复用 SiteChoice、ConfirmDialog 和 PreloadSettings。全站通知、共享状态、浏览器存储、源站配置接口与标签数据库。
   [OUTPUT]: 提供系统配置浮层、分站连接验证、历史与隐私偏好、Cookie 管理、个人配置迁移、导航与链接管理、标签数据库维护及上手教程入口；向宿主页面派发标签数据与搜索重置事件。
   [POS]: 全局通用配置组件，可由首页或 settingsOverlay 独立挂载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import SiteChoice from './SiteChoice.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import {computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch} from 'vue';
 import {version as appVersion} from '../../package.json';
 import {buildSearchUrl} from '../lib/search.js';
@@ -20,8 +22,7 @@ import {clearImmersiveProgress} from '../lib/immersiveProgress.js';
 import {favoritesKey, readGalleryLibrary, recentReadingKey, saveGalleryFavorites} from '../lib/galleryLibrary.js';
 import {loadingStyleOptions} from '../lib/loadingStyle.js';
 import {sourceOrigin} from '../lib/sourceSite.js';
-import {historyKey} from '../lib/searchHistory.js';
-import {siteModeLabels, siteModes} from '../lib/fusionSearch.js';
+import {clearHistoryPrompt, historyKey} from '../lib/searchHistory.js';
 import {inboxKey, subscriptionLimit, subscriptionsHref} from '../lib/subscriptionInbox.js';
 import {ambientStrengthRange, themeOptions} from '../lib/theme.js';
 import {paletteOptions} from '../lib/palettes.js';
@@ -30,7 +31,9 @@ import {
   cookieConfigured, favorites, filters, loadConfig, onboardingOpen, persistQuickLinks,
   preferences, quickLinks, quickLinksLoaded, recentReading, resetGlobalState, siteHomeUrl, view,
 } from '../lib/appState.js';
+import {clearMessage, showMessage} from '../lib/pageMessages.js';
 import UiIcon from './UiIcon.vue';
+import PreloadSettings from './PreloadSettings.vue';
 import SettingsSelect from './SettingsSelect.vue';
 import NtfySettings from './NtfySettings.vue';
 import LinkManager from './LinkManager.vue';
@@ -43,15 +46,10 @@ const {embedded = false, autoOpen = false, section = ''} = defineProps({
 const emit = defineEmits(['tag-data', 'search-reset', 'close']);
 
 const quickLinkDrafts = ref([]);
-const quickLinkError = ref('');
-const quickLinkMessage = ref('');
 const favoriteDrafts = ref([]);
-const favoriteError = ref('');
-const favoriteMessage = ref('');
 const configurationInput = ref(null);
-const configurationBusy = ref(false);
-const configurationError = ref('');
-const configurationMessage = ref('');
+const configurationTask = ref('');
+const configurationBusy = computed(() => Boolean(configurationTask.value));
 const configurationPreview = shallowRef(null);
 const migrationFormat = 'gallery-lens.personal-configuration';
 const migrationCategories = {favorites: '我的收藏', subscriptions: '订阅规则'};
@@ -130,18 +128,14 @@ const immersiveCacheStats = ref(getImmersiveCacheStats());
 let unsubscribeImmersiveCache;
 const cookieDraft = ref('');
 const cookieInput = ref(null);
-const configError = ref('');
-const configMessage = ref('');
+const cookieInputError = ref('');
 const connectionCheck = ref(null);
 let connectionController;
 const savingCookie = ref(false);
+const savingLinks = ref(false);
 const clearingCookie = ref(false);
 const resettingSettings = ref(false);
-const resetConfirmation = ref(null);
-const resetCountdown = ref(3);
-const resetMessage = ref('');
-let resetDeadline = 0;
-let resetCountdownTimer;
+const confirmation = ref(null);
 const settingsDialog = ref(null);
 const previewSourceOptions = [{value: false, label: '缩略图'}, {value: true, label: '低保真图'}];
 const searchPageSizeOptions = searchPageSizes.map(value => ({value, label: `${value} 条`}));
@@ -181,11 +175,14 @@ async function updateTagData(force = false) {
   try {
     const data = await refreshTagTranslations({ force });
     applyTagData(data);
-    tagUpdate.message = data.changed ? '数据库已更新' : '已是最新版本';
+    if (force) showMessage('tag-update', data.changed ? '数据库已更新' : '已是最新版本');
   } catch (failure) {
-    tagUpdate.error = failure.message || '更新失败';
-    tagUpdate.message = '';
+    const reason = failure.message || '更新失败';
+    const message = reason + (tagUpdate.sha ? '；已缓存的标签仍可使用' : '；请稍后重试');
+    if (force) showMessage('tag-update', message, 'error');
+    else tagUpdate.error = message;
   } finally {
+    tagUpdate.message = '';
     tagUpdate.busy = false;
   }
 }
@@ -198,18 +195,12 @@ watch(preferences, value => {
 /** 打开系统配置。首页编辑入口可指定导航与链接中的分组。 */
 async function show(target = 'connection', linkGroup = '') {
   const known = settingsSections.some(section => section.key === target);
-  sectionReminder.value = false;
   settingsCategory.value = known ? target : 'connection';
   settingsQuery.value = '';
-  configError.value = '';
-  configMessage.value = '';
+  cookieInputError.value = '';
   cookieDraft.value = '';
-  quickLinkError.value = '';
-  quickLinkMessage.value = '';
   if (linkGroup === 'quick-links') await quickLinksLoaded;
   quickLinkDrafts.value = quickLinks.value.map(item => ({ ...item, dragId: ++quickLinkDraftId }));
-  favoriteError.value = '';
-  favoriteMessage.value = '';
   favoriteDrafts.value = favorites.value.map(item => ({ ...item, dragId: ++favoriteDraftId }));
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
@@ -225,19 +216,26 @@ async function show(target = 'connection', linkGroup = '') {
   }
 }
 
-function closeWithDrafts() {
-  if (settingsDialog.value.querySelector('.draft-note') && !window.confirm('还有未保存的修改。关闭配置将放弃这些修改，确定关闭吗？')) return;
+async function closeWithDrafts() {
+  if (settingsDialog.value.querySelector('.draft-note')) {
+    const choice = await confirmation.value.ask({
+      title: '放弃未保存的修改？', description: '关闭系统配置会丢弃未保存的草稿。已保存的偏好不受影响。',
+      label: '放弃修改', cancelLabel: '继续编辑', warning: true,
+    });
+    if (choice !== 'confirm') return;
+  }
   cookieDraft.value = '';
   settingsDialog.value.close();
 }
-function clearHistory() {
-  try { localStorage.removeItem(historyKey); historyNotice.value = '搜索历史已清空'; }
-  catch { historyNotice.value = '清空失败，请检查本机存储权限'; }
+async function clearHistory() {
+  if (await confirmation.value.ask(clearHistoryPrompt) !== 'confirm') return;
+  try { localStorage.removeItem(historyKey); showMessage('history', '搜索历史已清空'); }
+  catch { showMessage('history', '清空失败，请检查本机存储权限', 'error'); }
 }
-const historyNotice = ref('');
-const sectionReminder = ref(false);
 function selectSettingsSection(key) {
-  sectionReminder.value = Boolean(settingsDialog.value?.querySelector('.draft-note'));
+  if (settingsDialog.value?.querySelector('.draft-note')) {
+    showMessage('draft', '切换分组会保留草稿，请在关闭前保存修改', 'warning');
+  }
   linkManager.value?.stopItemDrag();
   settingsCategory.value = key;
   settingsQuery.value = '';
@@ -275,6 +273,7 @@ async function openSettingsSection(sectionName) {
 
 const draftVersion = ref(0);
 function onSettingsClose() {
+  clearMessage('draft');
   draftVersion.value++;
   if (!configurationBusy.value) configurationPreview.value = null;
   linkManager.value?.stopItemDrag();
@@ -282,12 +281,15 @@ function onSettingsClose() {
   emit('close');
 }
 
-function startOnboarding() {
+async function startOnboarding() {
+  if (settingsDialog.value.open) {
+    await closeWithDrafts();
+    if (settingsDialog.value.open) return;
+  }
   if (embedded) {
     location.assign('/?tutorial=1');
     return;
   }
-  if (settingsDialog.value.open) settingsDialog.value.close();
   onboardingOpen.value = true;
 }
 
@@ -309,8 +311,8 @@ const linkSettings = computed(() => [
     empty: '暂无快捷导航，可以添加链接，或在「数据与备份」中导入个人配置。',
     dirty: quickLinkDrafts.value.length !== quickLinks.value.length || quickLinkDrafts.value.some((item, i) =>
       item.label !== quickLinks.value[i].label || item.url !== quickLinks.value[i].url),
-    items: quickLinkDrafts.value, error: quickLinkError.value, message: quickLinkMessage.value,
-    useSitePrefix: true, save: saveQuickLinks,
+    items: quickLinkDrafts.value,
+    useSitePrefix: true, saving: savingLinks.value, save: saveQuickLinks,
   },
   {
     key: 'favorites', formId: 'favorite-manager', label: '我的收藏', addLabel: '添加收藏',
@@ -319,7 +321,7 @@ const linkSettings = computed(() => [
     empty: '暂无收藏项，可以添加画廊链接，或在搜索结果、画廊详情中收藏。',
     dirty: favoriteDrafts.value.length !== favorites.value.length || favoriteDrafts.value.some((item, i) =>
       item.title !== favorites.value[i].title || item.url !== favorites.value[i].url),
-    items: favoriteDrafts.value, error: favoriteError.value, message: favoriteMessage.value,
+    items: favoriteDrafts.value,
     useSitePrefix: false, save: saveFavorites,
   },
 ]);
@@ -334,35 +336,31 @@ function closeSettingsOnBackdrop(event) {
 }
 
 function saveFavorites() {
-  favoriteError.value = '';
-  favoriteMessage.value = '';
   try {
     favorites.value = saveGalleryFavorites(localStorage, favoriteDrafts.value);
     favoriteDrafts.value = favorites.value.map(item => ({ ...item, dragId: ++favoriteDraftId }));
-    favoriteMessage.value = favorites.value.length ? `已保存 ${favorites.value.length} 个收藏项` : '收藏已清空';
+    showMessage('favorites', favorites.value.length ? `已保存 ${favorites.value.length} 个收藏项` : '收藏已清空');
   } catch (failure) {
-    favoriteError.value = failure.message;
+    showMessage('favorites', failure.message, 'error');
   }
 }
 
 async function saveQuickLinks() {
-  quickLinkError.value = '';
-  quickLinkMessage.value = '';
+  if (savingLinks.value) return;
+  savingLinks.value = true;
   try {
     if (!(await quickLinksLoaded)) throw new Error('快捷导航未能加载，请刷新后重试');
     const links = normalizeQuickLinks(quickLinkDrafts.value);
     await persistQuickLinks(links);
-    quickLinkMessage.value = '快捷导航已保存';
+    showMessage('quick-links', '快捷导航已保存');
   } catch (failure) {
-    quickLinkError.value = failure.message || '保存设置失败';
-  }
+    showMessage('quick-links', failure.message || '保存设置失败', 'error');
+  } finally { savingLinks.value = false; }
 }
 
 async function exportConfiguration() {
   if (configurationBusy.value) return;
-  configurationBusy.value = true;
-  configurationError.value = '';
-  configurationMessage.value = '';
+  configurationTask.value = 'export';
   try {
     if (!(await quickLinksLoaded)) throw new Error('快捷导航尚未加载，请刷新后重试');
     await nextTick();
@@ -378,11 +376,11 @@ async function exportConfiguration() {
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    configurationMessage.value = '个人配置已导出';
+    showMessage('configuration', '个人配置已导出');
   } catch {
-    configurationError.value = '导出失败，请检查快捷导航连接、浏览器存储权限及已保存的配置';
+    showMessage('configuration', '导出失败，请检查快捷导航连接、浏览器存储权限及已保存的配置', 'error');
   } finally {
-    configurationBusy.value = false;
+    configurationTask.value = '';
   }
 }
 
@@ -390,9 +388,7 @@ async function importConfiguration(event) {
   const file = event.target.files?.[0];
   event.target.value = '';
   if (!file || configurationBusy.value) return;
-  configurationBusy.value = true;
-  configurationError.value = '';
-  configurationMessage.value = '';
+  configurationTask.value = 'preview';
   configurationPreview.value = null;
   try {
     if (file.size > 25 * 1024 * 1024) throw new Error('个人配置文件不能超过 25 MB');
@@ -410,8 +406,8 @@ async function importConfiguration(event) {
     const {counts, overLimit} = personal ? mergePersonalData(readPersonalData(localStorage), personal) : {};
     configurationPreview.value = {config, personal, counts, overLimit};
   } catch (failure) {
-    configurationError.value = failure.message || '无法读取个人配置';
-  } finally { configurationBusy.value = false; }
+    showMessage('configuration', failure.message || '无法读取个人配置', 'error');
+  } finally { configurationTask.value = ''; }
 }
 
 async function persistImportedConfiguration(config) {
@@ -433,8 +429,7 @@ async function confirmConfigurationImport() {
   if (!configurationPreview.value || configurationBusy.value || resettingSettings.value) return;
   const {config, personal, overLimit} = configurationPreview.value;
   if (overLimit) return;
-  configurationBusy.value = true;
-  configurationError.value = '';
+  configurationTask.value = 'import';
   try {
     const persistConfig = config ? () => persistImportedConfiguration(config) : undefined;
     const counts = personal ? await importPersonalData(localStorage, personal, persistConfig) : null;
@@ -445,8 +440,6 @@ async function confirmConfigurationImport() {
       quickLinkDrafts.value = config.quickLinks.map(item => ({...item, dragId: ++quickLinkDraftId}));
       view.value = config.search.view;
       Object.assign(filters, config.search.filters);
-      quickLinkError.value = '';
-      quickLinkMessage.value = '';
     }
     if (personal) {
       window.dispatchEvent(new Event(inboxKey));
@@ -455,19 +448,20 @@ async function confirmConfigurationImport() {
       }
     }
     const added = counts ? Object.values(counts).reduce((sum, item) => sum + item.added, 0) : 0;
-    configurationMessage.value = personal
+    showMessage('configuration', personal
       ? `${config ? '配置已导入，' : ''}新增 ${added} 项个人数据`
-      : '配置已导入，画廊偏好将在下次打开画廊时生效';
+      : '配置已导入，画廊偏好将在下次打开画廊时生效');
     configurationPreview.value = null;
   } catch (failure) {
-    configurationError.value = failure.message || '导入失败，请检查浏览器存储权限';
-  } finally { configurationBusy.value = false; }
+    showMessage('configuration', failure.message || '导入失败，请检查浏览器存储权限', 'error');
+  } finally { configurationTask.value = ''; }
 }
 
 const checks = ref([]);
 const checkedAt = ref('');
 watch(() => preferences.siteMode, resetConnectionCheck);
 function resetConnectionCheck() {
+  clearMessage('connection');
   checks.value = [];
   connectionController?.abort();
   connectionController = null;
@@ -494,7 +488,8 @@ async function testConnection() {
     checkedAt.value = new Date().toLocaleTimeString();
     const failure = report.find(row => row.status === 'rejected');
     if (failure) throw failure.reason;
-    connectionCheck.value = {status: 'success', message: `${site} 连接成功，可以开始搜索。`};
+    connectionCheck.value = {status: 'success'};
+    showMessage('connection', `${site} 连接成功，可以开始搜索`);
     return true;
   } catch (failure) {
     if (controller.signal.aborted) return false;
@@ -503,20 +498,21 @@ async function testConnection() {
       network: '代理或源站连接失败',
       format: '源站展示格式无法识别',
     }[failure.kind] || '验证失败';
-    connectionCheck.value = {status: 'error', message: `${site} ${reason}。${failure.message}`, format: failure.kind === 'format'};
+    connectionCheck.value = {status: 'error', format: failure.kind === 'format'};
+    const partial = checks.value.some(row => row.ok);
+    showMessage('connection', partial ? '部分站点连接异常，请查看检测结果' : `${site} ${reason}。${failure.message}`, partial ? 'warning' : 'error', 5000);
     return false;
   }
 }
 
 async function saveCookie() {
   if (!cookieDraft.value.trim()) {
-    configError.value = '请输入 Cookie 请求头的值';
+    cookieInputError.value = '请输入 Cookie 请求头的值';
     return;
   }
   savingCookie.value = true;
   resetConnectionCheck();
-  configError.value = '';
-  configMessage.value = '';
+  cookieInputError.value = '';
   try {
     const response = await fetch('/api/config/cookie', {
       method: 'PUT',
@@ -531,21 +527,28 @@ async function saveCookie() {
     if (!response.ok) throw new Error(data.error || '保存失败');
     invalidateGalleryDetails();
     void loadConfig();
+    clearMessage('draft');
     cookieConfigured.value = true;
     cookieDraft.value = '';
     emit('search-reset', {clearRawResponse: false});
     if (await testConnection()) emit('search-reset', {clearRawResponse: false, reload: true});
   } catch (failure) {
-    configError.value = failure.message;
+    showMessage('connection', failure.message, 'error');
   } finally {
     savingCookie.value = false;
   }
 }
 
+async function requestCookieRemoval() {
+  if (await confirmation.value.ask({
+    title: '清理浏览器 Cookie？', label: '确认清理',
+    description: '已保存的浏览器 Cookie 无法恢复。未配置本地备用 Cookie 时，需要重新填写才能访问受限内容。',
+  }) === 'confirm') await clearCookie();
+}
+
 async function clearCookie() {
   clearingCookie.value = true;
-  configError.value = '';
-  configMessage.value = '';
+  cookieInputError.value = '';
   try {
     const response = await fetch('/api/config/cookie', { method: 'DELETE' });
     if (!response.headers.get('content-type')?.includes('application/json')) {
@@ -559,43 +562,25 @@ async function clearCookie() {
     cookieDraft.value = '';
     clearImmersiveCache();
     emit('search-reset', {clearRawResponse: true});
-    configMessage.value = data.configured ? '浏览器 Cookie 已清理，当前使用本地备用配置' : '浏览器 Cookie 已清理';
+    if (!resettingSettings.value) showMessage('connection', data.configured ? '浏览器 Cookie 已清理，当前使用本地备用配置' : '浏览器 Cookie 已清理');
     return true;
   } catch (failure) {
-    configError.value = failure.message || '清理失败';
+    showMessage('connection', failure.message || '清理失败', 'error');
     return false;
   } finally {
     clearingCookie.value = false;
   }
 }
 
-function closeResetConfirmation() {
-  window.clearInterval(resetCountdownTimer);
-  resetCountdownTimer = undefined;
-  resetDeadline = 0;
-}
-
-function requestSettingsReset() {
+async function requestSettingsReset() {
   if (resettingSettings.value || clearingCookie.value || savingCookie.value) return;
-  closeResetConfirmation();
-  resetMessage.value = '';
-  configError.value = '';
-  resetCountdown.value = 3;
-  resetDeadline = performance.now() + 3000;
-  resetConfirmation.value.showModal();
-  resetCountdownTimer = window.setInterval(() => {
-    resetCountdown.value = Math.max(0, Math.ceil((resetDeadline - performance.now()) / 1000));
-    if (!resetCountdown.value) window.clearInterval(resetCountdownTimer);
-  }, 100);
-}
-
-async function confirmSettingsReset() {
-  if (!resetConfirmation.value?.open || resetCountdown.value > 0 || performance.now() < resetDeadline
-      || resettingSettings.value || clearingCookie.value || savingCookie.value) return;
-  if (await resetSettings()) {
-    resetMessage.value = configMessage.value;
-    resetConfirmation.value.close();
-  }
+  cookieInputError.value = '';
+  const choice = await confirmation.value.ask({
+    title: '恢复默认配置？', label: '恢复默认配置', delay: 3,
+    description: '恢复所有偏好，清除浏览器 Cookie、快捷导航、搜索历史和阅读进度。此操作无法撤销。',
+    onConfirm: resetSettings,
+  });
+  if (choice === 'confirm') showMessage('connection', '已恢复默认配置，并清除浏览器 Cookie 和已保存的浏览进度');
 }
 
 async function resetSettings() {
@@ -607,18 +592,15 @@ async function resetSettings() {
   if (serverQuickLinks) {
     try {
       const response = await fetch('/api/quick-links', { method: 'DELETE' });
-      if (!response.ok) throw new Error('清除快捷链接失败');
+      if (!response.ok) throw new Error('清除快捷导航失败');
     } catch {
-      configError.value = '清除快捷链接失败，请稍后重试';
+      showMessage('connection', '清除快捷导航失败，请稍后重试', 'error');
       resettingSettings.value = false;
       return false;
     }
   }
   await resetGlobalState();
   quickLinkDrafts.value = [];
-  quickLinkError.value = '';
-  quickLinkMessage.value = '';
-  configMessage.value = '已恢复默认配置，并清除浏览器 Cookie 和已保存的浏览进度';
   resettingSettings.value = false;
   return true;
 }
@@ -642,13 +624,13 @@ onUnmounted(() => {
   unsubscribeImmersiveCache?.();
   window.clearInterval(maintenanceTimer);
   window.clearTimeout(settingsHighlightTimer);
-  closeResetConfirmation();
 });
 
-defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSection, startOnboarding, finishOnboarding, configureFromTour});
+defineExpose({show, close: closeWithDrafts, openSettingsSection, startOnboarding, finishOnboarding, configureFromTour});
 </script>
 
 <template>
+  <ConfirmDialog ref="confirmation" />
     <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @cancel.prevent="closeWithDrafts" @click="closeSettingsOnBackdrop" @pointermove="linkManager?.dragItem($event)" @pointerup="linkManager?.stopItemDrag($event)" @pointercancel="linkManager?.stopItemDrag($event)" @close="onSettingsClose">
       <div class="dialog-content"><div class="dialog-heading"><h2 id="settings-title">系统配置 <small class="settings-version">v{{ appVersion }}</small></h2><button type="button" class="close-button" aria-label="关闭配置" @click="closeWithDrafts"><UiIcon name="x" :size="20" /></button></div>
           <div class="settings-layout">
@@ -665,9 +647,10 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                   <button type="button" :aria-label="`${entry.label} · ${settingsSectionLabel(entry.section)}`" @click="jumpToSetting(entry)">{{ entry.label }}</button>
                 </template>
               </div>
-              <select v-if="!settingsQuery.trim()" class="mobile-category" aria-label="选择配置分类" :value="settingsCategory" @change="selectSettingsSection($event.target.value)">
-                <option v-for="section in settingsSections" :key="section.key" :value="section.key">{{ section.label }}</option>
-              </select>
+              <template v-if="!settingsQuery.trim()">
+                <label id="mobile-category-label" for="mobile-category" class="sr-only">选择配置分类</label>
+                <SettingsSelect id="mobile-category" class="mobile-category" :model-value="settingsCategory" :options="settingsSections.map(({key, label}) => ({value: key, label}))" @change="selectSettingsSection" />
+              </template>
               <div v-if="!settingsQuery.trim()" class="settings-nav-list">
                 <button v-for="section in settingsSections" :key="section.key" type="button" :aria-pressed="settingsCategory === section.key" @click="selectSettingsSection(section.key)">
                   <UiIcon :name="section.icon" :size="18" /><span>{{ section.label }}</span>
@@ -683,20 +666,18 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                 <div data-setting="site">
                   <div class="settings-site-row">
                     <div><h4>访问站点</h4><p>优先展示 E-Hentai；融合模式额外补充仅 ExHentai 收录的画廊（带光晕边框）。</p></div>
-                    <div class="site-choice settings-site-choice" role="group" aria-label="访问站点">
-                      <button v-for="mode in siteModes" :key="mode" type="button" :aria-pressed="preferences.siteMode === mode" :title="mode === 'fusion' ? '融合 EH 与 EX' : mode === 'ex' ? 'ExHentai' : 'E-Hentai'" @click="preferences.siteMode = mode">{{ siteModeLabels[mode] }}</button>
-                    </div>
+                    <SiteChoice v-model="preferences.siteMode" class="settings-site-choice"/>
                   </div>
                   <div class="settings-debug-entry" data-setting="tools">
                     <a class="settings-action-button" :href="`${siteHomeUrl}uconfig.php`" target="_blank" rel="noopener noreferrer"><UiIcon name="external" :size="15" /> 源站个人设置</a>
-                    <button type="button" class="settings-action-button" :disabled="!cookieConfigured || savingCookie || clearingCookie || connectionCheck?.status === 'pending'" @click="testConnection"><UiIcon name="check" :size="15" /> 测试当前站点</button>
+                    <button type="button" class="settings-action-button" :aria-busy="connectionCheck?.status === 'pending'" :disabled="!cookieConfigured || savingCookie || clearingCookie || connectionCheck?.status === 'pending'" @click="testConnection"><UiIcon name="check" :size="15" /> 测试当前站点</button>
                     <a class="settings-action-button" href="/debug"><UiIcon name="terminal" :size="15" /> 调试控制台</a>
                     <button type="button" class="settings-action-button" @click="startOnboarding"><UiIcon name="book" :size="15" /> 上手教程</button>
                   </div>
                   <div v-if="connectionCheck" class="settings-preference-group">
-                    <p :class="connectionCheck.status === 'error' ? 'form-error' : 'settings-message'" :role="connectionCheck.status === 'error' ? 'alert' : 'status'">{{ connectionCheck.message }}</p>
+                    <p v-if="connectionCheck.status === 'pending'" class="settings-message" role="status">{{ connectionCheck.message }}</p>
                     <template v-if="checks.length">
-                      <p v-for="row in checks" :key="row.site" :class="row.ok ? 'settings-message' : 'form-error'">{{ row.site }} · {{ row.message }}</p>
+                      <p v-for="row in checks" :key="row.site" :class="row.ok ? 'settings-message connection-ok' : 'form-error'">{{ row.site }} · {{ row.message }}</p>
                       <small>检测于 {{ checkedAt }} · 标签数据库{{ tagUpdate.sha ? '已就绪' : '尚未同步' }}</small>
                     </template>
                     <a v-if="connectionCheck.format" class="settings-action-button" :href="siteHomeUrl" target="_blank" rel="noopener noreferrer">打开源站检查 Extended 模式</a>
@@ -705,7 +686,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                 </div>
                         <section class="cookie-settings" data-setting="cookie" aria-labelledby="cookie-settings-title"><h3 id="cookie-settings-title">Cookie</h3>
         <p>Cookie 仅保存在当前浏览器中。浏览器未保存 Cookie 时，本地服务可从 <code>.env.local</code> 读取备用值。</p>
-        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后隐藏内容。再次填写会覆盖已有 Cookie。</p><p v-if="cookieDraft.trim()" class="draft-note">有未保存的更改</p><p v-if="configError" class="form-error" role="alert">{{ configError }}</p><p v-else-if="configMessage" class="settings-message" role="status">{{ configMessage }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" @click="clearCookie">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
+        <form @submit.prevent="saveCookie"><label for="cookie-value">Cookie 请求头的值</label><textarea id="cookie-value" ref="cookieInput" v-model="cookieDraft" spellcheck="false" autocomplete="off" placeholder="cf_clearance=...; ipb_member_id=...; ipb_pass_hash=..."></textarea><p class="form-hint"><UiIcon name="lock" :size="14" /> 保存后隐藏内容。再次填写会覆盖已有 Cookie。</p><p v-if="cookieDraft.trim()" class="draft-note">有未保存的更改</p><p v-if="cookieInputError" class="form-error" role="alert">{{ cookieInputError }}</p><div class="dialog-actions"><span><span class="status-light" :class="{ active: cookieConfigured }"></span>{{ cookieConfigured ? '已配置' : '尚未配置' }}</span><div><button class="settings-action-button is-destructive" type="button" :disabled="clearingCookie || savingCookie || !cookieConfigured" :aria-busy="clearingCookie" @click="requestCookieRemoval">{{ clearingCookie ? '清理中…' : '清理 Cookie' }}</button><button class="settings-action-button is-primary" type="submit" :aria-busy="savingCookie" :disabled="savingCookie || clearingCookie">{{ savingCookie ? '保存中…' : '保存 Cookie' }}</button></div></div></form>
 
         </section>
               </section>
@@ -740,21 +721,21 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
           </div>
 </div>
                 <div class="settings-preference-group" data-setting="privacy"><h4>隐私保护</h4>            <div class="feature-switch-setting">
-              <label><input v-model="preferences.privacyMode" type="checkbox" /> 隐私模式</label>
-              <span class="setting-hint"><button type="button" aria-label="隐私模式说明" aria-describedby="privacy-mode-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="privacy-mode-hint" class="setting-hint-tooltip" role="tooltip">隐私模式下所有图片默认模糊，悬停 500ms 后显示清晰图片，移开后恢复模糊；悬浮预览额外等待 500ms。</span></span>
+              <label><input v-model="preferences.privacyMode" type="checkbox" role="switch" /> 隐私模式</label>
+              <span class="setting-hint"><button type="button" aria-label="隐私模式说明" aria-describedby="privacy-mode-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="privacy-mode-hint" class="sr-only">隐私模式下所有图片默认模糊，悬停 500ms 后显示清晰图片，移开后恢复模糊；悬浮预览额外等待 500ms。</span></span>
             </div>
             <p class="settings-detail-note">按 Alt / Option + P 可快速切换。图片默认模糊。</p>
-            <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.hidePrivateTitles"/> 隐私模式下模糊画廊标题</label></div>
-            <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.hidePrivateRecent"/> 隐私模式下隐藏继续阅读</label></div>
-            <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.hidePrivateInbox"/> 隐私模式下隐藏订阅封面</label></div>
+            <div class="feature-switch-setting"><label><input type="checkbox" role="switch" v-model="preferences.hidePrivateTitles"/> 隐私模式下模糊画廊标题</label></div>
+            <div class="feature-switch-setting"><label><input type="checkbox" role="switch" v-model="preferences.hidePrivateRecent"/> 隐私模式下隐藏继续阅读</label></div>
+            <div class="feature-switch-setting"><label><input type="checkbox" role="switch" v-model="preferences.hidePrivateInbox"/> 隐私模式下隐藏订阅封面</label></div>
 </div>
               </section>
               <section v-show="settingsCategory === 'search'" class="settings-category" aria-label="搜索与结果设置">
                 <div class="settings-preference-group" data-setting="history">
                   <h4>本地搜索历史</h4>
-                  <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.searchHistory"/> 保存最近 30 条搜索</label>
+                  <div class="feature-switch-setting"><label><input type="checkbox" role="switch" v-model="preferences.searchHistory"/> 保存最近 30 条搜索</label>
                     <button type="button" class="settings-action-button" @click="clearHistory">清空历史</button></div>
-                  <p class="settings-detail-note">仅保存在本浏览器。隐私模式下暂停记录和展示。{{ historyNotice }}</p>
+                  <p class="settings-detail-note">仅保存在本浏览器。隐私模式下暂停记录和展示。</p>
                 </div>
                 <div class="settings-preference-group" data-setting="columns">
                   <h4>网格排版</h4>
@@ -762,7 +743,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                     <label id="search-columns-label" for="search-columns">每行展示数量</label>
                     <SettingsSelect v-if="settingsCategory === 'search'" id="search-columns" v-model="preferences.searchColumns" :options="searchColumnOptions" />
                   </div>
-                  <div class="feature-switch-setting"><label><input v-model="preferences.mobileSingleColumn" type="checkbox"/> 手机使用单列大图</label></div>
+                  <div class="feature-switch-setting"><label><input v-model="preferences.mobileSingleColumn" type="checkbox" role="switch"/> 手机使用单列大图</label></div>
                   <p class="settings-detail-note">缩略图模式每行显示 5–10 个结果，列数会在窄屏自动减少。</p>
                 </div>
                 <div class="settings-preference-group" data-setting="paging">
@@ -772,7 +753,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                     <SettingsSelect v-if="settingsCategory === 'search'" id="search-page-size" v-model="preferences.searchPageSize" :options="searchPageSizeOptions" />
                   </div>
                   <div class="feature-switch-setting">
-                    <label><input v-model="preferences.searchAutoLoad" type="checkbox" aria-describedby="search-auto-load-hint" /> 自动加载下一页</label>
+                    <label><input v-model="preferences.searchAutoLoad" type="checkbox" role="switch" aria-describedby="search-auto-load-hint" /> 自动加载下一页</label>
                   </div>
                   <p id="search-auto-load-hint" class="settings-detail-note">在结果底部继续向下滚动时，将下一页追加到当前结果。</p>
                 </div>
@@ -780,20 +761,20 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                   <h4>标签与结果显示</h4>
                   <div class="feature-switches">
                     <div class="feature-switch-setting">
-                      <label><input v-model="preferences.translateTags" type="checkbox" /> 标签汉化</label>
-                      <span class="setting-hint"><button type="button" aria-label="标签汉化说明" aria-describedby="translate-tags-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="translate-tags-hint" class="setting-hint-tooltip" role="tooltip">将有译名的标签显示为中文，暂无译名时保留原文。</span></span>
+                      <label><input v-model="preferences.translateTags" type="checkbox" role="switch" /> 标签汉化</label>
+                      <span class="setting-hint"><button type="button" aria-label="标签汉化说明" aria-describedby="translate-tags-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="translate-tags-hint" class="sr-only">将有译名的标签显示为中文，暂无译名时保留原文。</span></span>
                     </div>
                     <div class="feature-switch-setting">
-                      <label><input v-model="preferences.tagDetails" type="checkbox" /> 标签详情</label>
-                      <span class="setting-hint"><button type="button" aria-label="标签详情说明" aria-describedby="tag-details-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="tag-details-hint" class="setting-hint-tooltip" role="tooltip">点击标签可查看介绍和相关链接。</span></span>
+                      <label><input v-model="preferences.tagDetails" type="checkbox" role="switch" /> 标签详情</label>
+                      <span class="setting-hint"><button type="button" aria-label="标签详情说明" aria-describedby="tag-details-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="tag-details-hint" class="sr-only">点击标签可查看介绍和相关链接。</span></span>
                     </div>
                     <div class="feature-switch-setting">
-                      <label><input v-model="preferences.tagSuggestions" type="checkbox" /> 搜索联想</label>
-                      <span class="setting-hint"><button type="button" aria-label="搜索联想说明" aria-describedby="tag-suggestions-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="tag-suggestions-hint" class="setting-hint-tooltip" role="tooltip">输入关键词时推荐匹配的标签，选择后填入搜索框。</span></span>
+                      <label><input v-model="preferences.tagSuggestions" type="checkbox" role="switch" /> 搜索联想</label>
+                      <span class="setting-hint"><button type="button" aria-label="搜索联想说明" aria-describedby="tag-suggestions-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="tag-suggestions-hint" class="sr-only">输入关键词时推荐匹配的标签，选择后填入搜索框。</span></span>
                     </div>
                     <div class="feature-switch-setting">
-                      <label><input v-model="preferences.relativeTime" type="checkbox" /> 相对时间</label>
-                      <span class="setting-hint"><button type="button" aria-label="相对时间说明" aria-describedby="relative-time-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="relative-time-hint" class="setting-hint-tooltip" role="tooltip">将近期发布时间显示为“几分钟前”“几天前”等，较早的内容显示日期。</span></span>
+                      <label><input v-model="preferences.relativeTime" type="checkbox" role="switch" /> 相对时间</label>
+                      <span class="setting-hint"><button type="button" aria-label="相对时间说明" aria-describedby="relative-time-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="relative-time-hint" class="sr-only">将近期发布时间显示为“几分钟前”“几天前”等，较早的内容显示日期。</span></span>
                     </div>
                   </div>
                 </div>
@@ -801,7 +782,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
               <section v-show="settingsCategory === 'reading'" class="settings-category" aria-label="阅读与预载入设置">
                 <div class="settings-preference-group" data-setting="catalog">
                   <h4>图片目录</h4>
-                  <div class="feature-switch-setting"><label><input v-model="preferences.gallerySeamlessBrowse" type="checkbox" aria-describedby="gallery-seamless-hint" /> 无缝浏览</label></div>
+                  <div class="feature-switch-setting"><label><input v-model="preferences.gallerySeamlessBrowse" type="checkbox" role="switch" aria-describedby="gallery-seamless-hint" /> 无缝浏览</label></div>
                   <p id="gallery-seamless-hint" class="settings-detail-note">滚动接近目录末尾时，自动把后续缩略图接到当前网格。</p>
                 </div>
                 <div class="settings-preference-group" data-setting="preview">
@@ -809,7 +790,7 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                   <div class="loading-style-setting">
                     <div class="feature-switch-setting preview-source-setting">
                       <label id="preview-source-label" for="preview-source">预览图来源</label>
-                      <span class="setting-hint"><button type="button" aria-label="预览图来源说明" aria-describedby="preview-source-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="preview-source-hint" class="setting-hint-tooltip" role="tooltip">使用缩略图加载较快，使用低保真图清晰度较高</span></span>
+                      <span class="setting-hint"><button type="button" aria-label="预览图来源说明" aria-describedby="preview-source-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="preview-source-hint" class="sr-only">使用缩略图加载较快，使用低保真图清晰度较高</span></span>
                     </div>
                     <SettingsSelect v-if="settingsCategory === 'reading'" id="preview-source" v-model="preferences.useLowFidelityPreview" :options="previewSourceOptions" />
                   </div>
@@ -817,36 +798,24 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                 </div>
                 <div class="settings-preference-group" data-setting="reader">
                   <h4>阅读与预载入</h4>
-                  <div class="feature-switch-setting"><label><input type="checkbox" v-model="preferences.readerRTL"/> 从右向左阅读</label></div>
+                  <div class="feature-switch-setting"><label><input type="checkbox" role="switch" v-model="preferences.readerRTL"/> 从右向左阅读</label></div>
                   <div class="immersive-cache-settings">
                     <div class="feature-switch-setting">
-                      <label><input v-model="preferences.immersiveSaveProgress" type="checkbox"/> 保存浏览进度</label>
-                      <span class="setting-hint"><button type="button" aria-label="保存浏览进度说明" aria-describedby="immersive-progress-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-progress-hint" class="setting-hint-tooltip" role="tooltip">将画廊阅读位置保存在本浏览器，下次打开阅读窗时继续阅读。</span></span>
+                      <label><input v-model="preferences.immersiveSaveProgress" type="checkbox" role="switch"/> 保存浏览进度</label>
+                      <span class="setting-hint"><button type="button" aria-label="保存浏览进度说明" aria-describedby="immersive-progress-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-progress-hint" class="sr-only">将画廊阅读位置保存在本浏览器，下次打开阅读窗时继续阅读。</span></span>
                     </div>
                     <div class="feature-switch-setting">
-                      <label><input v-model="preferences.immersiveImageSnap" type="checkbox"/> 图片吸附</label>
-                      <span class="setting-hint"><button type="button" aria-label="图片吸附说明" aria-describedby="immersive-snap-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-snap-hint" class="setting-hint-tooltip" role="tooltip">双页阅读时让两张图片贴合，消除中间的间隙。</span></span>
+                      <label><input v-model="preferences.immersiveImageSnap" type="checkbox" role="switch"/> 图片吸附</label>
+                      <span class="setting-hint"><button type="button" aria-label="图片吸附说明" aria-describedby="immersive-snap-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-snap-hint" class="sr-only">双页阅读时让两张图片贴合，消除中间的间隙。</span></span>
                     </div>
-                    <div class="feature-switch-setting">
-                      <label><input v-model="preferences.immersivePreload" type="checkbox"/> 启用预载入</label>
-                      <span class="setting-hint"><button type="button" aria-label="启用预载入说明" aria-describedby="immersive-preload-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-preload-hint" class="setting-hint-tooltip" role="tooltip">提前加载阅读位置前后的预览图，减少翻页等待；会增加网络和内存占用。</span></span>
-                    </div>
-                    <div class="feature-switch-setting">
-                      <label for="immersive-preload-count">向后预载入</label>
-                      <span class="setting-hint"><button type="button" aria-label="向后预载入说明" aria-describedby="immersive-preload-after-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-preload-after-hint" class="setting-hint-tooltip" role="tooltip">设置提前加载后续图片的张数，启用预载入后生效。</span></span>
-                    </div>
-                    <select id="immersive-preload-count" v-model.number="preferences.immersivePreloadCount" :disabled="!preferences.immersivePreload"><option v-for="count in [10, 20, 40, 60]" :key="count" :value="count">{{ count }} 张</option></select>
-                    <div class="feature-switch-setting">
-                      <label for="immersive-preload-before-count">向前预载入</label>
-                      <span class="setting-hint"><button type="button" aria-label="向前预载入说明" aria-describedby="immersive-preload-before-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-preload-before-hint" class="setting-hint-tooltip" role="tooltip">设置提前加载前面图片的张数，方便回看；选择“关闭”则不向前预载入。</span></span>
-                    </div>
-                    <select id="immersive-preload-before-count" v-model.number="preferences.immersivePreloadBeforeCount" :disabled="!preferences.immersivePreload"><option v-for="count in [0, 5, 10, 20]" :key="count" :value="count">{{ count ? `${count} 张` : '关闭' }}</option></select>
                   </div>
+                  <PreloadSettings v-model:enabled="preferences.immersivePreload" v-model:after="preferences.immersivePreloadCount" v-model:before="preferences.immersivePreloadBeforeCount" />
+                  <p class="settings-detail-note">提前加载阅读位置前后的预览图可减少等待，也会增加流量和内存占用。</p>
                   <div class="immersive-cache-status">
                     <span>当前页面缓存 {{ immersiveCacheStats.ready }} 张<span v-if="immersiveCacheStats.loading"> · 加载中 {{ immersiveCacheStats.loading }} 张</span></span>
                     <div class="feature-switch-setting">
                       <button class="settings-action-button" type="button" :disabled="!immersiveCacheStats.ready && !immersiveCacheStats.loading" @click="clearImmersiveCache()">清理缓存</button>
-                      <span class="setting-hint"><button type="button" aria-label="清理缓存说明" aria-describedby="immersive-cache-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-cache-hint" class="setting-hint-tooltip" role="tooltip">释放已预载入的图片缓存并停止正在进行的图片预载入，保留已保存的阅读进度。</span></span>
+                      <span class="setting-hint"><button type="button" aria-label="清理缓存说明" aria-describedby="immersive-cache-hint" @click="$event.currentTarget.focus()" @keydown.esc.stop.prevent="$event.currentTarget.blur()"><UiIcon name="info-circle" :size="15" /></button><span id="immersive-cache-hint" class="sr-only">释放已预载入的图片缓存并停止正在进行的图片预载入，保留已保存的阅读进度。</span></span>
                     </div>
                   </div>
                   <p class="settings-detail-note">只缓存图片详情页预览图；关闭阅读窗时自动清空。</p>
@@ -857,8 +826,8 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                   <h4>个人配置迁移</h4>
                   <p class="settings-detail-note">备份使用偏好、快捷导航、我的收藏和订阅规则。阅读进度、最近阅读、订阅更新和教程状态留在本机。</p>
                   <div class="configuration-actions">
-                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="exportConfiguration">导出</button>
-                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" @click="configurationInput.click()">{{ configurationBusy ? '处理中…' : '导入' }}</button>
+                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" :aria-busy="configurationTask === 'export'" @click="exportConfiguration">导出</button>
+                    <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings" :aria-busy="configurationTask === 'preview'" @click="configurationInput.click()">导入</button>
                   </div>
                   <input ref="configurationInput" class="sr-only" tabindex="-1" type="file" accept=".json,application/json" aria-label="选择个人配置文件" @change="importConfiguration" />
                   <section v-if="configurationPreview" class="personal-data-preview" aria-labelledby="personal-data-preview-title">
@@ -871,23 +840,22 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
                     <p v-if="configurationPreview.overLimit" class="form-error" role="alert">合并后订阅将超过 {{ subscriptionLimit }} 条，请先整理订阅</p>
                     <div class="configuration-actions">
                       <button class="settings-action-button" type="button" :disabled="configurationBusy" @click="configurationPreview = null">取消导入</button>
-                      <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings || configurationPreview.overLimit" @click="confirmConfigurationImport">确认导入</button>
+                      <button class="settings-action-button" type="button" :disabled="configurationBusy || resettingSettings || configurationPreview.overLimit" :aria-busy="configurationTask === 'import'" @click="confirmConfigurationImport">确认导入</button>
                     </div>
                   </section>
-                  <p v-if="configurationError" class="form-error" role="alert">{{ configurationError }}</p><p v-else-if="configurationMessage" class="settings-message" role="status">{{ configurationMessage }}</p>
                 </div>
                 <div class="settings-preference-group settings-tag-maintenance" data-setting="tagdb">          <h4>标签数据库</h4>
           <p>本机缓存标签译名与介绍；自动更新在页面打开期间按设置的间隔检查。</p>
-          <div class="tag-update-controls"><label><input v-model="preferences.autoUpdate" type="checkbox" /> 自动更新</label><label for="tag-update-interval">检查间隔</label><select id="tag-update-interval" v-model.number="preferences.updateHours" :disabled="!preferences.autoUpdate"><option :value="6">6 小时</option><option :value="24">24 小时</option><option :value="168">7 天</option></select></div>
+          <div class="tag-update-controls"><label><input v-model="preferences.autoUpdate" type="checkbox" role="switch" /> 自动更新</label><label id="tag-update-interval-label" for="tag-update-interval">检查间隔</label><SettingsSelect id="tag-update-interval" v-model="preferences.updateHours" :disabled="!preferences.autoUpdate" :options="[{value:6,label:'6 小时'}, {value:24,label:'24 小时'}, {value:168,label:'7 天'}]" /></div>
           <div class="tag-update-status">
             <div><span>当前版本：{{
                 tagUpdate.sha ? tagUpdate.sha.slice(0, 8) : '尚未加载'
               }}</span><span>上次检查：{{ tagUpdate.checkedAt ? new Date(tagUpdate.checkedAt).toLocaleString('zh-CN') : '尚未检查' }}</span></div>
-            <button class="settings-action-button" :disabled="tagUpdate.busy" type="button" @click="updateTagData(true)">{{ tagUpdate.busy ? '检查中…' : '检查更新' }}</button>
+            <button class="settings-action-button" :aria-busy="tagUpdate.busy" :disabled="tagUpdate.busy" type="button" @click="updateTagData(true)">{{ tagUpdate.busy ? '检查中…' : '检查更新' }}</button>
           </div>
-          <p v-if="tagUpdate.error" class="form-error" role="alert">{{ tagUpdate.error }}{{ tagUpdate.sha ? '；已缓存的标签仍可使用' : '；请稍后重试' }}</p><p v-else-if="tagUpdate.message" class="tag-update-message" role="status">{{ tagUpdate.message }}</p>
+          <p v-if="tagUpdate.error" class="form-error" role="alert">{{ tagUpdate.error }}</p><p v-else-if="tagUpdate.message" class="tag-update-message" role="status">{{ tagUpdate.message }}</p>
 </div>
-                <div class="settings-preference-group settings-danger-zone" data-setting="reset"><h4>恢复默认配置</h4>        <div class="settings-reset"><button class="settings-action-button" type="button" :disabled="resettingSettings || clearingCookie || savingCookie || configurationBusy" @click="requestSettingsReset">{{ resettingSettings ? '恢复中…' : '恢复默认配置' }}</button><span>同时清除浏览器 Cookie、快捷链接及已保存的画廊进度</span></div><p v-if="resetMessage" class="settings-message" role="status">{{ resetMessage }}</p></div>
+                <div class="settings-preference-group settings-danger-zone" data-setting="reset"><h4>恢复默认配置</h4>        <div class="settings-reset"><button class="settings-action-button" type="button" :disabled="resettingSettings || clearingCookie || savingCookie || configurationBusy" @click="requestSettingsReset">{{ resettingSettings ? '恢复中…' : '恢复默认配置' }}</button><span>同时清除浏览器 Cookie、快捷导航及已保存的画廊进度</span></div></div>
               </section>
               <section v-show="settingsCategory === 'notify'" class="settings-category" aria-label="订阅通知设置">
                 <div data-setting="ntfy"><NtfySettings :key="draftVersion" /></div>
@@ -900,22 +868,13 @@ defineExpose({show, close: () => settingsDialog.value?.close(), openSettingsSect
               <LinkManager ref="linkManager" :active="settingsCategory === 'links'" :groups="linkSettings" :dialog="settingsDialog" @jump="revealSetting($event, true)" />
             </div>
           </div>
-          <div v-if="sectionReminder" class="settings-detail-note" role="status">切换分组会保留草稿，请在关闭前保存修改。</div>
           <div class="settings-save-note"><UiIcon name="check" :size="15" /><span>偏好设置自动保存；Cookie、快捷导航、我的收藏与通知设置需单独保存。</span></div>
 
-      </div>
-    </dialog>
-    <dialog ref="resetConfirmation" class="reset-confirmation-dialog" aria-labelledby="reset-confirmation-title" aria-describedby="reset-confirmation-description" @cancel="event => { if (resettingSettings) event.preventDefault(); }" @close="closeResetConfirmation">
-      <h2 id="reset-confirmation-title">恢复默认配置？</h2>
-      <p id="reset-confirmation-description">将恢复所有偏好设置，并清除浏览器 Cookie、快捷导航及已保存的画廊阅读进度。</p>
-      <p v-if="configError" class="form-error" role="alert">{{ configError }}</p>
-      <div class="reset-confirmation-actions">
-        <button class="settings-action-button" type="button" autofocus :disabled="resettingSettings" @click="resetConfirmation.close()">取消</button>
-        <button class="settings-action-button reset-confirmation-confirm" type="button" :disabled="resetCountdown > 0 || resettingSettings || clearingCookie || savingCookie" @click="confirmSettingsReset">{{ resettingSettings ? '恢复中…' : resetCountdown > 0 ? `确定（${resetCountdown} 秒）` : '确定' }}</button>
       </div>
     </dialog>
 </template>
 
 <style scoped>
+.connection-ok { color: var(--semantic-success-text); }
 .settings-version { margin-left: 8px; color: var(--text-secondary); font-size: var(--fs-caption); font-weight: normal; }
 </style>

@@ -1,19 +1,23 @@
 <!--
-  [INPUT]: 使用 /fetch、源站地址规则、站点模式、搜索解析器、复用搜索框与首页搜索视图样式。
+  [INPUT]: 复用 SiteChoice、ResultControls 和 SearchSkeleton。使用全站通知。使用 /fetch、源站地址规则、站点模式、搜索解析器、复用搜索框与首页搜索视图样式。
   [OUTPUT]: 支持网址与搜索两种调试入口、固定 Extended 布局，展示 EH/EX/融合三种站点请求状态、固定并排原始响应占位槽位和四模式分页预览。
   [POS]: /debug 按需挂载，复用全站导航和配置浮层。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import SiteChoice from './SiteChoice.vue';
+import SearchSkeleton from './SearchSkeleton.vue';
+import ResultControls from './ResultControls.vue';
 import {computed, onMounted, reactive, ref, shallowRef} from 'vue';
 import SiteHeader from './SiteHeader.vue';
 import LoadingIndicator from './LoadingIndicator.vue';
 import TorrentDropdown from './TorrentDropdown.vue';
+import {clearMessage, showMessage} from '../lib/pageMessages.js';
 import UiIcon from './UiIcon.vue';
 import SearchBox from './SearchBox.vue';
 import {openPageSettings} from '../settingsOverlay.js';
 import {parseGallery} from '../lib/parseGallery.js';
-import {mergeFusionSides, normalizeSiteMode, runFusionSides, siteLabels, siteModeLabels, siteModes} from '../lib/fusionSearch.js';
+import {mergeFusionSides, normalizeSiteMode, runFusionSides, siteLabels} from '../lib/fusionSearch.js';
 import {defaultPreferences, defaultSearchDisplay, normalizeSearchView, preferencesKey, searchDisplayKey, searchViewValues} from '../lib/configuration.js';
 import {displayImageUrl, sourceUrl} from '../lib/sourceSite.js';
 import {readLoadingStyle} from '../lib/loadingStyle.js';
@@ -24,19 +28,6 @@ document.title = '响应调试 · Gallery Lens';
 
 const responseSites = ['eh', 'ex'];
 const invalidAddress = '请输入有效的 E-Hentai 或 ExHentai 地址';
-const paginationOptions = [
-  {key: 'first', label: '首页', icon: 'first'},
-  {key: 'prev', label: '上一页', icon: 'previous'},
-  {key: 'next', label: '下一页', icon: 'next'},
-  {key: 'last', label: '末页', icon: 'last'},
-];
-const viewOptions = [
-  {value: 'thumbnail', label: '缩略图', icon: 'grid', size: 16, ariaLabel: '缩略图模式'},
-  {value: 'waterfall', label: '瀑布流', icon: 'columns', size: 17, ariaLabel: '瀑布流模式'},
-  {value: 'expanded', label: '扩展', icon: 'list', size: 17, ariaLabel: '扩展模式'},
-  {value: 'minimal', label: '最小化', icon: 'rows', size: 16, ariaLabel: '最小化模式'},
-];
-
 function readSaved() {
   try {
     const preferences = {...defaultPreferences, ...JSON.parse(localStorage.getItem(preferencesKey) || '{}')};
@@ -133,6 +124,7 @@ function beginRequest() {
   loadingStyle.value = readLoadingStyle();
   loading.value = true;
   error.value = '';
+  clearMessage('debug');
   summary.value = '正在请求…';
   responses.value = [];
   gallery.value = null;
@@ -158,7 +150,7 @@ async function loadSingle(url, site) {
     summary.value = `${entry.statusLabel} · ${url} · ${entry.duration} ms`;
   } catch (failure) {
     if (version !== requestVersion) return;
-    error.value = failure.message;
+    showMessage('debug', failure.message, 'error');
     summary.value = '请求失败';
   } finally {
     if (version === requestVersion) loading.value = false;
@@ -231,7 +223,6 @@ async function loadFusion(target, {resetHistory = false, recordHistory = false} 
     const waiting = pending.length ? ` · 等待 ${pending.map(site => siteLabels[site]).join('、')} 响应` : '';
     const note = isFallback ? ` · 已回退到 ${siteLabels[survivor]} 单站` : '';
     summary.value = detail.join(' · ') + waiting + note;
-    error.value = isFallback ? '' : (failures.length ? failures.join('；') : '');
     loading.value = pending.length > 0;
     return {merged, failures, pending};
   };
@@ -244,11 +235,13 @@ async function loadFusion(target, {resetHistory = false, recordHistory = false} 
   if (version !== requestVersion) return false;
   const result = render(outcomes, []);
   if (!result) {
-    error.value = failures.join('；') || '请求失败';
+    showMessage('debug', failures.join('；') || '请求失败', 'error');
     summary.value = '请求失败';
     loading.value = false;
     return false;
   }
+  if (fallbackSite.value) showMessage('debug', `${result.failures.join('；')}，已回退到 ${siteLabels[fallbackSite.value]} 单站`, 'warning');
+  else if (result.failures.length) showMessage('debug', result.failures.join('；'), 'error');
   if (resetHistory) {
     fusionHome = captureFusion();
   } else if (recordHistory && previous) {
@@ -361,11 +354,7 @@ function pageBadge(item) {
               <button type="button" :aria-pressed="debugMode === 'url'" @click="debugMode = 'url'">网址调试</button>
               <button type="button" :aria-pressed="debugMode === 'search'" @click="debugMode = 'search'">搜索调试</button>
             </div>
-            <div class="site-choice" role="group" aria-label="访问站点">
-              <button v-for="mode in siteModes" :key="mode" type="button" :aria-pressed="siteMode === mode"
-                      :title="mode === 'fusion' ? '融合 EH 与 EX' : mode === 'ex' ? 'ExHentai' : 'E-Hentai'"
-                      @click="selectSiteMode(mode)">{{ siteModeLabels[mode] }}</button>
-            </div>
+            <SiteChoice :model-value="siteMode" @update:model-value="selectSiteMode"/>
           </div>
           <div v-if="debugMode === 'url'" class="search-hero debug-search-hero">
             <form class="search-form" @submit.prevent="sendRequest">
@@ -374,7 +363,7 @@ function pageBadge(item) {
               <input id="debug-url" v-model.trim="address" type="url" required spellcheck="false" autocomplete="off"
                      placeholder="https://e-hentai.org/?f_search=..." />
               <div class="search-actions">
-                <button type="submit" class="primary-button" :disabled="loading">
+                <button type="submit" class="primary-button" :disabled="loading" :aria-busy="loading">
                   <span class="search-caption">{{ loading ? '请求中…' : '发起调试' }}</span> <UiIcon name="arrow-right" :size="17" />
                 </button>
               </div>
@@ -442,22 +431,14 @@ function pageBadge(item) {
               </div>
             </div>
           </div>
-          <nav class="pagination" aria-label="结果分页">
-            <button v-for="page in paginationOptions" :key="page.key" type="button" :disabled="loading || !pageAvailable(page.key)"
-                    :aria-label="page.label" :title="page.label" @click="goTo(page.key)"><UiIcon :name="page.icon" :size="15" /></button>
-          </nav>
-          <div class="view-switch" :data-view="view" role="group" aria-label="展示形式">
-            <button v-for="option in viewOptions" :key="option.value" type="button" :aria-pressed="view === option.value"
-                    :aria-label="option.ariaLabel" :title="option.ariaLabel" @click="view = option.value">
-              <UiIcon :name="option.icon" :size="option.size" /> <span>{{ option.label }}</span>
-            </button>
-          </div>
+          <ResultControls v-model:view="view" label="结果分页" :available="key => !loading && pageAvailable(key)" @navigate="goTo"/>
         </div>
-        <p v-if="!gallery" class="debug-placeholder">请求完成后展示 .itg.glte 表格的内容</p>
+        <SearchSkeleton v-if="loading && !gallery" :view="view" :columns="saved.columns" :style="{'--thumb-columns': saved.columns}"/>
+        <p v-else-if="!gallery" class="debug-placeholder ui-state"><UiIcon name="terminal" :size="24"/>请求完成后展示 .itg.glte 表格的内容</p>
         <p v-else-if="gallery.ban" class="debug-ban" role="alert"><UiIcon name="alert" :size="16" />{{ gallery.ban }}</p>
-        <p v-else-if="gallery.noResults" class="debug-placeholder">没有匹配结果</p>
-        <p v-else-if="!gallery.hasTable" class="debug-placeholder">未找到 .itg.glte 表格，请检查原始响应后重试。</p>
-        <p v-else-if="!gallery.items.length" class="debug-placeholder">本页没有解析到图库条目</p>
+        <p v-else-if="gallery.noResults" class="debug-placeholder ui-state"><UiIcon name="search" :size="24"/>没有匹配结果</p>
+        <p v-else-if="!gallery.hasTable" class="debug-placeholder ui-state" role="alert"><UiIcon name="alert" :size="24"/>未找到 .itg.glte 表格，请检查原始响应后重试。</p>
+        <p v-else-if="!gallery.items.length" class="debug-placeholder ui-state"><UiIcon name="image" :size="24"/>本页没有解析到画廊条目</p>
         <template v-else>
           <p v-if="gallery.fusion && gallery.items.some(item => item.exclusive)" class="debug-legend">光晕边框条目仅由 ExHentai 收录</p>
           <div class="gallery debug-gallery" :class="view" :style="view === 'thumbnail' ? {'--thumb-columns': saved.columns} : undefined">
@@ -498,7 +479,7 @@ function pageBadge(item) {
                   <span v-if="view === 'thumbnail' && item.uploader" class="card-uploader" :title="item.uploader">{{ item.uploader }}</span>
                   <time :datetime="publishedIso(item.published)" :title="item.published"><UiIcon :size="14" name="calendar" />{{ view !== 'thumbnail' ? (item.published || '时间未知') : formatPublished(item.published) }}</time>
                   <span v-if="view !== 'thumbnail'" :title="item.pages" class="item-pages"><UiIcon :size="14" name="book" />{{ item.pages || '页数未知' }}</span>
-                  <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link item-torrent" label="种子" title="打开种子" :icon-size="14" />
+                  <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link item-torrent" label="种子" data-tip="打开种子" :icon-size="14" />
                   <span v-else class="no-torrent item-torrent"><UiIcon :size="14" name="download" />暂无种子</span>
                 </div>
                 <div class="item-extra">

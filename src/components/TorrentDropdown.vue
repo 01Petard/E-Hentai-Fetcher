@@ -1,10 +1,11 @@
 <!--
-  [INPUT]: 接收画廊标题和种子页地址并使用其指定的源站。
+  [INPUT]: 使用全站通知。接收画廊标题和种子页地址并使用其指定的源站。
   [OUTPUT]: 预取并展示种子列表，按画廊标题保存代理下载的种子。详情页操作栏无种子时禁用入口。
   [POS]: 首页和详情页共用的种子下载按钮与下拉列表。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {showMessage} from '../lib/pageMessages.js';
 import {computed, onMounted, onUnmounted, ref, useId} from 'vue';
 import {parseTorrents} from '../lib/parseTorrents.js';
 import UiIcon from './UiIcon.vue';
@@ -26,7 +27,6 @@ const data = ref(null);
 const loading = ref(false);
 const loadingStyle = ref(readLoadingStyle());
 const error = ref('');
-const downloadError = ref('');
 const downloading = ref('');
 const count = computed(() => data.value?.items.length ?? props.item.torrentCount);
 const unavailable = computed(() => props.actionFirst && (!props.item.torrentUrl || count.value === 0));
@@ -47,7 +47,6 @@ async function loadTorrents() {
   const version = ++requestVersion;
   data.value = null;
   error.value = '';
-  downloadError.value = '';
   loading.value = true;
   try {
     site = new URL(url).hostname;
@@ -145,7 +144,6 @@ onUnmounted(() => {
 
 async function downloadTorrent(torrent) {
   downloading.value = torrent.downloadUrl;
-  downloadError.value = '';
   try {
     const response = await fetch('/api/torrent-download', {
       method: 'POST',
@@ -172,7 +170,7 @@ async function downloadTorrent(torrent) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
   } catch (failure) {
-    downloadError.value = failure.message || '种子文件下载失败';
+    showMessage('torrent-download', failure.message || '种子文件下载失败', 'error');
   } finally {
     downloading.value = '';
   }
@@ -189,8 +187,11 @@ async function downloadTorrent(torrent) {
     <div v-if="loading" class="torrent-dropdown-state" role="status">
       <LoadingIndicator :variant="loadingStyle"/>正在读取种子列表…
     </div>
-    <p v-else-if="error" class="torrent-dropdown-state torrent-dropdown-error" role="alert">{{ error }}</p>
-    <p v-else-if="!data?.items.length" class="torrent-dropdown-state">这个图库当前没有可下载的种子</p>
+    <div v-else-if="error" class="torrent-dropdown-state torrent-dropdown-error ui-state" role="alert">
+      <UiIcon name="alert" :size="22"/><strong>无法加载种子列表</strong><p>{{ error }}</p>
+      <button type="button" class="settings-action-button" @click="loadTorrents">重试</button>
+    </div>
+    <p v-else-if="!data?.items.length" class="torrent-dropdown-state ui-state"><UiIcon name="magnet" :size="22"/>这个画廊当前没有可下载的种子</p>
     <template v-else>
       <article v-for="torrent in data.items" :key="torrent.downloadUrl" class="torrent-entry">
         <div class="torrent-entry-heading">
@@ -205,12 +206,11 @@ async function downloadTorrent(torrent) {
           <span>发布 {{ torrent.posted || '未知' }}</span>
           <span v-if="torrent.uploader">上传者 {{ torrent.uploader }}</span>
         </div>
-        <button type="button" class="torrent-download" :disabled="Boolean(downloading)" @click="downloadTorrent(torrent)">
+        <button type="button" class="torrent-download" :aria-busy="downloading === torrent.downloadUrl" :disabled="Boolean(downloading)" @click="downloadTorrent(torrent)">
           <UiIcon name="download" :size="15"/>{{ downloading === torrent.downloadUrl ? '下载中…' : '下载种子' }}
         </button>
       </article>
     </template>
-    <p v-if="downloadError" class="torrent-download-error" role="alert">{{ downloadError }}</p>
   </div>
 </template>
 
