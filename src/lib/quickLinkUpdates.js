@@ -1,5 +1,5 @@
 // [INPUT]: 快捷导航、当前站点、首页搜索缓存与源页发布时间。
-// [OUTPUT]: 按画廊编号累计新增数，按近期发布频率生成导航展示顺序。
+// [OUTPUT]: 累计新增画廊编号，打开时交给搜索结果，按近期发布频率生成导航展示顺序。
 // [POS]: 首页复用搜索请求检查首屏。本机统计不改写手动顺序。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import {computed, ref, shallowRef, watch} from 'vue';
@@ -13,6 +13,7 @@ const hour = 3600000;
 
 export function updateActivity(previous, items, viewed, now = Date.now()) {
   const dates = new Map(previous?.dates);
+  const newIds = new Set(previous?.newIds);
   let count = previous?.count ?? 0;
   let latest = previous?.latest ?? 0;
   for (const item of items) {
@@ -20,12 +21,15 @@ export function updateActivity(previous, items, viewed, now = Date.now()) {
     const date = Date.parse(item.published?.slice(0, 16).replace(' ', 'T') + 'Z');
     if (!id || !Number.isFinite(date)) continue;
     // 同一分钟发布的不同画廊分别计数。旧作品重新进入首屏不算新增。
-    if (previous && !dates.has(id) && date >= previous.latest) count++;
+    if (previous && !dates.has(id) && date >= previous.latest && !newIds.has(id)) {
+      newIds.add(id);
+      count++;
+    }
     dates.set(id, date);
     latest = Math.max(latest, date);
   }
   return {dates: [...dates].sort((a, b) => b[1] - a[1]).slice(0, 200),
-    latest, count: viewed ? 0 : count, checked: now};
+    latest, count: viewed ? 0 : count, newIds: viewed ? [] : [...newIds], checked: now};
 }
 
 export function activityScore(activity, now) {
@@ -50,6 +54,7 @@ export function useQuickLinkUpdates(links, preferences, configured, loader, cloc
       const entries = saved?.scope === scope.value ? saved.entries : {};
       cache.value = Object.fromEntries(Object.entries(entries).filter(([, item]) =>
         Number.isSafeInteger(item?.count) && Number.isFinite(item.latest) && Number.isFinite(item.checked) &&
+        (item.newIds === undefined || (Array.isArray(item.newIds) && item.newIds.every(Number.isSafeInteger))) &&
         Array.isArray(item.dates) && item.dates.every(pair => Array.isArray(pair) && pair.every(Number.isFinite))));
     } catch { cache.value = {}; }
   }
@@ -74,8 +79,10 @@ export function useQuickLinkUpdates(links, preferences, configured, loader, cloc
 
   function record(key, items, viewed) {
     if (!preferences.quickLinkSmartSort || !key || !targets.value.some(target => target.key === key)) return;
-    cache.value = {...cache.value, [key]: updateActivity(cache.value[key], items, viewed)};
+    const previous = cache.value[key];
+    cache.value = {...cache.value, [key]: updateActivity(previous, items, viewed)};
     persist();
+    return previous?.newIds;
   }
 
   function persist() {
@@ -86,7 +93,7 @@ export function useQuickLinkUpdates(links, preferences, configured, loader, cloc
 
   function viewed(url, mode, sources) {
     const key = keyFor(url, mode);
-    if (key) record(key, sources.filter(source => keyFor(source.url, mode) === key).flatMap(source => source.page.items), true);
+    if (key) return record(key, sources.filter(source => keyFor(source.url, mode) === key).flatMap(source => source.page.items), true);
   }
 
   watch([targets, () => preferences.quickLinkSmartSort, configured, scope], ([list, enabled, ready], _, cleanup) => {

@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站共享状态与页眉。依赖搜索历史、续读卡片、快捷导航更新统计、搜索代理、转交地址、标签数据、浏览器存储和配置浮层事件。
-  [OUTPUT]: 编排首页查询与结果状态，组合搜索框、快速导航、我的收藏和搜索结果组件，并引用全局系统配置浮层。
+  [OUTPUT]: 编排首页查询、导航新增编号与结果状态，组合搜索框、快速导航、我的收藏和搜索结果组件，并引用全局系统配置浮层。
   [POS]: 首页查询编排层；系统配置由独立全局组件提供。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -378,7 +378,7 @@ async function runSearch(url, targetIndex = null, options = {}) {
       appended.value = true;
     } else {
       firstPageIndex.value = pageIndex.value;
-      result.value = {items, pages, total, approximate, stats, seen: incoming.seen || []};
+      result.value = {items, pages, total, approximate, stats, newIds: options.newIds, seen: incoming.seen || []};
     }
     requestUrl.value = fallbackUrl || target;
     pageDirection.value = direction;
@@ -407,7 +407,8 @@ async function runSearch(url, targetIndex = null, options = {}) {
     }
     applyBatch(batch);
     if (preferences.quickLinkSmartSort && !append && !batch.fallback && direction === 'next') {
-      markQuickLinkViewed(fusionBaseUrl(target), siteMode, batch.sources);
+      const newIds = markQuickLinkViewed(fusionBaseUrl(target), siteMode, batch.sources);
+      if (newIds?.length) result.value.newIds = [...new Set([...(options.newIds || []), ...newIds])];
     }
   } catch (failure) {
     if (isCurrent()) {
@@ -535,7 +536,7 @@ function navigate(page) {
     prev: firstPageIndex.value === null ? null : Math.max(0, firstPageIndex.value - 1),
     next: pageIndex.value === null ? null : pageIndex.value + 1,
   }[page];
-  void runSearch(url, targetIndex, {direction: page === 'first' ? 'next' : page});
+  void runSearch(url, targetIndex, {direction: page === 'first' ? 'next' : page, newIds: result.value.newIds});
 }
 
 function appendNextPage() {

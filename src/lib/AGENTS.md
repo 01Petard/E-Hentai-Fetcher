@@ -21,7 +21,7 @@
 - `parseTorrents.js` 从源站页面提取种子列表。
 - `plainText.js` 将可能含 HTML 的标签译名与介绍折叠为纯文本。
 - `privacyMode.js` 提供共享隐私状态和触屏按住显示。
-- `quickLinkUpdates.js` 复用搜索首屏，按站点模式缓存发布时间与新增数。仅对首页展示排序。
+- `quickLinkUpdates.js` 复用搜索首屏，按站点模式缓存发布时间与新增画廊编号，打开时交给搜索结果。仅对首页展示排序。
 - `quickLinks.js` 从系统配置或容器接口读取并校验快捷导航。
 - `search.js` 验证高级筛选并生成源站查询地址。
 - `searchConnection.js` 调用搜索代理，区分会话、连接和页面格式错误。

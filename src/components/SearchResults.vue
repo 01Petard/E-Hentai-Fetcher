@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 搜索结果、展示视图、分页与站点状态、标签数据、收藏与阅读进度。
-  [OUTPUT]: 结果标题与分页/视图切换、四种画廊展示、标签搜索、位置恢复、封面自动退避重试、对比选择、错误与续载状态。
+  [OUTPUT]: 结果标题与分页/视图切换、四种画廊展示与新增角标、标签搜索、位置恢复、封面自动退避重试、对比选择、错误与续载状态。
   [POS]: 置于首页 search-hero 与本机书库之后，作为结果区唯一视图组件。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -14,7 +14,7 @@ import GalleryCompare from './GalleryCompare.vue';
 import {displayImageUrl} from '../lib/sourceSite.js';
 import {localGalleryUrl} from '../lib/parseDetails.js';
 import {libraryGalleryUrl} from '../lib/galleryLibrary.js';
-import {siteModeLabels, siteModes} from '../lib/fusionSearch.js';
+import {galleryId, siteModeLabels, siteModes} from '../lib/fusionSearch.js';
 
 const props = defineProps({
   result: Object, dirty: Boolean, filters: Object, categoryMask: Number,
@@ -57,6 +57,7 @@ const paginationOptions = [
 ];
 const position = ref(0);
 const viewed = ref(new Set());
+const newGalleryIds = computed(() => new Set(props.result?.newIds));
 const galleryKey = url => url?.match(/\/g\/(\d+)\//)?.[1] || url;
 const visitedKey = 'gallery-lens.opened';
 try { viewed.value = new Set(JSON.parse(sessionStorage.getItem(visitedKey))); } catch { /* 仅保留本页状态。 */ }
@@ -303,7 +304,7 @@ defineExpose({
         <div v-if="view === 'minimal'" class="minimal-header" aria-hidden="true"><span>类型</span><span>日期</span><span>评分 / 种子</span><span>标题 / 关键信息</span><span>页数</span></div>
         <template v-for="(item, index) in result.items" :key="item.url || index">
           <div v-if="result.pageBreaks?.[index]" class="search-page-divider" role="separator" :aria-label="result.pageBreaks[index]">{{ result.pageBreaks[index] }} · {{ (firstPageIndex || 0) * preferences.searchPageSize + index + 1 }}–{{ (firstPageIndex || 0) * preferences.searchPageSize + Math.min(result.items.length,index + preferences.searchPageSize) }}</div>
-          <article class="gallery-item" :class="{'visited': preferences.immersiveSaveProgress && !preferences.privacyMode && viewed.has(item.url), 'compare-selected': comparisonItems.some(entry => entry.url === item.url), 'is-exclusive': item.exclusive}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
+          <article class="gallery-item" :class="{'is-new': newGalleryIds.has(galleryId(item.url)), 'visited': preferences.immersiveSaveProgress && !preferences.privacyMode && viewed.has(item.url), 'compare-selected': comparisonItems.some(entry => entry.url === item.url), 'is-exclusive': item.exclusive}" :data-gallery="item.url" :tabindex="item.url ? 0 : undefined" :aria-label="`画廊 ${item.title}，按回车选择对比`" @click="item.url && toggleComparison(item, $event)" @keydown.enter.self.prevent="item.url && toggleComparison(item, $event)" @keydown.space.self.prevent="item.url && toggleComparison(item, $event)">
             <span v-if="isSimilarOrigin(item)" class="similar-origin-badge">当前画廊</span>
             <template v-if="view === 'minimal'">
               <div class="minimal-category"><span class="category" :data-category="item.category" :title="item.category">{{ item.category }}</span></div>
@@ -313,7 +314,7 @@ defineExpose({
                                               role="img"></span>
                 <TorrentDropdown v-if="item.torrentUrl" :item="item" class="torrent-link" label="种子" :icon-size="13"/>
                 <span v-else class="no-torrent">暂无种子</span></div>
-              <div class="minimal-content"><h3 class="item-title"><small v-if="progress.has(item.url)" class="read-status">{{ progress.get(item.url) }}</small><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="onLeaveResult($event, item)">{{ item.title }}</a></h3>
+              <div class="minimal-content"><h3 class="item-title"><span v-if="newGalleryIds.has(galleryId(item.url))" class="new-sticker" role="img" aria-label="新增画廊">NEW</span><small v-if="progress.has(item.url)" class="read-status">{{ progress.get(item.url) }}</small><a :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" :title="item.title" @click="onLeaveResult($event, item)">{{ item.title }}</a></h3>
                 <div v-if="item.tagGroups.length" class="minimal-tags"><span v-for="group in item.tagGroups" :key="group.label"><b>{{ group.label }}：</b><template
                     v-for="(tag, tagIndex) in group.values" :key="tag.key || tag.original"><button v-if="preferences.tagDetails && tag.key" type="button" class="tag-detail-trigger" :title="tag.key"
                                                                                                    @click="openTagDetails(tag, $event)">{{ tagText(tag) }}</button><span v-else
@@ -327,6 +328,7 @@ defineExpose({
             </template>
             <template v-else>
               <a class="item-image" :aria-label="`封面：${item.title}`" :href="item.url ? `${localGalleryUrl(item.url)}&from=search` : undefined" @click="onLeaveResult($event, item)">
+                <span v-if="newGalleryIds.has(galleryId(item.url))" class="new-sticker" role="img" aria-label="新增画廊">NEW</span>
                 <SearchCover :key="item.image" :image="item.image" :alt="item.title" :matte="view === 'thumbnail'" />
                 <template v-if="view === 'thumbnail'">
                   <span class="cover-pages">{{ item.pages.match(/^\d+/)?.[0] || '?' }} 页</span>
@@ -387,6 +389,35 @@ defineExpose({
 .visited .item-title a { opacity:.65; }
 .read-status { color:var(--interaction); font-size:var(--fs-caption); margin-right:6px; }
 
+.gallery .is-new .item-image { position: relative; }
+.new-sticker {
+    position: absolute;
+    z-index: 3;
+    top: 4px;
+    left: 4px;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 36px;
+    transform: rotate(-10deg);
+    filter: drop-shadow(0 1px 1px #38140770);
+    pointer-events: none;
+    color: white;
+    font: italic 1000 14px/1 Arial, sans-serif;
+    letter-spacing: -.6px;
+    text-shadow: 0 1px #92101b;
+}
+.new-sticker::before, .new-sticker::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: #ffe55c;
+    clip-path: polygon(0 50%,10% 39%,3% 22%,19% 23%,17% 6%,33% 15%,40% 0,51% 12%,62% 0,68% 14%,84% 6%,82% 23%,97% 21%,90% 40%,100% 50%,90% 61%,97% 78%,81% 77%,83% 94%,67% 85%,60% 100%,49% 88%,38% 100%,32% 86%,16% 94%,18% 77%,3% 79%,10% 60%);
+}
+.new-sticker::after { inset: 2px; background: #d71931; }
+.gallery.thumbnail .new-sticker { top: 34px; }
+.gallery.minimal .is-new .minimal-content .item-title { display: flex; align-items: center; }.minimal-content .new-sticker { flex: none; position: relative; inset: auto; margin-right: 4px; width: 42px; height: 26px; font-size: 11px; }
 .similar-origin-badge { position: absolute; z-index: 3; right: 6px; bottom: 6px; padding: 2px 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text-primary); font-size: var(--fs-caption); }
 .compare-actions { position: fixed; z-index: 80; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px #0004; }
 .gallery-item.compare-selected { outline: 2px solid var(--text-accent); outline-offset: -2px; }

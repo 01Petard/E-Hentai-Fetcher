@@ -13,7 +13,7 @@
 - `imageDownload.test.js` 验证图片代理与下载响应。
 - `immersiveCache.test.js` 验证阅读器的预载缓存。
 - `immersiveProgress.test.js` 验证阅读进度和重置。
-- `quickLinkUpdates.test.js` 验证导航新增数累计、融合去重和发布时间权重。
+- `quickLinkUpdates.test.js` 验证导航新增编号与数量累计、融合去重和发布时间权重。
 - `searchHistory.test.js` 验证查询条件恢复、历史去重、容量与异常存储。
 - `searchHandoff.test.js` 验证转交地址、筛选和源站分页。
 - `searchResults.test.js` 验证搜索分页、缓存和标签索引。

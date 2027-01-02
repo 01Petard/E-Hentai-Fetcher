@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证封面自动退避重试、长标签列表、历史、快捷导航排序与搜索后可见性、阅读方向、进度预览、统一导航、调试分页、原图预检与回退确认、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证封面自动退避重试、长标签列表、历史、快捷导航排序与新增角标、搜索后可见性、阅读方向、进度预览、统一导航、调试分页、原图预检与回退确认、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -174,6 +174,17 @@ try {
     assert.equal(await first.locator('.update-count').innerText(), '1');
     await first.click();
     await nav.locator('.update-count').waitFor({state: 'detached'});
+    const sticker = page.locator('article.gallery-item .new-sticker');
+    await sticker.waitFor();
+    const updated = page.locator('article.gallery-item').filter({has: page.locator('.new-sticker')});
+    assert.equal(await updated.getAttribute('data-gallery'), galleryUrl(99));
+    await updated.locator('.item-image').click();
+    await page.waitForURL('**/gallery?*');
+    await page.goBack();
+    await sticker.waitFor();
+    await first.click();
+    await page.locator('article[data-gallery*="/g/99/"]').waitFor();
+    await sticker.waitFor({state: 'detached'});
     await nav.getByRole('button', {name: '编辑'}).click();
     const setting = page.getByRole('form', {name: '快捷导航设置'}).getByRole('checkbox');
     assert.equal(await setting.isChecked(), true);
