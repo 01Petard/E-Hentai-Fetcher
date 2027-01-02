@@ -2390,9 +2390,9 @@
 .detail-skeleton-tag-values .detail-placeholder:nth-child(2n) { width: 54px }
 
 .detail-catalog h2 .detail-skeleton-range { display: inline-block; width: 158px; height: 1.4em; vertical-align: middle }
-.detail-catalog-title .detail-skeleton-settings { flex: none; width: 114px; height: var(--control-lg, 40px) }
+.detail-catalog-title .detail-skeleton-settings { width: min(400px, 100%); height: var(--control-md) }
 .detail-pages-skeleton { pointer-events: none }
-.detail-pages-skeleton .detail-skeleton-page { display: block; flex: none; height: 32px }
+.detail-pages-skeleton .detail-skeleton-page { display: block; flex: none; height: var(--control-md) }
 .detail-catalog-tail-skeleton .detail-skeleton-tail { width: 114px; height: var(--control-sm, 32px) }
 
 .detail-catalog .detail-image-link-skeleton { pointer-events: none }

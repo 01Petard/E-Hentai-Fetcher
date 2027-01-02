@@ -1296,12 +1296,15 @@ dialog.settings-dialog::backdrop {
     font-size: var(--fs-section);
 }
 
+.detail-catalog h2 small {
+    font-size: var(--fs-body);
+}
+
 /* 目录工具条：标签只做文字，控件交给浏览器原生渲染，不再套第二层边框。 */
 .detail-gallery-settings {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
     gap: var(--space-2) var(--space-4);
 }
 
@@ -1317,7 +1320,7 @@ dialog.settings-dialog::backdrop {
     background: none;
     color: var(--ink-500);
     font-family: var(--font-sans);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-body);
     font-weight: var(--weight-regular);
     white-space: nowrap;
 }
@@ -1339,7 +1342,7 @@ dialog.settings-dialog::backdrop {
 
 /* 原生 select 保留系统弹层与键盘行为；箭头自绘，数字右对齐到箭头前。 */
 .detail-gallery-settings select {
-    height: var(--control-sm);
+    height: var(--control-md);
     min-height: 0;
     min-width: 60px;
     margin: 0;
@@ -1349,7 +1352,7 @@ dialog.settings-dialog::backdrop {
     background: var(--paper-0);
     color: var(--ink-900);
     font-family: var(--font-sans);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-body);
     font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
     text-align: right;
@@ -1387,10 +1390,6 @@ dialog.settings-dialog::backdrop {
         margin-left: 0;
     }
 
-    .detail-gallery-settings {
-        justify-content: flex-start;
-    }
-
     .detail-catalog .detail-image-grid {
         grid-template-columns: repeat(min(var(--gallery-columns, 7), 4), minmax(0, 1fr));
     }
@@ -1406,16 +1405,27 @@ dialog.settings-dialog::backdrop {
 
 .detail-pages button,
 .detail-page-jump button {
-    height: var(--control-sm);
-    min-height: var(--control-sm);
+    height: var(--control-md);
+    min-height: var(--control-md);
+    min-width: var(--control-md);
     padding: 0 var(--space-2);
     border: 1px solid var(--border);
     border-radius: 0;
     background: var(--paper-0);
     color: var(--ink-700);
     font-variant-numeric: tabular-nums;
-    font-size: var(--fs-caption);
+    font-size: var(--fs-body);
     box-shadow: none;
+}
+
+@media (max-width: 375px) {
+    .detail-gallery-settings {
+        column-gap: var(--space-2);
+    }
+
+    .detail-pages button:first-child {
+        flex-basis: 100%;
+    }
 }
 
 .detail-pages button[aria-current="page"],

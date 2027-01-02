@@ -16,7 +16,7 @@ import {galleryCategories, invertCategoryMask, toggleCategoryMask} from '../lib/
 import {buildSearchUrl} from '../lib/search.js';
 
 const props = defineProps({
-  mode: String, mini: Boolean,
+  mode: String,
   query: {type: String, default: ''},
   filters: {type: Object, required: true},
   categoryMask: {type: Number, default: 0},
@@ -86,11 +86,6 @@ async function focusChip(key) {
 function toggleCategory(mask) {
   categoryNotice.value = (props.categoryMask ^ mask) === 1023 ? '已恢复全部分类' : '';
   emit('update:categoryMask', toggleCategoryMask(props.categoryMask, mask));
-}
-function expandSearch() {
-  emit('update:expanded',true);
-  window.scrollTo({top:0,behavior:'instant'});
-  nextTick(() => searchInput.value.focus());
 }
 function focusSearch(event) {
   searchCaret.value = event.target.selectionStart ?? props.query.length;
@@ -265,14 +260,6 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
 </script>
 
 <template>
-  <Teleport to="body">
-    <form v-if="mini" class="mini-query" @submit.prevent="submit">
-      <small>{{ siteModeLabels[mode] }}</small>
-      <input aria-label="快速修改搜索" :value="query" placeholder="搜索图库" @input="emit('update:query',$event.target.value); emit('input')" />
-      <button type="button" @click="expandSearch">筛选 {{ activeFilterCount || '' }}</button>
-      <button type="submit" :disabled="loading" aria-label="执行快速搜索"><UiIcon name="search" :size="16"/></button>
-    </form>
-  </Teleport>
   <div class="search-controls">
     <form class="search-form" :data-onboarding="onboarding ? 'search' : undefined" @submit.prevent="submit">
       <label class="sr-only" :for="`${idPrefix}-input`">搜索内容</label>
@@ -380,9 +367,6 @@ defineExpose({commit, submit, relax, tag: (key, action) => acceptSuggestion({key
 </template>
 
 <style scoped>
-.mini-query { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:45; width:min(600px,92vw); display:flex; align-items:center; gap:8px; background:var(--paper-0); color:var(--text-secondary); border:1px solid var(--border); border-radius:10px; box-shadow:0 4px 20px #0002; padding:6px 12px; }
-.mini-query input { min-width:0; flex:1; background:none; border:0; color:var(--ink-900); font-size:16px; }
-.mini-query button { border:0; background:transparent; padding:6px; color:var(--interaction); white-space:nowrap; cursor:pointer; }
 
 .history-list { position:absolute; inset:calc(100% + 6px) 0 auto; z-index:80; max-height:min(44vh,380px); overflow:auto; background:var(--paper-0); border:1px solid var(--border); box-shadow:0 10px 28px #0002; padding:8px 12px; border-radius:10px; font-size:var(--fs-caption); }
 .history-list > div,.filter-chips,.filter-chips span,.suggestion-row,.category-option { display:flex; align-items:center; gap:6px; }

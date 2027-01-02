@@ -395,9 +395,11 @@ defineExpose({
 .compare-select[aria-pressed='true'] { color: var(--text-accent); border-color: currentColor; }
 .results-summary { display: flex; align-items: center; gap: var(--space-4); max-width: 100%; }
 .results-summary > div { min-width: 0; max-width: 100%; }
-/* 结果标题行：站点切换紧随结果数量标签，并与其保持同高。 */
+/* 标题与数量按中心线对齐，避免不同字号的基线偏移。 */
 .results-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; max-width: 100%; }
-.results-title-row .total-pill { margin: 0; min-width: 72px; justify-content: center; }
+.results-title-row h2 { display: flex; align-items: center; gap: var(--space-2); }
+.results-title-row .fusion-stats { padding: 0 var(--space-2); border-radius: var(--radius-1); line-height: 22px; }
+.results-title-row .total-pill { height: 24px; margin: 0; min-width: 72px; justify-content: center; }
 .results-title-row .site-choice { height: 24px; padding: 1px; gap: 1px; border-radius: var(--radius-1); }
 .results-title-row .site-choice button { height: 20px; min-height: 20px; padding-block: 0; padding-inline: var(--space-2); border-radius: 2px; line-height: 20px; }
 /* 数量先用文案占位，加载完成后只替换数字，避免整块骨架跳动。 */

@@ -16,7 +16,7 @@ body :is(.detail-overview, .detail-catalog, .inbox-composer, .gallery:is(.thumbn
     border-color: color-mix(in srgb, var(--border) 65%, transparent);
 }
 body dialog.settings-dialog { border-radius: var(--radius-4); }
-body :is(.tag-suggestions, .torrent-dropdown, .tag-detail-popover, .detail-menu) { border-radius: 10px; }
+body :is(.tag-suggestions, .torrent-dropdown, .tag-detail-popover) { border-radius: 10px; }
 body .gallery-item .category { border-radius: var(--radius-1); }
 .search-shell .search-actions .primary-button { line-height: 1; }
 @media (min-width: 761px) {
@@ -138,27 +138,6 @@ body .gallery-item .category { border-radius: var(--radius-1); }
 .detail-overview-body:not(:has(.detail-metadata-panel,.detail-cover)) .detail-tags-panel { grid-column: 1 / -1; }
 .detail-catalog .detail-section-heading { background: transparent; border: 0; padding: 0; }
 .detail-catalog-title { flex-wrap: wrap; }
-.detail-menu[popover]:not(:popover-open) { display: none; }
-.detail-menu[popover]:popover-open {
-    display: grid;
-    gap: 6px;
-    width: max-content;
-    max-width: calc(100vw - 24px);
-    margin: auto;
-    padding: 10px;
-    background: var(--surface);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    box-shadow: var(--elevation-3);
-}
-@supports (position-area: bottom) {
-    .detail-menu[popover]:popover-open {
-        inset: auto;
-        position-area: bottom;
-        position-try-fallbacks: flip-block, bottom span-left, bottom span-right, top span-left, top span-right;
-        margin: 5px 0;
-    }
-}
 .first-subscription { display: grid; justify-items: center; gap: 16px; text-align: center; padding: 56px 20px; }
 .first-subscription :is(h2,p) { margin: 0; }
 .first-subscription p { max-width: 28em; line-height: 1.8; color: var(--text-secondary); }

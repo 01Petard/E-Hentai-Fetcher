@@ -1,6 +1,6 @@
 <!--
   [INPUT]: 使用全站页眉。使用详情地址指定的源站、画廊解析、阅读进度和本机书库。
-  [OUTPUT]: 提供画廊详情、常显的滚动标签列表、阅读主操作、图库与种子下载、原站入口、目录显示设置、目录定位、阅读返回、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
+  [OUTPUT]: 提供画廊详情、常显的滚动标签列表、阅读主操作、图库与种子下载、原站入口、常显目录设置、目录定位、阅读返回、评论跳转、单图、续读、订阅返回和相似画廊搜索入口。
   [POS]: 按详情地址编排目录、阅读和下载。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -55,7 +55,7 @@ const pageSize = ref(20);
 const defaultCatalogSizes = [20, 40, 60, 80, 100];
 // 骨架按钮宽度取自真实文案渲染宽度，数据到达时操作区不换行、不位移。
 const detailActionSkeletonWidths = [101, 101, 126, 101, 115];
-const catalogPageSkeletonWidths = [67, 55, 25, 25, 55];
+const catalogPageSkeletonWidths = [74, 60, 36, 36, 60];
 const usingSourceCatalogSize = ref(false);
 const catalogSizes = computed(() => [...new Set([...defaultCatalogSizes, pageSize.value])].sort((a, b) => a - b));
 const columns = ref(10);
@@ -818,12 +818,23 @@ onUnmounted(() => {
               <h2><UiIcon name="image" :size="23"/>图片目录 <small v-if="data">{{ catalogRange }}</small><small v-else class="detail-skeleton-range detail-placeholder" aria-hidden="true"></small></h2>
               <template v-if="data">
                 <button v-if="resumePage > 1" type="button" class="settings-action-button" @click="locateReading">定位第 {{ resumePage }} 页</button>
-                <button type="button" class="settings-action-button" popovertarget="catalog-settings"><UiIcon name="settings" :size="15"/>显示设置</button>
-                <div id="catalog-settings" popover class="detail-menu detail-gallery-settings"><label for="gallery-page-size">每页数量 <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
-                  <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
-                </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label for="gallery-columns">每行数量 <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
-                  <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
-                </select><UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" /></label><label class="detail-seamless-toggle"><input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览</label></div>
+                <div class="detail-gallery-settings" role="group" aria-label="目录显示设置">
+                  <label for="gallery-page-size">每页数量
+                    <select id="gallery-page-size" v-model.number="pageSize" @change="changePageSize">
+                      <option v-for="size in catalogSizes" :key="size" :value="size">{{ size }}</option>
+                    </select>
+                    <UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" />
+                  </label>
+                  <label for="gallery-columns">每行数量
+                    <select id="gallery-columns" v-model.number="columns" @change="changeColumns">
+                      <option v-for="count in [5, 6, 7, 8, 9, 10]" :key="count" :value="count">{{ count }}</option>
+                    </select>
+                    <UiIcon class="gallery-select-arrow" name="chevron-down" :size="14" />
+                  </label>
+                  <label class="detail-seamless-toggle">
+                    <input v-model="seamlessBrowse" type="checkbox" @change="saveSeamlessBrowse" /> 无缝浏览
+                  </label>
+                </div>
               </template>
               <span v-else class="detail-skeleton-settings detail-placeholder" aria-hidden="true"></span>
             </div>

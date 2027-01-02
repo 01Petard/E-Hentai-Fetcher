@@ -1,5 +1,5 @@
 // [INPUT]: 加载 Vite 构建、Playwright 和合成的源站响应。
-// [OUTPUT]: 验证封面自动退避重试、长标签列表、历史、快捷导航排序与搜索后可见性、阅读方向、进度预览、统一导航、调试分页、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
+// [OUTPUT]: 验证封面自动退避重试、长标签列表、历史、快捷导航排序与搜索后可见性、阅读方向、进度预览、统一导航、调试分页、原图预检与回退确认、种子下载下拉列表、目录续载、评论跳转、订阅边距、封面、查看状态和发布时间，以及配置、窄屏列数、筛选保留、搜索返回、书库与触屏阅读。
 // [POS]: 桌面和手机的真实浏览器回归测试。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -90,7 +90,8 @@ async function fixture(options, {seen = true, configured = true} = {}) {
         const number = Number(target.pathname.split('-').at(-1));
         if (state.heldImagePages.has(number)) await state.heldImagePages.get(number);
         if (state.pageFailures.delete(number)) return json({status: 503, body: ''});
-        return json({status: 200, body: `<img id="img" src="https://ehgt.org/page/${number}.svg" style="width:80px;height:120px">`});
+        const original = state.originalPages?.has(number) ? `<div id="i6"><a href="/fullimg.php?page=${number}">Download original</a></div>` : '';
+        return json({status: 200, body: `${original}<img id="img" src="https://ehgt.org/page/${number}.svg" style="width:80px;height:120px">`});
       }
       if (state.mode === 'auth') return json({code: 'EX_SESSION_REJECTED'}, 400);
       if (state.mode === 'cookie') return json({code: 'COOKIE_REQUIRED'}, 400);
@@ -317,20 +318,56 @@ try {
     await page.getByRole('button', {name: '图库下载', exact: true}).click();
     await page.getByRole('dialog').waitFor();
     await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+    const variants = [];
     await page.route('**/api/image-download?*', route => {
-      const failed = new URL(route.request().url()).searchParams.get('page') === '2';
-      return route.fulfill({status: failed ? 503 : 200, contentType: 'image/jpeg', body: 'fixture'});
+      const params = new URL(route.request().url()).searchParams;
+      variants.push([params.get('page'), params.get('variant')]);
+      return route.fulfill({status: params.get('page') === '2' ? 503 : 200, contentType: 'image/jpeg', body: 'fixture'});
     });
-    await page.getByRole('button', {name: '开始下载'}).click();
+    const startDownload = page.getByRole('button', {name: '开始下载'});
+    const warning = page.locator('.gallery-download-dialog [role="alert"]');
+    const imageRequests = () => torrents.state.requests.filter(url => url.pathname.startsWith('/s/')).map(url => url.pathname);
+    const before = imageRequests().length;
+    await page.getByRole('radio', {name: '指定页码'}).check();
+    await page.getByLabel('起始页码').fill('3');
+    await startDownload.click();
+    assert.match(await warning.innerText(), /第 3 页未提供原图/);
+    assert.deepEqual(imageRequests().slice(before), ['/s/abc/802-3']);
+    await page.getByRole('button', {name: '取消下载'}).click();
+    assert.deepEqual(variants, []);
+    torrents.state.originalPages = new Set([1, 3, 5]);
+    await page.getByRole('radio', {name: /整本/}).check();
+    await startDownload.click();
+    assert.match(await warning.innerText(), /第 [246] 页未提供原图/);
+    assert.ok(variants.every(([,variant]) => variant === 'original'));
+    await page.getByRole('button', {name: '允许回退到低保真图'}).click();
     await page.getByRole('button', {name: '重试失败页'}).waitFor();
     const progress = page.locator('.gallery-download-progress');
     assert.match(await progress.innerText(), /83%/);
     assert.match(await progress.innerText(), /1 页失败/);
     assert.equal(await progress.locator('progress').getAttribute('value'), '5');
-    await page.getByRole('button',{name:'最小化',exact:true}).click();
+    assert.deepEqual(variants.filter(([,variant]) => variant === 'original').map(([number]) => number).sort(), ['1','3','5']);
+    assert.deepEqual([...new Set(variants.filter(([,variant]) => variant === 'preview').map(([number]) => number))].sort(), ['2','4','6']);
+    assert.equal(imageRequests().slice(before + 1).length, 6);
+    const minimize = page.getByRole('button', {name: '最小化', exact: true});
+    const cancel = await page.getByRole('button', {name: '取消下载'}).boundingBox();
+    assert.ok((await minimize.boundingBox()).y >= cancel.y + cancel.height);
+    await minimize.click();
     await page.locator('.minimized-download').click();
     await page.locator('.gallery-download-dialog').getByText('查看页码').click();
     await page.getByText('缺页 2',{exact:true}).waitFor();
+    await page.getByRole('button', {name: '取消下载'}).click();
+    await page.getByRole('radio', {name: '仅下载原图'}).check();
+    variants.length = 0;
+    await startDownload.click();
+    await page.getByRole('button', {name: '重试失败页'}).waitFor();
+    assert.match(await progress.innerText(), /3 页失败/);
+    assert.ok(variants.every(([,variant]) => variant === 'original'));
+    await page.getByRole('button', {name: '取消下载'}).click();
+    await page.getByRole('radio', {name: '自动使用低保真图'}).check();
+    await startDownload.click();
+    await page.getByRole('button', {name: '重试失败页'}).waitFor();
+    assert.match(await progress.innerText(), /1 页失败/);
     assert.deepEqual(torrents.state.errors, []);
     await torrents.context.close();
   }
@@ -1219,9 +1256,11 @@ try {
   const seamless = directory.getByRole('checkbox', {name: '无缝浏览'});
   const tail = directory.locator('.detail-catalog-tail');
   await tiles.nth(19).getByRole('link').waitFor();
-  await directory.getByRole('button', {name: '显示设置'}).click();
+  for (const name of ['每页数量', '每行数量']) {
+    assert.ok(await directory.getByRole('combobox', {name}).isVisible());
+  }
+  assert.ok(await seamless.isVisible());
   assert.equal(await seamless.isChecked(), true);
-  await catalog.page.keyboard.press('Escape');
   await tail.evaluate(element => element.scrollIntoView({block: 'end'}));
   await directory.getByRole('button', {name: '重试加载更多图片'}).waitFor();
   assert.equal(await tiles.count(), 20);
@@ -1238,9 +1277,7 @@ try {
   assert.equal(await tail.count(), 0);
   assert.deepEqual(await tiles.locator('.detail-image-number').allTextContents(), Array.from({length: 53}, (_, index) => String(index + 1)));
   assert.match(await directory.locator('.detail-catalog-title small').innerText(), /第 1 张到第 53 张/);
-  await directory.getByRole('button', {name: '显示设置'}).click();
   await seamless.uncheck();
-  await catalog.page.keyboard.press('Escape');
   assert.equal(await tiles.count(), 20);
   assert.match(await directory.locator('.detail-catalog-title small').innerText(), /第 1 张到第 20 张/);
   await directory.getByRole('button', {name: '下一页'}).click();
@@ -1262,7 +1299,6 @@ try {
   await previousPageButton.click();
   await tiles.nth(19).getByRole('link').waitFor();
   await catalog.page.reload();
-  await directory.getByRole('button', {name: '显示设置'}).click();
   assert.equal(await seamless.isChecked(), false);
   await seamless.check();
   await directory.getByRole('button', {name: '查看评论'}).click();

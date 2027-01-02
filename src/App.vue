@@ -147,7 +147,6 @@ const compactSearch = computed(() => !!requestUrl.value && requestUrl.value !== 
 const expandedShelf = ref('');
 const headerHidden = ref(false);
 const dirty = ref(false);
-const mini = ref(false);
 let restoringMode = false;
 function restoreQuery(item) {
   clearSearchHandoff();
@@ -164,7 +163,6 @@ function onSearchScroll() {
   const top = Math.max(0, window.scrollY);
   if (Math.abs(top - lastScrollTop) > 8 || top === 0) {
     headerHidden.value = top > 100 && top > lastScrollTop;
-    mini.value = top > 380 && !headerHidden.value;
     lastScrollTop = top;
   }
   maybeAppendPage();
@@ -743,7 +741,7 @@ onUnmounted(() => {
           <h1 id="search-title" class="hero-statement">探索你感兴趣的图库</h1>
           <p class="hero-subtitle">更便捷的 E-Hentai 搜索与浏览体验</p>
         </div>
-        <SearchBox ref="searchBox" :mini="mini" :mode="resultsSiteMode" @restore="restoreQuery" @save="saveCurrentSearch" @subscribe="subscribeCurrentSearch" @dirty="dirty = $event" v-model:query="searchText" v-model:expanded="filtersOpen" :filters="filters"
+        <SearchBox ref="searchBox" :mode="resultsSiteMode" @restore="restoreQuery" @save="saveCurrentSearch" @subscribe="subscribeCurrentSearch" @dirty="dirty = $event" v-model:query="searchText" v-model:expanded="filtersOpen" :filters="filters"
                    :category-mask="categoryMask" @update:category-mask="categoryMask = $event"
                    :tag-index="tagSearchIndex" :tag-suggestions="preferences.tagSuggestions"
                    :use-ex="handoff ? handoff.hostname === 'exhentai.org' : preferences.siteMode === 'ex'"
